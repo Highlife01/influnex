@@ -10,12 +10,17 @@ import {
   SERVICE_TEMPLATES,
   TURKIYE_REGIONS,
 } from "@/lib/data/catalog";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import {
+  getLiveCreatorServices,
+  resolveLiveDiscoverySlug,
+  searchLiveCreators,
+} from "@/lib/data/liveStore";
 import {
   calculateCommissionBreakdown,
   formatMinorUnits,
 } from "@/lib/finance/commission";
 import { DICTIONARY, normalizeLocale } from "@/lib/i18n/dictionary";
+import { localizedPath } from "@/lib/i18n/paths";
 import {
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
@@ -27,8 +32,9 @@ import {
   buildCanonicalUrl,
   buildHreflangAlternates,
   getCategoryNameBySlug,
-  resolveDiscoverySlug,
 } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -37,14 +43,20 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale, slug } = await params;
   const locale = normalizeLocale(rawLocale);
-  const resolved = resolveDiscoverySlug(slug, locale);
-  const basePath = locale === "tr" ? "/tr/influencer" : "/en/creators";
+  const resolved = await resolveLiveDiscoverySlug(slug, locale);
+  const basePath = localizedPath(locale, "creators");
 
   if (resolved.kind === "CREATOR_PROFILE") {
     const p = resolved.profile;
     return {
-      title: `${p.displayName} (@${p.username}) — ${p.cityNameTr} Influencer Profili`,
-      description: `${p.displayName} doğrulanmış influencer profili: ${p.headlineTr}. Toplam hizmet başlangıç bedeli: ${formatMinorUnits(p.startingPriceMinorUnits)} (%15 platform komisyonu, %85 üretici payı).`,
+      title:
+        locale === "tr"
+          ? `${p.displayName} (@${p.username}) — ${p.cityNameTr} Influencer Profili`
+          : `${p.displayName} (@${p.username}) — ${p.cityNameTr} Creator Profile`,
+      description:
+        locale === "tr"
+          ? `${p.displayName} doğrulanmış influencer profili: ${p.headlineTr}. Toplam hizmet başlangıç bedeli: ${formatMinorUnits(p.startingPriceMinorUnits)} (%15 platform komisyonu, %85 üretici payı).`
+          : `${p.displayName} verified creator profile: ${p.headlineEn}. Starting package from ${formatMinorUnits(p.startingPriceMinorUnits)} (15% platform fee, 85% creator payout).`,
       alternates: buildHreflangAlternates(
         `/tr/influencer/${p.username}`,
         `/en/creators/${p.username}`,
@@ -52,7 +64,7 @@ export async function generateMetadata({
       ),
       openGraph: {
         title: `${p.displayName} (@${p.username}) | InfluNex`,
-        description: p.headlineTr,
+        description: locale === "tr" ? p.headlineTr : p.headlineEn,
         images: [{ url: p.avatarUrl }],
       },
     };
@@ -60,7 +72,7 @@ export async function generateMetadata({
 
   if (resolved.kind === "CITY") {
     const c = resolved.city;
-    const { items } = marketplaceStore.searchCreators({ citySlug: c.slug });
+    const { items } = await searchLiveCreators({ citySlug: c.slug });
     const gate = evaluateIndexQualityGate({
       path: `${basePath}/${c.slug}`,
       approvedCreatorCount: items.length,
@@ -68,8 +80,14 @@ export async function generateMetadata({
       uniqueDescriptionText: c.descriptionTr + " " + c.descriptionEn,
     });
     return {
-      title: `${c.nameTr} Influencer ve İçerik Üreticileri`,
-      description: `${c.nameTr}'daki influencer ve UGC içerik üreticilerini keşfedin. Instagram, TikTok ve YouTube reklam hizmetlerini karşılaştırın ve markanıza uygun iş birlikleri oluşturun.`,
+      title:
+        locale === "tr"
+          ? `${c.nameTr} Influencer ve İçerik Üreticileri`
+          : `${c.nameEn} Influencers & Content Creators`,
+      description:
+        locale === "tr"
+          ? `${c.nameTr}'daki influencer ve UGC içerik üreticilerini keşfedin. Instagram, TikTok ve YouTube reklam hizmetlerini karşılaştırın ve markanıza uygun iş birlikleri oluşturun.`
+          : `Discover verified influencers and UGC creators in ${c.nameEn}. Compare Instagram, TikTok, and YouTube ad packages with transparent pricing.`,
       alternates: buildHreflangAlternates(
         `/tr/influencer/${c.slug}`,
         `/en/creators/${c.slug}`,
@@ -84,7 +102,7 @@ export async function generateMetadata({
 
   if (resolved.kind === "CATEGORY") {
     const cat = resolved.category;
-    const { items } = marketplaceStore.searchCreators({
+    const { items } = await searchLiveCreators({
       categorySlug: cat.slugTr,
     });
     const gate = evaluateIndexQualityGate({
@@ -114,7 +132,7 @@ export async function generateMetadata({
 
   if (resolved.kind === "PLATFORM") {
     const label = PLATFORM_LABELS[resolved.platform];
-    const { items } = marketplaceStore.searchCreators({
+    const { items } = await searchLiveCreators({
       platform: resolved.platform,
     });
     const gate = evaluateIndexQualityGate({
@@ -124,8 +142,14 @@ export async function generateMetadata({
       uniqueDescriptionText: `${label.nameTr} platformunda onaylı influencer ve içerik üreticileri listesi, reklam fiyatları ve iş birliği seçenekleri.`,
     });
     return {
-      title: `${label.nameTr} Influencer ve İçerik Üreticileri`,
-      description: `${label.nameTr} reklam iş birlikleri için doğrulanmış influencer profillerini, takipçi ve fiyat bilgilerini inceleyin.`,
+      title:
+        locale === "tr"
+          ? `${label.nameTr} Influencer ve İçerik Üreticileri`
+          : `${label.nameEn} Influencers & Creators`,
+      description:
+        locale === "tr"
+          ? `${label.nameTr} reklam iş birlikleri için doğrulanmış influencer profillerini, takipçi ve fiyat bilgilerini inceleyin.`
+          : `Browse verified ${label.nameEn} creators, audience analytics, and transparent package pricing.`,
       alternates: {
         canonical: buildCanonicalUrl(`${basePath}/${resolved.slug}`),
       },
@@ -138,9 +162,14 @@ export async function generateMetadata({
 
   if (resolved.kind === "COUNTRY") {
     return {
-      title: "Türkiye 81 İl Influencer ve UGC İçerik Üreticileri Rehberi",
+      title:
+        locale === "tr"
+          ? "Türkiye 81 İl Influencer ve UGC İçerik Üreticileri Rehberi"
+          : "Türkiye 81 Provinces Influencer & UGC Creator Directory",
       description:
-        "Türkiye'nin 7 coğrafi bölgesi ve 81 ilindeki doğrulanmış Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir ve kategoriye göre keşfedin.",
+        locale === "tr"
+          ? "Türkiye'nin 7 coğrafi bölgesi ve 81 ilindeki doğrulanmış Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir ve kategoriye göre keşfedin."
+          : "Explore verified Instagram, TikTok, YouTube influencers and UGC creators across all 81 Turkish provinces and 25 brand categories.",
       alternates: buildHreflangAlternates(
         "/tr/influencer/turkiye",
         "/en/creators/turkiye",
@@ -150,7 +179,7 @@ export async function generateMetadata({
   }
 
   return {
-    title: "Bulunamadı",
+    title: locale === "tr" ? "Bulunamadı" : "Not Found",
     robots: { index: false, follow: false },
   };
 }
@@ -163,7 +192,12 @@ export default async function DynamicSlugPage({
   const { locale: rawLocale, slug } = await params;
   const locale = normalizeLocale(rawLocale);
   const t = DICTIONARY[locale];
-  const resolved = resolveDiscoverySlug(slug, locale);
+  const basePath = localizedPath(locale, "creators");
+  const signupHref = localizedPath(locale, "signup");
+  const dashboardHref = localizedPath(locale, "dashboard");
+  const ugcBase = localizedPath(locale, "ugc");
+  const servicesBase = localizedPath(locale, "services");
+  const resolved = await resolveLiveDiscoverySlug(slug, locale);
 
   if (resolved.kind === "CREATOR_REDIRECT_301") {
     permanentRedirect(resolved.destinationPath);
@@ -176,21 +210,21 @@ export default async function DynamicSlugPage({
   // CASE A: INDIVIDUAL CREATOR PROFILE PAGE (/tr/influencer/kullanici-adi)
   if (resolved.kind === "CREATOR_PROFILE") {
     const creator = resolved.profile;
-    const services = marketplaceStore.getCreatorServices(creator.id);
+    const services = await getLiveCreatorServices(creator.id);
     const profileJsonLd = buildCreatorProfileJsonLd(creator, services, locale);
     const breadcrumbJsonLd = buildBreadcrumbJsonLd([
       { name: "InfluNex", path: `/${locale}` },
       {
-        name: "Influencer Keşfet",
-        path: locale === "tr" ? "/tr/influencer" : "/en/creators",
+        name: t.nav.explore,
+        path: basePath,
       },
       {
         name: creator.cityNameTr,
-        path: `/tr/influencer/${creator.citySlug}`,
+        path: `${basePath}/${creator.citySlug}`,
       },
       {
         name: creator.displayName,
-        path: `/tr/influencer/${creator.username}`,
+        path: `${basePath}/${creator.username}`,
       },
     ]);
 
@@ -210,12 +244,12 @@ export default async function DynamicSlugPage({
             InfluNex
           </Link>{" "}
           /{" "}
-          <Link href="/tr/influencer" className="hover:text-indigo-600">
-            Influencer Keşfet
+          <Link href={basePath} className="hover:text-indigo-600">
+            {t.nav.explore}
           </Link>{" "}
           /{" "}
           <Link
-            href={`/tr/influencer/${creator.citySlug}`}
+            href={`${basePath}/${creator.citySlug}`}
             className="hover:text-indigo-600"
           >
             {creator.cityNameTr}
@@ -231,7 +265,7 @@ export default async function DynamicSlugPage({
           <div className="h-40 w-full bg-slate-900 sm:h-52">
             <img
               src={creator.coverUrl}
-              alt={`${creator.displayName} kapak görseli`}
+              alt={`${creator.displayName} ${locale === "tr" ? "kapak görseli" : "cover banner"}`}
               className="h-full w-full object-cover opacity-85"
             />
           </div>
@@ -257,7 +291,9 @@ export default async function DynamicSlugPage({
                       </span>
                     ) : null}
                     <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-900">
-                      Onaylı Influencer Profili
+                      {locale === "tr"
+                        ? "Onaylı Influencer Profili"
+                        : "Verified Creator Profile"}
                     </span>
                   </div>
                   <p className="text-sm text-slate-500">
@@ -281,16 +317,20 @@ export default async function DynamicSlugPage({
                   </a>
                 ) : null}
                 <Link
-                  href={`/tr/kayit?role=ADVERTISER&creator=${creator.username}`}
+                  href={`${signupHref}?role=ADVERTISER&creator=${creator.username}`}
                   className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-700"
                 >
-                  İş Birliği & Brief Talebi Başlat
+                  {locale === "tr"
+                    ? "İş Birliği & Brief Talebi Başlat"
+                    : "Start Brief & Collaboration"}
                 </Link>
                 <Link
-                  href={`/tr/panel?action=order&creator=${creator.username}`}
+                  href={`${dashboardHref}?action=order&creator=${creator.username}`}
                   className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                 >
-                  Sipariş Akışını İncele
+                  {locale === "tr"
+                    ? "Sipariş Akışını İncele"
+                    : "Inspect Order Flow"}
                 </Link>
               </div>
             </div>
@@ -303,28 +343,39 @@ export default async function DynamicSlugPage({
             <dl className="mt-6 grid grid-cols-2 gap-4 rounded-2xl bg-slate-50 p-4 sm:grid-cols-4">
               <div>
                 <dt className="text-xs text-slate-500">
-                  Toplam Takipçi
+                  {locale === "tr" ? "Toplam Takipçi" : "Total Followers"}
                 </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {creator.totalFollowers.toLocaleString("tr-TR")}
+                  {creator.totalFollowers.toLocaleString(
+                    locale === "tr" ? "tr-TR" : "en-US"
+                  )}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Etkileşim Oranı</dt>
+                <dt className="text-xs text-slate-500">
+                  {locale === "tr" ? "Etkileşim Oranı" : "Engagement Rate"}
+                </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-emerald-700">
                   %{creator.averageEngagementRate}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Ort. Görüntülenme</dt>
+                <dt className="text-xs text-slate-500">
+                  {locale === "tr" ? "Ort. Görüntülenme" : "Average Views"}
+                </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {creator.averageViews.toLocaleString("tr-TR")}
+                  {creator.averageViews.toLocaleString(
+                    locale === "tr" ? "tr-TR" : "en-US"
+                  )}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">Ortalama Teslim</dt>
+                <dt className="text-xs text-slate-500">
+                  {locale === "tr" ? "Ortalama Teslim" : "Avg. Delivery"}
+                </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {creator.averageDeliveryDays} İş Günü
+                  {creator.averageDeliveryDays}{" "}
+                  {locale === "tr" ? "İş Günü" : "Business Days"}
                 </dd>
               </div>
             </dl>
@@ -334,10 +385,14 @@ export default async function DynamicSlugPage({
         {/* Services & Transparent Pricing List */}
         <section className="mt-10">
           <h2 className="text-xl font-bold text-slate-900">
-            Hizmet Paketleri ve Fiyatlar
+            {locale === "tr"
+              ? "Hizmet Paketleri ve Fiyatlar"
+              : "Service Packages & Pricing"}
           </h2>
           <p className="mt-1 text-xs text-slate-600">
-            İhtiyacınıza uygun paketi seçerek iş birliği başlatabilirsiniz.
+            {locale === "tr"
+              ? "İhtiyacınıza uygun paketi seçerek iş birliği başlatabilirsiniz."
+              : "Select a package matching your campaign brief to start collaborating."}
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -354,10 +409,19 @@ export default async function DynamicSlugPage({
                   <div>
                     <div className="flex items-center justify-between text-xs">
                       <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-bold text-indigo-800">
-                        {srv.platform} • {srv.isUgcService ? "UGC Kreatif" : "Influencer Yayını"}
+                        {srv.platform} •{" "}
+                        {srv.isUgcService
+                          ? locale === "tr"
+                            ? "UGC Kreatif"
+                            : "UGC Creative"
+                          : locale === "tr"
+                            ? "Influencer Yayını"
+                            : "Influencer Post"}
                       </span>
                       <span className="font-medium text-slate-500">
-                        Teslim: {srv.deliveryDays} Gün • {srv.revisionCount} Revizyon Hakkı
+                        {locale === "tr"
+                          ? `Teslim: ${srv.deliveryDays} Gün • ${srv.revisionCount} Revizyon Hakkı`
+                          : `Delivery: ${srv.deliveryDays} Days • ${srv.revisionCount} Revisions`}
                       </span>
                     </div>
                     <h3 className="mt-2.5 text-base font-bold text-slate-900">
@@ -367,28 +431,41 @@ export default async function DynamicSlugPage({
                       {locale === "tr" ? srv.descriptionTr : srv.descriptionEn}
                     </p>
 
-                    {/* Clean Usage Summary */}
                     <dl className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
                       <div className="flex justify-between py-1.5">
-                        <dt className="text-slate-600">Paylaşım Şekli:</dt>
+                        <dt className="text-slate-600">
+                          {locale === "tr" ? "Paylaşım Şekli:" : "Deliverable Format:"}
+                        </dt>
                         <dd className="font-semibold text-slate-900">
                           {srv.isUgcService
-                            ? "Markaya Video Teslimi (UGC)"
-                            : `${srv.platform} Hesabında Paylaşım`}
+                            ? locale === "tr"
+                              ? "Markaya Video Teslimi (UGC)"
+                              : "Direct Video Delivery (UGC)"
+                            : locale === "tr"
+                              ? `${srv.platform} Hesabında Paylaşım`
+                              : `Published on ${srv.platform}`}
                         </dd>
                       </div>
                       <div className="flex justify-between py-1.5">
-                        <dt className="text-slate-600">Kullanım Süresi:</dt>
+                        <dt className="text-slate-600">
+                          {locale === "tr" ? "Kullanım Süresi:" : "Usage Window:"}
+                        </dt>
                         <dd className="font-semibold text-slate-900">
-                          {srv.usageDurationDays} Gün
+                          {srv.usageDurationDays} {locale === "tr" ? "Gün" : "Days"}
                         </dd>
                       </div>
                       <div className="flex justify-between py-1.5">
-                        <dt className="text-slate-600">Reklam İzni:</dt>
+                        <dt className="text-slate-600">
+                          {locale === "tr" ? "Reklam İzni:" : "Paid Ad Licensing:"}
+                        </dt>
                         <dd className="font-semibold text-slate-900">
                           {srv.paidAdsReuseAllowed
-                            ? "Sponsorlu Reklam İzni Dahil"
-                            : "Organik Paylaşım"}
+                            ? locale === "tr"
+                              ? "Sponsorlu Reklam İzni Dahil"
+                              : "Paid Ads Usage Included"
+                            : locale === "tr"
+                              ? "Organik Paylaşım"
+                              : "Organic Usage"}
                         </dd>
                       </div>
                     </dl>
@@ -397,17 +474,17 @@ export default async function DynamicSlugPage({
                   <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
                     <div>
                       <span className="block text-xs text-slate-500">
-                        Paket Fiyatı
+                        {locale === "tr" ? "Paket Fiyatı" : "Package Price"}
                       </span>
                       <strong className="text-lg font-extrabold text-slate-900">
                         {formatMinorUnits(breakdown.grossAmountMinorUnits)}
                       </strong>
                     </div>
                     <Link
-                      href={`/tr/panel?action=order&serviceId=${srv.id}`}
+                      href={`${dashboardHref}?action=order&serviceId=${srv.id}`}
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
                     >
-                      İş Birliği Başlat
+                      {locale === "tr" ? "İş Birliği Başlat" : "Start Order"}
                     </Link>
                   </div>
                 </div>
@@ -420,10 +497,14 @@ export default async function DynamicSlugPage({
         {creator.portfolio.length > 0 ? (
           <section className="mt-10">
             <h2 className="text-xl font-bold text-slate-900">
-              Portfolyo ve Öne Çıkan İçerik Örnekleri
+              {locale === "tr"
+                ? "Portfolyo ve Öne Çıkan İçerik Örnekleri"
+                : "Portfolio & Featured Content Samples"}
             </h2>
             <p className="mt-1 text-xs text-slate-600">
-              İçerik üreticisinin yayınladığı örnek Reels ve marka iş birliği formatları.
+              {locale === "tr"
+                ? "İçerik üreticisinin yayınladığı örnek Reels ve marka iş birliği formatları."
+                : "Sample Reels and brand collaboration deliverables published by this creator."}
             </p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
               {creator.portfolio.map((item) => (
@@ -446,7 +527,10 @@ export default async function DynamicSlugPage({
                           {item.platform} • {item.format}
                         </span>
                         {item.durationSeconds ? (
-                          <span>{item.durationSeconds} sn</span>
+                          <span>
+                            {item.durationSeconds}{" "}
+                            {locale === "tr" ? "sn" : "sec"}
+                          </span>
                         ) : null}
                       </div>
                       <h3 className="mt-1 text-sm font-bold text-slate-900">
@@ -460,7 +544,9 @@ export default async function DynamicSlugPage({
                         rel="noopener noreferrer"
                         className="mt-3 inline-flex items-center text-xs font-bold text-indigo-600 hover:text-indigo-800"
                       >
-                        Instagram&apos;da İncele ↗
+                        {locale === "tr"
+                          ? "Instagram'da İncele ↗"
+                          : "View on Instagram ↗"}
                       </a>
                     ) : null}
                   </div>
@@ -470,27 +556,30 @@ export default async function DynamicSlugPage({
           </section>
         ) : null}
 
-        {/* Internal Linking: Human-Readable Category & City Names with Proper Spacing (Audit Section 4 Fix) */}
+        {/* Internal Linking: Human-Readable Category & City Names with Proper Spacing */}
         <section className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-5">
           <h2 className="text-sm font-bold text-slate-900">
-            İlgili Şehir ve Kategori Bağlantıları
+            {locale === "tr"
+              ? "İlgili Şehir ve Kategori Bağlantıları"
+              : "Related City & Category Directory Links"}
           </h2>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <Link
-              href={`/tr/influencer/${creator.citySlug}`}
+              href={`${basePath}/${creator.citySlug}`}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-indigo-700 hover:border-indigo-400"
             >
-              {creator.cityNameTr} Influencer&apos;ları
+              {creator.cityNameTr}{" "}
+              {locale === "tr" ? "Influencer'ları" : "Creators"}
             </Link>
             {creator.categorySlugs.map((catSlug) => {
               const catLabel = getCategoryNameBySlug(catSlug, locale);
               return (
                 <Link
                   key={catSlug}
-                  href={`/tr/influencer/${catSlug}`}
+                  href={`${basePath}/${catSlug}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
-                  {catLabel} Influencer&apos;ları
+                  {catLabel} {locale === "tr" ? "Influencer'ları" : "Creators"}
                 </Link>
               );
             })}
@@ -499,10 +588,11 @@ export default async function DynamicSlugPage({
               return (
                 <Link
                   key={`${creator.citySlug}-${catSlug}`}
-                  href={`/tr/influencer/${creator.citySlug}/${catSlug}`}
+                  href={`${basePath}/${creator.citySlug}/${catSlug}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
-                  {creator.cityNameTr} {catLabel} Influencer&apos;ları
+                  {creator.cityNameTr} {catLabel}{" "}
+                  {locale === "tr" ? "Influencer'ları" : "Creators"}
                 </Link>
               );
             })}
@@ -515,22 +605,37 @@ export default async function DynamicSlugPage({
   // CASE B: PROGRAMMATIC LISTING PAGE (City, Category, Platform, or Country)
   let heading = "";
   let description = "";
-  let creators = marketplaceStore.searchCreators().items;
-  let totalMatches = creators.length;
+  const initialRes = await searchLiveCreators();
+  let creators = initialRes.items;
+  let totalMatches = initialRes.total;
 
   if (resolved.kind === "CITY") {
-    heading = `${resolved.city.nameTr} Influencer ve UGC İçerik Üreticileri`;
-    description = resolved.city.descriptionTr;
-    const res = marketplaceStore.searchCreators({
+    heading =
+      locale === "tr"
+        ? `${resolved.city.nameTr} Influencer ve UGC İçerik Üreticileri`
+        : `${resolved.city.nameEn} Influencers & UGC Content Creators`;
+    description =
+      locale === "tr"
+        ? resolved.city.descriptionTr
+        : resolved.city.descriptionEn;
+    const res = await searchLiveCreators({
       citySlug: resolved.city.slug,
       limit: 24,
     });
     creators = res.items;
     totalMatches = res.total;
   } else if (resolved.kind === "CATEGORY") {
-    heading = `${resolved.category.nameTr} Influencer ve İçerik Üreticileri`;
-    description = resolved.category.descriptionTr;
-    const res = marketplaceStore.searchCreators({
+    const catName =
+      locale === "tr" ? resolved.category.nameTr : resolved.category.nameEn;
+    heading =
+      locale === "tr"
+        ? `${catName} Influencer ve İçerik Üreticileri`
+        : `${catName} Influencers & Content Creators`;
+    description =
+      locale === "tr"
+        ? resolved.category.descriptionTr
+        : resolved.category.descriptionEn;
+    const res = await searchLiveCreators({
       categorySlug: resolved.category.slugTr,
       limit: 24,
     });
@@ -538,25 +643,36 @@ export default async function DynamicSlugPage({
     totalMatches = res.total;
   } else if (resolved.kind === "PLATFORM") {
     const label = PLATFORM_LABELS[resolved.platform];
-    heading = `${label.nameTr} Influencer ve İçerik Üreticileri`;
-    description = `${label.nameTr} üzerinde markanız için gerçek etkileşimli sponsorlu içerik ve reklam iş birlikleri oluşturun.`;
-    const res = marketplaceStore.searchCreators({
+    const pName = locale === "tr" ? label.nameTr : label.nameEn;
+    heading =
+      locale === "tr"
+        ? `${pName} Influencer ve İçerik Üreticileri`
+        : `${pName} Influencers & Content Creators`;
+    description =
+      locale === "tr"
+        ? `${pName} üzerinde markanız için gerçek etkileşimli sponsorlu içerik ve reklam iş birlikleri oluşturun.`
+        : `Collaborate with verified ${pName} creators for authentic sponsored campaigns and high-converting video deliverables.`;
+    const res = await searchLiveCreators({
       platform: resolved.platform,
       limit: 24,
     });
     creators = res.items;
     totalMatches = res.total;
   } else if (resolved.kind === "COUNTRY") {
-    heading = "Türkiye 81 İl Influencer ve UGC İçerik Üreticileri Rehberi";
+    heading =
+      locale === "tr"
+        ? "Türkiye 81 İl Influencer ve UGC İçerik Üreticileri Rehberi"
+        : "Türkiye 81 Provinces Influencer & UGC Creator Directory";
     description =
-      "Türkiye'nin 7 coğrafi bölgesindeki 81 il ve 25 uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri.";
-    const res = marketplaceStore.searchCreators({ limit: 12 });
+      locale === "tr"
+        ? "Türkiye'nin 7 coğrafi bölgesindeki 81 il ve 25 uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri."
+        : "Verified Instagram, TikTok, YouTube influencers and UGC creators across 81 Turkish provinces and 25 industry categories.";
+    const res = await searchLiveCreators({ limit: 12 });
     creators = res.items;
     totalMatches = res.total;
   }
 
-  const pagePath =
-    locale === "tr" ? `/tr/influencer/${slug}` : `/en/creators/${slug}`;
+  const pagePath = `${basePath}/${slug}`;
 
   const collectionJsonLd = buildCollectionPageJsonLd({
     title: heading,
@@ -570,35 +686,59 @@ export default async function DynamicSlugPage({
     resolved.kind === "CITY"
       ? [
           {
-            question: `${resolved.city.nameTr} influencer ve UGC içerik üreticileriyle nasıl iş birliği yapılır?`,
-            answer: `${resolved.city.nameTr} (${resolved.city.regionTr} Bölgesi) sayfasındaki onaylı profilleri inceleyerek doğrudan hizmet paketi seçebilir veya ücretsiz kampanya ilanı açarak ${resolved.city.nameTr} merkezli içerik üreticilerinden teklif toplayabilirsiniz.`,
+            question:
+              locale === "tr"
+                ? `${resolved.city.nameTr} influencer ve UGC içerik üreticileriyle nasıl iş birliği yapılır?`
+                : `How can brands collaborate with ${resolved.city.nameEn} creators?`,
+            answer:
+              locale === "tr"
+                ? `${resolved.city.nameTr} (${resolved.city.regionTr} Bölgesi) sayfasındaki onaylı profilleri inceleyerek doğrudan hizmet paketi seçebilir veya ücretsiz kampanya ilanı açarak ${resolved.city.nameTr} merkezli içerik üreticilerinden teklif toplayabilirsiniz.`
+                : `Browse verified creator profiles in ${resolved.city.nameEn}, order a service package directly, or publish a free campaign brief to collect proposals.`,
           },
           {
-            question: `${resolved.city.nameTr} influencer reklam fiyatları nasıl belirlenir?`,
-            answer: `${resolved.city.nameTr} ilindeki içerik üreticileri Instagram Reels, Story, TikTok, YouTube ve UGC video paket fiyatlarını kendi belirler. Üyelik ücretsizdir; yalnızca tamamlanan iş birliklerinde %15 hizmet komisyonu uygulanır ve %85 üreticiye ödenir.`,
+            question:
+              locale === "tr"
+                ? `${resolved.city.nameTr} influencer reklam fiyatları nasıl belirlenir?`
+                : `How is creator pricing calculated in ${resolved.city.nameEn}?`,
+            answer:
+              locale === "tr"
+                ? `${resolved.city.nameTr} ilindeki içerik üreticileri Instagram Reels, Story, TikTok, YouTube ve UGC video paket fiyatlarını kendi belirler. Üyelik ücretsizdir; yalnızca tamamlanan iş birliklerinde %15 hizmet komisyonu uygulanır ve %85 üreticiye ödenir.`
+                : `Creators set their own package rates across Instagram, TikTok, YouTube, and UGC deliverables. Membership is free, with a flat 15% commission on completed orders and 85% gross payout to creators.`,
           },
         ]
       : resolved.kind === "CATEGORY"
         ? [
             {
-              question: `Türkiye'de ${resolved.category.nameTr.toLowerCase()} kategorisinde hangi şehirlerde influencer bulunuyor?`,
-              answer: `İstanbul, Adana, Ankara, İzmir, Antalya, Bursa, Mersin ve Gaziantep başta olmak üzere Türkiye'nin 81 ilinde ${resolved.category.nameTr.toLowerCase()} alanında içerik üreten doğrulanmış profiller yer almaktadır.`,
+              question:
+                locale === "tr"
+                  ? `Türkiye'de ${resolved.category.nameTr.toLowerCase()} kategorisinde hangi şehirlerde influencer bulunuyor?`
+                  : `Which cities feature verified ${resolved.category.nameEn.toLowerCase()} creators?`,
+              answer:
+                locale === "tr"
+                  ? `İstanbul, Adana, Ankara, İzmir, Antalya, Bursa, Mersin ve Gaziantep başta olmak üzere Türkiye'nin 81 ilinde ${resolved.category.nameTr.toLowerCase()} alanında içerik üreten doğrulanmış profiller yer almaktadır.`
+                  : `Verified ${resolved.category.nameEn.toLowerCase()} creators operate across Istanbul, Ankara, Izmir, Adana, Antalya, Bursa, and all 81 provinces of Türkiye.`,
             },
             {
-              question: `${resolved.category.nameTr} markaları için UGC mi yoksa influencer paylaşımı mı tercih edilmeli?`,
-              answer: `Markanızın kendi reklamlarında (Meta/TikTok Ads) kullanmak istediğiniz kreatifler için UGC paketlerini, doğrudan hedef kitle erişimi için influencer paylaşım paketlerini tercih edebilirsiniz.`,
+              question:
+                locale === "tr"
+                  ? `${resolved.category.nameTr} kampanyalarında sponsorlu reklam etiketi zorunlu mu?`
+                  : `Are sponsorship disclosures required for ${resolved.category.nameEn} campaigns?`,
+              answer:
+                locale === "tr"
+                  ? "Evet. InfluNex üzerindeki tüm sponsorlu iş birliklerinde Ticaret Bakanlığı Reklam Kurulu düzenlemelerine uygun #reklam veya #işbirliği bildirimi zorunludur."
+                  : "Yes. All sponsored collaborations on InfluNex require transparent advertising disclosure compliance.",
             },
           ]
         : [
             {
-              question: "InfluNex Türkiye'nin kaç ilinde hizmet veriyor?",
+              question:
+                locale === "tr"
+                  ? "InfluNex üyelik veya listeleme ücreti alıyor mu?"
+                  : "Does InfluNex charge membership or listing fees?",
               answer:
-                "InfluNex, Türkiye'nin 7 coğrafi bölgesindeki 81 ilin tamamında ve 25 sektörel kategoride markalarla içerik üreticilerini buluşturur.",
-            },
-            {
-              question: "Şehir ve kategori sayfalarında üyelik ücreti var mı?",
-              answer:
-                "Hayır. Türkiye'nin 81 ilinden tüm içerik üreticileri ve markalar ücretsiz katılır; yalnızca tamamlanan işlerde %15 komisyon uygulanır.",
+                locale === "tr"
+                  ? "Hayır. Türkiye'nin 81 ilinden tüm içerik üreticileri ve markalar ücretsiz katılır; yalnızca tamamlanan işlerde %15 komisyon uygulanır."
+                  : "No. Joining and listing profiles or briefs is completely free; a 15% platform fee applies only when an order is completed.",
             },
           ];
 
@@ -621,17 +761,17 @@ export default async function DynamicSlugPage({
             InfluNex
           </Link>{" "}
           /{" "}
-          <Link href="/tr/influencer" className="hover:text-indigo-600">
-            Influencer Keşfet
+          <Link href={basePath} className="hover:text-indigo-600">
+            {t.nav.explore}
           </Link>{" "}
           /{" "}
           {resolved.kind === "CITY" ? (
             <>
               <Link
-                href="/tr/influencer/turkiye"
+                href={`${basePath}/turkiye`}
                 className="hover:text-indigo-600"
               >
-                Türkiye (81 İl)
+                {locale === "tr" ? "Türkiye (81 İl)" : "Türkiye (81 Provinces)"}
               </Link>{" "}
               /{" "}
             </>
@@ -640,7 +780,8 @@ export default async function DynamicSlugPage({
         </nav>
 
         <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
-          {totalMatches.toLocaleString("tr-TR")} Onaylı Profil
+          {totalMatches.toLocaleString(locale === "tr" ? "tr-TR" : "en-US")}{" "}
+          {locale === "tr" ? "Onaylı Profil" : "Verified Profiles"}
         </span>
       </div>
 
@@ -654,74 +795,87 @@ export default async function DynamicSlugPage({
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-bold text-slate-800">
-              {resolved.city.nameTr} Platformlar:
+              {resolved.city.nameTr}{" "}
+              {locale === "tr" ? "Platformlar:" : "Platforms:"}
             </span>
             {Object.entries(PLATFORM_LABELS).map(([k, v]) => (
               <Link
                 key={k}
                 href={
                   v.slug === "ugc"
-                    ? `/tr/ugc/${resolved.city.slug}`
-                    : `/tr/influencer/${resolved.city.slug}/${v.slug}`
+                    ? `${ugcBase}/${resolved.city.slug}`
+                    : `${basePath}/${resolved.city.slug}/${v.slug}`
                 }
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-indigo-700 hover:border-indigo-400"
               >
-                {resolved.city.nameTr} {v.nameTr}
+                {resolved.city.nameTr} {locale === "tr" ? v.nameTr : v.nameEn}
               </Link>
             ))}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
             <span className="font-bold text-slate-800">
-              {resolved.city.nameTr} Sektörler:
+              {resolved.city.nameTr}{" "}
+              {locale === "tr" ? "Sektörler:" : "Categories:"}
             </span>
             {INITIAL_CATEGORIES.slice(0, 12).map((cat) => (
               <Link
                 key={cat.id}
-                href={`/tr/influencer/${resolved.city.slug}/${cat.slugTr}`}
+                href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
               >
-                {resolved.city.nameTr} {cat.nameTr}
+                {resolved.city.nameTr}{" "}
+                {locale === "tr" ? cat.nameTr : cat.nameEn}
               </Link>
             ))}
           </div>
         </div>
       ) : null}
 
-      {/* TURKIYE 81 PROVINCES x 7 GEOGRAPHICAL REGIONS HUB (/tr/influencer/turkiye) */}
+      {/* TURKIYE 81 PROVINCES x 7 GEOGRAPHICAL REGIONS HUB */}
       {resolved.kind === "COUNTRY" ? (
         <section className="mt-8 space-y-6">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <span className="text-xs text-slate-500">Kapsanan İl Sayısı</span>
+              <span className="text-xs text-slate-500">
+                {locale === "tr" ? "Kapsanan İl Sayısı" : "Covered Provinces"}
+              </span>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                81 İl
+                {locale === "tr" ? "81 İl" : "81 Provinces"}
               </p>
               <span className="text-xs text-emerald-700">
                 01 Adana – 81 Düzce
               </span>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <span className="text-xs text-slate-500">Coğrafi Bölge</span>
+              <span className="text-xs text-slate-500">
+                {locale === "tr" ? "Coğrafi Bölge" : "Regions"}
+              </span>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                7 Bölge
+                {locale === "tr" ? "7 Bölge" : "7 Regions"}
               </p>
               <span className="text-xs text-indigo-700">
-                Tüm Türkiye Kapsamı
+                {locale === "tr" ? "Tüm Türkiye Kapsamı" : "Nationwide Coverage"}
               </span>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <span className="text-xs text-slate-500">Sektörel Kategori</span>
+              <span className="text-xs text-slate-500">
+                {locale === "tr" ? "Sektörel Kategori" : "Categories"}
+              </span>
               <p className="mt-1 text-2xl font-extrabold text-slate-900">
-                25 Kategori
+                {locale === "tr" ? "25 Kategori" : "25 Categories"}
               </p>
               <span className="text-xs text-slate-600">
-                81 × 25 = 2.025 İl/Sektör Ağı
+                {locale === "tr"
+                  ? "81 × 25 = 2.025 İl/Sektör Ağı"
+                  : "81 × 25 City/Niche Matrix"}
               </span>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <span className="text-xs text-slate-500">Onaylı Üretici</span>
+              <span className="text-xs text-slate-500">
+                {locale === "tr" ? "Onaylı Üretici" : "Verified Creators"}
+              </span>
               <p className="mt-1 text-2xl font-extrabold text-emerald-700">
-                {totalMatches.toLocaleString("tr-TR")}+
+                {totalMatches.toLocaleString(locale === "tr" ? "tr-TR" : "en-US")}+
               </p>
               <span className="text-xs text-slate-600">
                 Instagram, TikTok, YouTube & UGC
@@ -741,17 +895,21 @@ export default async function DynamicSlugPage({
                 >
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <h2 className="text-base font-bold text-slate-900">
-                      {region} Bölgesi Influencer&apos;ları
+                      {region}{" "}
+                      {locale === "tr"
+                        ? "Bölgesi Influencer'ları"
+                        : "Region Creators"}
                     </h2>
                     <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800">
-                      {regionCities.length} İl
+                      {regionCities.length}{" "}
+                      {locale === "tr" ? "İl" : "Provinces"}
                     </span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
                     {regionCities.map((city) => (
                       <Link
                         key={city.id}
-                        href={`/tr/influencer/${city.slug}`}
+                        href={`${basePath}/${city.slug}`}
                         className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-800 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-800"
                       >
                         <span className="font-mono text-[11px] text-slate-400">
@@ -772,7 +930,9 @@ export default async function DynamicSlugPage({
         <div className="mt-8">
           {resolved.kind === "COUNTRY" ? (
             <h2 className="mb-4 text-xl font-bold text-slate-900">
-              Türkiye Geneli Öne Çıkan İçerik Üreticileri
+              {locale === "tr"
+                ? "Türkiye Geneli Öne Çıkan İçerik Üreticileri"
+                : "Featured Creators Across Türkiye"}
             </h2>
           ) : null}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -784,20 +944,22 @@ export default async function DynamicSlugPage({
       ) : (
         <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center">
           <h2 className="text-lg font-bold text-slate-900">
-            Bu kategoride/şehirde henüz yeterli onaylı profil bulunmuyor
+            {locale === "tr"
+              ? "Bu kategoride/şehirde henüz yeterli onaylı profil bulunmuyor"
+              : "No verified creator profiles in this filter yet"}
           </h2>
           <div className="mt-4 flex justify-center gap-3">
             <Link
-              href="/tr/kampanyalar"
+              href={localizedPath(locale, "campaigns")}
               className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
             >
-              Kampanyaları İncele
+              {locale === "tr" ? "Kampanyaları İncele" : "Browse Campaigns"}
             </Link>
             <Link
-              href="/tr/kayit?role=CREATOR"
+              href={`${signupHref}?role=CREATOR`}
               className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800"
             >
-              Ücretsiz Üretici Kaydı
+              {locale === "tr" ? "Ücretsiz Üretici Kaydı" : "Join Free as Creator"}
             </Link>
           </div>
         </div>
@@ -809,16 +971,20 @@ export default async function DynamicSlugPage({
           <>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {resolved.city.nameTr} İli 25 Kategori Influencer Sayfaları
+                {locale === "tr"
+                  ? `${resolved.city.nameTr} İli 25 Kategori Influencer Sayfaları`
+                  : `${resolved.city.nameEn} 25 Industry Categories`}
               </h2>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
                 {INITIAL_CATEGORIES.map((cat) => (
                   <Link
                     key={cat.id}
-                    href={`/tr/influencer/${resolved.city.slug}/${cat.slugTr}`}
+                    href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
                     className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
                   >
-                    {resolved.city.nameTr} {cat.nameTr} Influencer&apos;ları
+                    {resolved.city.nameTr}{" "}
+                    {locale === "tr" ? cat.nameTr : cat.nameEn}{" "}
+                    {locale === "tr" ? "Influencer'ları" : "Creators"}
                   </Link>
                 ))}
               </div>
@@ -827,13 +993,17 @@ export default async function DynamicSlugPage({
             <div className="border-t border-slate-200 pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">
-                  {resolved.city.regionTr} Bölgesi ve Türkiye Geneli Diğer İller
+                  {locale === "tr"
+                    ? `${resolved.city.regionTr} Bölgesi ve Türkiye Geneli Diğer İller`
+                    : `${resolved.city.regionTr} Region & Nationwide Cities`}
                 </h3>
                 <Link
-                  href="/tr/influencer/turkiye"
+                  href={`${basePath}/turkiye`}
                   className="text-xs font-bold text-indigo-600 hover:underline"
                 >
-                  Tüm 81 İli Görüntüle →
+                  {locale === "tr"
+                    ? "Tüm 81 İli Görüntüle →"
+                    : "View All 81 Provinces →"}
                 </Link>
               </div>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
@@ -847,10 +1017,11 @@ export default async function DynamicSlugPage({
                   .map((city) => (
                     <Link
                       key={city.id}
-                      href={`/tr/influencer/${city.slug}`}
+                      href={`${basePath}/${city.slug}`}
                       className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                     >
-                      {city.nameTr} Influencer&apos;ları
+                      {city.nameTr}{" "}
+                      {locale === "tr" ? "Influencer'ları" : "Creators"}
                     </Link>
                   ))}
               </div>
@@ -860,24 +1031,30 @@ export default async function DynamicSlugPage({
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                81 İlde {resolved.category.nameTr} Influencer ve İçerik
-                Üreticileri
+                {locale === "tr"
+                  ? `81 İlde ${resolved.category.nameTr} Influencer ve İçerik Üreticileri`
+                  : `${resolved.category.nameEn} Creators Across 81 Provinces`}
               </h2>
               <Link
-                href="/tr/influencer/turkiye"
+                href={`${basePath}/turkiye`}
                 className="text-xs font-bold text-indigo-600 hover:underline"
               >
-                Türkiye 81 İl Rehberi →
+                {locale === "tr"
+                  ? "Türkiye 81 İl Rehberi →"
+                  : "Türkiye 81 Provinces Directory →"}
               </Link>
             </div>
             <div className="mt-3 flex flex-wrap gap-2 text-xs">
               {INITIAL_CITIES.map((city) => (
                 <Link
                   key={city.id}
-                  href={`/tr/influencer/${city.slug}/${resolved.category.slugTr}`}
+                  href={`${basePath}/${city.slug}/${locale === "tr" ? resolved.category.slugTr : resolved.category.slugEn}`}
                   className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
                 >
-                  {city.nameTr} {resolved.category.nameTr}
+                  {city.nameTr}{" "}
+                  {locale === "tr"
+                    ? resolved.category.nameTr
+                    : resolved.category.nameEn}
                 </Link>
               ))}
             </div>
@@ -886,25 +1063,28 @@ export default async function DynamicSlugPage({
           <>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                25 Uzmanlık Kategorisi ve 12 Hizmet Formatı
+                {locale === "tr"
+                  ? "25 Uzmanlık Kategorisi ve 12 Hizmet Formatı"
+                  : "25 Specialist Categories & 12 Service Formats"}
               </h2>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
                 {INITIAL_CATEGORIES.map((cat) => (
                   <Link
                     key={cat.id}
-                    href={`/tr/influencer/${cat.slugTr}`}
+                    href={`${basePath}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
                     className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                   >
-                    {cat.nameTr} Influencer&apos;ları
+                    {locale === "tr" ? cat.nameTr : cat.nameEn}{" "}
+                    {locale === "tr" ? "Influencer'ları" : "Creators"}
                   </Link>
                 ))}
                 {SERVICE_TEMPLATES.map((srv) => (
                   <Link
                     key={srv.slug}
-                    href={`/tr/hizmetler/${srv.slug}`}
+                    href={`${servicesBase}/${srv.slug}`}
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-900 hover:border-indigo-400"
                   >
-                    {srv.nameTr}
+                    {locale === "tr" ? srv.nameTr : srv.nameEn}
                   </Link>
                 ))}
               </div>
@@ -916,7 +1096,7 @@ export default async function DynamicSlugPage({
       {/* Localized Programmatic FAQ Accordion */}
       <section className="mt-10">
         <h2 className="text-lg font-bold text-slate-900">
-          Sık Sorulan Sorular
+          {locale === "tr" ? "Sık Sorulan Sorular" : "Frequently Asked Questions"}
         </h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           {programmaticFaqs.map((faq) => (

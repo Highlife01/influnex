@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreatorCard } from "@/components/CreatorCard";
 import { INITIAL_CITIES } from "@/lib/data/catalog";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { searchLiveCreators } from "@/lib/data/liveStore";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
+import { localizedPath } from "@/lib/i18n/paths";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -33,7 +36,7 @@ export default async function UgcDirectoryPage({
 }) {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  const { items: ugcCreators } = marketplaceStore.searchCreators({
+  const { items: ugcCreators } = await searchLiveCreators({
     ugcOnly: true,
   });
 
@@ -45,19 +48,21 @@ export default async function UgcDirectoryPage({
           : "UGC Content Creators & Ad Video Services"}
       </h1>
       <p className="mt-2 max-w-3xl text-sm text-slate-600">
-        Markanızın kendi sosyal medya hesaplarında ve ücretli reklamlarında
-        (Meta Ads, TikTok Ads) kullanabileceği doğal kullanıcı deneyimi
-        videoları.
+        {locale === "tr"
+          ? "Markanızın kendi sosyal medya hesaplarında ve ücretli reklamlarında (Meta Ads, TikTok Ads) kullanabileceği doğal kullanıcı deneyimi videoları."
+          : "Authentic user-generated product and ad creatives for your brand channels and paid social campaigns (Meta Ads, TikTok Ads)."}
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2 text-xs">
         {INITIAL_CITIES.map((city) => (
           <Link
             key={city.id}
-            href={`/tr/ugc/${city.slug}`}
+            href={`${localizedPath(locale, "ugc")}/${city.slug}`}
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:border-indigo-400"
           >
-            {city.nameTr} UGC Üreticileri
+            {locale === "tr"
+              ? `${city.nameTr} UGC Üreticileri`
+              : `${city.nameEn} UGC Creators`}
           </Link>
         ))}
       </div>

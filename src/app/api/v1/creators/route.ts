@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import {
-  type CreatorSortOption,
-  marketplaceStore,
-} from "@/lib/data/marketplaceStore";
+import { searchLiveCreators } from "@/lib/data/liveStore";
+import type { CreatorSortOption } from "@/lib/data/marketplaceStore";
 import type { SupportedPlatform } from "@/lib/types/domain";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   const sortBy =
     (searchParams.get("sortBy") as CreatorSortOption) || "RECOMMENDED";
 
-  const result = marketplaceStore.searchCreators({
+  const result = await searchLiveCreators({
     citySlug,
     categorySlug,
     platform,

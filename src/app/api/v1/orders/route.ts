@@ -1,13 +1,66 @@
 import { NextResponse } from "next/server";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
+import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { OrderStateMachineEngine } from "@/lib/orders/stateMachine";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
+import type { CreatorServiceRecord, OrderRecord } from "@/lib/types/domain";
 import { OrderCreateInputSchema } from "@/lib/validators/schemas";
 
 export const globalOrderEngine = new OrderStateMachineEngine();
+
+export async function loadOrderFromFirestore(
+  orderId: string
+): Promise<OrderRecord | null> {
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection !== "function") return null;
+    const snap = await db.collection("influnex_orders").doc(orderId).get();
+    if (!snap.exists) return null;
+    const data = snap.data() as Partial<OrderRecord> | undefined;
+    if (!data?.id || !data.advertiserId || !data.creatorId || !data.snapshot) {
+      return null;
+    }
+    return data as OrderRecord;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncOrderToFirestore(order: OrderRecord): Promise<void> {
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection !== "function") return;
+    await db
+      .collection("influnex_orders")
+      .doc(order.id)
+      .set({ ...order, tenantId: INFLUNEX_TENANT_ID }, { merge: true });
+  } catch {
+    // Non-fatal in unit tests / offline mode without Admin SDK ADC
+  }
+}
+
+async function resolveActiveService(
+  serviceId: string
+): Promise<CreatorServiceRecord | undefined> {
+  const fromCatalog = marketplaceStore.getServiceById(serviceId);
+  if (fromCatalog) return fromCatalog;
+
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection !== "function") return undefined;
+    const snap = await db.collection("influnex_services").doc(serviceId).get();
+    if (!snap.exists) return undefined;
+    const data = snap.data() as CreatorServiceRecord | undefined;
+    if (data && data.id && data.creatorId) return data;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 export async function POST(req: Request) {
   const guard = await verifyApiMutationRequest(req, {
@@ -41,7 +94,7 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      const service = marketplaceStore.getServiceById(parsed.data.serviceId);
+      const service = await resolveActiveService(parsed.data.serviceId);
       if (!service || !service.isActive) {
         return NextResponse.json(
           { error: "SERVICE_NOT_FOUND_OR_INACTIVE" },
@@ -65,6 +118,8 @@ export async function POST(req: Request) {
         paidAdsReuseAllowed: service.paidAdsReuseAllowed,
         acceptedTermsVersion: parsed.data.acceptedTermsVersion,
       });
+
+      await syncOrderToFirestore(order);
 
       appendApiMutationAuditLog({
         endpoint: "/api/v1/orders",

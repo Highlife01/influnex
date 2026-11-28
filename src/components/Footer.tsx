@@ -153,10 +153,16 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             >
               info@influnex.com.tr
             </a>
-            <Link href={`/${locale}/nasil-calisir`} className="hover:text-indigo-600">
+            <Link
+              href={localizedPath(locale, "howItWorks")}
+              className="hover:text-indigo-600"
+            >
               {locale === "tr" ? "Nasıl Çalışır?" : "How It Works"}
             </Link>
-            <Link href={`/${locale}/kampanyalar`} className="hover:text-indigo-600">
+            <Link
+              href={localizedPath(locale, "campaigns")}
+              className="hover:text-indigo-600"
+            >
               {locale === "tr" ? "Kampanyalar" : "Campaigns"}
             </Link>
           </div>

@@ -42,6 +42,102 @@ export function resetApiRateLimitBuckets(): void {
   rateLimitBuckets.clear();
 }
 
+/** Verifies a signed Firebase ID token from Authorization Bearer header without running CSRF Origin or rate-limit mutation checks. */
+export async function verifyApiTokenRequest(
+  req: Request,
+  options?: {
+    allowedRoles?: UserRole[];
+    requireVerifiedEmail?: boolean;
+  }
+): Promise<ApiMutationVerification> {
+  const authorization = req.headers.get("authorization") || "";
+  const idToken = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length).trim()
+    : "";
+  if (!idToken) {
+    return {
+      allowed: false,
+      status: 401,
+      error: "AUTHENTICATION_REQUIRED",
+    };
+  }
+
+  let auth;
+  try {
+    auth = getInfluNexAdminServices().auth;
+  } catch (error) {
+    if (error instanceof FirebaseAdminConfigurationError) {
+      return {
+        allowed: false,
+        status: 503,
+        error: "AUTHENTICATION_SERVICE_UNAVAILABLE",
+      };
+    }
+    console.error("[API_AUTH_ADMIN_INIT_FAILED]", error);
+    return {
+      allowed: false,
+      status: 500,
+      error: "INTERNAL_ERROR",
+    };
+  }
+
+  let decodedToken;
+  try {
+    decodedToken = await auth.verifyIdToken(idToken, true);
+  } catch {
+    return {
+      allowed: false,
+      status: 401,
+      error: "INVALID_AUTHENTICATION_TOKEN",
+    };
+  }
+
+  if ((options?.requireVerifiedEmail ?? true) && decodedToken.email_verified !== true) {
+    return {
+      allowed: false,
+      status: 403,
+      error: "VERIFIED_EMAIL_REQUIRED",
+    };
+  }
+
+  const actorUid = decodedToken.uid;
+  const isSuperAdmin = isSuperAdminEmail(decodedToken.email);
+  const actorRole: UserRole | undefined = isSuperAdmin
+    ? "ADMIN"
+    : (decodedToken.role as UserRole | undefined);
+
+  if (
+    actorRole !== "ADVERTISER" &&
+    actorRole !== "CREATOR" &&
+    actorRole !== "ADMIN"
+  ) {
+    return {
+      allowed: false,
+      status: 403,
+      error: "ACCOUNT_ROLE_REQUIRED",
+    };
+  }
+
+  // SuperAdmin (cebrailkara@gmail.com / ADMIN) has universal access across all endpoints
+  if (
+    options?.allowedRoles &&
+    actorRole !== "ADMIN" &&
+    !options.allowedRoles.includes(actorRole)
+  ) {
+    return {
+      allowed: false,
+      status: 403,
+      error: "RBAC_FORBIDDEN",
+    };
+  }
+
+  return {
+    allowed: true,
+    actorUid,
+    actorRole,
+  };
+}
+
 export async function verifyApiMutationRequest(
   req: Request,
   options: {
@@ -92,88 +188,7 @@ export async function verifyApiMutationRequest(
   }
 
   // 3. Require signed Firebase ID token (Never trust unverified x-actor-uid headers)
-  const authorization = req.headers.get("authorization") || "";
-  const idToken = authorization.startsWith("Bearer ")
-    ? authorization.slice("Bearer ".length).trim()
-    : "";
-  if (!idToken) {
-    return {
-      allowed: false,
-      status: 401,
-      error: "AUTHENTICATION_REQUIRED",
-    };
-  }
-
-  let auth;
-  try {
-    auth = getInfluNexAdminServices().auth;
-  } catch (error) {
-    if (error instanceof FirebaseAdminConfigurationError) {
-      return {
-        allowed: false,
-        status: 503,
-        error: "AUTHENTICATION_SERVICE_UNAVAILABLE",
-      };
-    }
-    console.error("[API_AUTH_ADMIN_INIT_FAILED]", error);
-    return {
-      allowed: false,
-      status: 500,
-      error: "INTERNAL_ERROR",
-    };
-  }
-
-  let decodedToken;
-  try {
-    decodedToken = await auth.verifyIdToken(idToken, true);
-  } catch {
-    return {
-      allowed: false,
-      status: 401,
-      error: "INVALID_AUTHENTICATION_TOKEN",
-    };
-  }
-
-  if (decodedToken.email_verified !== true) {
-    return {
-      allowed: false,
-      status: 403,
-      error: "VERIFIED_EMAIL_REQUIRED",
-    };
-  }
-
-  const actorUid = decodedToken.uid;
-  const isSuperAdmin = isSuperAdminEmail(decodedToken.email);
-  const actorRole: UserRole | undefined = isSuperAdmin
-    ? "ADMIN"
-    : (decodedToken.role as UserRole | undefined);
-
-  if (
-    actorRole !== "ADVERTISER" &&
-    actorRole !== "CREATOR" &&
-    actorRole !== "ADMIN"
-  ) {
-    return {
-      allowed: false,
-      status: 403,
-      error: "ACCOUNT_ROLE_REQUIRED",
-    };
-  }
-
-  // SuperAdmin (cebrailkara@gmail.com / ADMIN) has universal access across all endpoints
-  if (actorRole !== "ADMIN" && !options.allowedRoles.includes(actorRole)) {
-    return {
-      allowed: false,
-      status: 403,
-      error: "RBAC_FORBIDDEN",
-    };
-  }
-
-  return {
-    allowed: true,
-    actorUid,
-    actorRole,
-  };
+  return verifyApiTokenRequest(req, { allowedRoles: options.allowedRoles });
 }
 
 export function appendApiMutationAuditLog(params: {

@@ -1,90 +1,121 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { isSuperAdminEmail } from "@/lib/auth/roles";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
-  FirebaseAdminConfigurationError,
-  getInfluNexAdminServices,
-} from "@/lib/firebase/admin";
-import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+  enforcePublicProfileDataIsolation,
+  INFLUNEX_TENANT_ID,
+} from "@/lib/firebase/isolation";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
+  verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
 
 export const runtime = "nodejs";
 
-const OrderMutationSchema = z.object({
-  action: z.enum(["UPSERT_ORDER", "DELETE_ORDER"]),
-  order: z
-    .object({
-      orderCode: z.string().min(4).max(60),
-      brandName: z.string().min(1).max(120),
-      creatorName: z.string().min(1).max(120),
-      serviceTitle: z.string().min(1).max(200),
-      grossTl: z.number().positive(),
-      bankTransactionRef: z.string().min(2).max(120),
-      state: z.enum([
-        "PAYMENT_REVIEW",
-        "PAID",
-        "COMPLETED",
-        "PAYOUT_COMPLETED",
-      ]),
-      adDisclosureVerified: z.boolean(),
-      publishUrl: z.string().max(500).optional(),
-      createdAt: z.string().max(80),
-    })
-    .optional(),
-  orderCode: z.string().min(4).max(60).optional(),
+const OrderInputSchema = z.object({
+  orderCode: z.string().min(4).max(60),
+  brandName: z.string().min(1).max(120),
+  creatorName: z.string().min(1).max(120),
+  serviceTitle: z.string().min(1).max(200),
+  grossTl: z.number().positive(),
+  bankTransactionRef: z.string().min(2).max(120),
+  state: z.enum([
+    "PAYMENT_REVIEW",
+    "PAID",
+    "COMPLETED",
+    "PAYOUT_COMPLETED",
+  ]),
+  adDisclosureVerified: z.boolean(),
+  publishUrl: z.string().max(500).optional(),
+  createdAt: z.string().max(80),
 });
 
-async function requireSuperAdminReader(req: Request) {
-  const authorization = req.headers.get("authorization") || "";
-  const idToken = authorization.startsWith("Bearer ")
-    ? authorization.slice("Bearer ".length).trim()
-    : "";
-  if (!idToken) {
-    return { ok: false as const, status: 401, error: "AUTHENTICATION_REQUIRED" };
-  }
+const CreatorInputSchema = z.object({
+  id: z.string().min(3).max(128),
+  displayName: z.string().trim().min(2).max(120),
+  username: z.string().regex(/^[a-z0-9-]+$/).min(3).max(60),
+  socialProfileUrl: z.string().url().optional(),
+  citySlug: z.string().regex(/^[a-z0-9-]+$/),
+  cityNameTr: z.string().min(2).max(60),
+  categorySlugs: z.array(z.string().min(2).max(60)).min(1),
+  platforms: z.array(z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"])).min(1),
+  primaryPlatform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
+  totalFollowers: z.number().int().min(100),
+  averageEngagementRate: z.number().min(0.1).max(100),
+  startingPriceMinorUnits: z.number().int().min(10_000),
+  headlineTr: z.string().trim().min(5).max(180),
+  headlineEn: z.string().trim().min(5).max(180).optional(),
+  bioTr: z.string().trim().min(10).max(1500),
+  bioEn: z.string().trim().min(10).max(1500).optional(),
+  avatarUrl: z.string().min(5).max(500),
+  offersUgc: z.boolean(),
+  isInfluencerLeader: z.boolean().optional(),
+  status: z.enum(["DRAFT", "PENDING_REVIEW", "APPROVED", "SUSPENDED"]),
+});
 
-  let services;
-  try {
-    services = getInfluNexAdminServices();
-  } catch (err) {
-    if (err instanceof FirebaseAdminConfigurationError) {
-      return {
-        ok: false as const,
-        status: 503,
-        error: "AUTHENTICATION_SERVICE_UNAVAILABLE",
-      };
-    }
-    return { ok: false as const, status: 500, error: "INTERNAL_ERROR" };
-  }
+const CampaignInputSchema = z.object({
+  id: z.string().min(3).max(128),
+  title: z.string().trim().min(4).max(160),
+  brandName: z.string().trim().min(2).max(120),
+  description: z.string().trim().min(10).max(3000).optional(),
+  requestedPlatforms: z
+    .array(z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]))
+    .min(1),
+  requestedContentType: z.string().trim().min(2).max(140),
+  categorySlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  budgetMinorUnits: z.number().int().min(50_000),
+  deliveryDeadline: z.string().min(4).max(80),
+  status: z.enum(["OPEN", "IN_REVIEW", "CLOSED"]),
+});
 
-  try {
-    const decoded = await services.auth.verifyIdToken(idToken, true);
-    const isAdmin =
-      isSuperAdminEmail(decoded.email) || decoded.role === "ADMIN";
-    if (!isAdmin) {
-      return { ok: false as const, status: 403, error: "RBAC_FORBIDDEN" };
-    }
-    return { ok: true as const, services, uid: decoded.uid };
-  } catch {
-    return {
-      ok: false as const,
-      status: 401,
-      error: "INVALID_AUTHENTICATION_TOKEN",
-    };
-  }
-}
+const ServiceInputSchema = z.object({
+  id: z.string().min(3).max(128),
+  creatorId: z.string().min(3).max(128),
+  creatorUsername: z.string().regex(/^[a-z0-9-]+$/).min(3).max(60),
+  titleTr: z.string().trim().min(4).max(140),
+  titleEn: z.string().trim().min(4).max(140).optional(),
+  serviceTypeSlug: z.string().regex(/^[a-z0-9-]+$/),
+  platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
+  descriptionTr: z.string().trim().min(10).max(1500),
+  priceMinorUnits: z.number().int().min(10_000),
+  deliveryDays: z.number().int().min(1).max(60),
+  revisionCount: z.number().int().min(0).max(10),
+  usageRightsTr: z.string().trim().min(4).max(400),
+  paidAdsReuseAllowed: z.boolean(),
+  isUgcService: z.boolean(),
+  isActive: z.boolean(),
+});
+
+const WorkspaceMutationSchema = z.object({
+  action: z.enum([
+    "UPSERT_ORDER",
+    "DELETE_ORDER",
+    "UPSERT_CREATOR",
+    "DELETE_CREATOR",
+    "UPSERT_CAMPAIGN",
+    "DELETE_CAMPAIGN",
+    "UPSERT_SERVICE",
+    "DELETE_SERVICE",
+  ]),
+  order: OrderInputSchema.optional(),
+  orderCode: z.string().min(4).max(60).optional(),
+  creator: CreatorInputSchema.optional(),
+  creatorId: z.string().min(3).max(128).optional(),
+  campaign: CampaignInputSchema.optional(),
+  campaignId: z.string().min(3).max(128).optional(),
+  service: ServiceInputSchema.optional(),
+  serviceId: z.string().min(3).max(128).optional(),
+});
 
 export async function GET(req: Request) {
-  const auth = await requireSuperAdminReader(req);
-  if (!auth.ok) {
+  const auth = await verifyApiTokenRequest(req, { allowedRoles: ["ADMIN"] });
+  if (!auth.allowed) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   try {
-    const db = auth.services.firestore;
+    const db = getInfluNexAdminServices().firestore;
     const [ordersSnap, campaignsSnap, creatorsSnap, servicesSnap] =
       await Promise.all([
         db.collection("influnex_orders").get(),
@@ -95,10 +126,10 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       tenantId: INFLUNEX_TENANT_ID,
-      orders: ordersSnap.docs.map((d) => d.data()),
-      campaigns: campaignsSnap.docs.map((d) => d.data()),
-      creators: creatorsSnap.docs.map((d) => d.data()),
-      services: servicesSnap.docs.map((d) => d.data()),
+      orders: ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      campaigns: campaignsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      creators: creatorsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      services: servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     });
   } catch (error) {
     console.error("[ADMIN_WORKSPACE_GET_FAILED]", error);
@@ -118,7 +149,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
-  const parsed = OrderMutationSchema.safeParse(
+  const parsed = WorkspaceMutationSchema.safeParse(
     await req.json().catch(() => null)
   );
   if (!parsed.success) {
@@ -130,47 +161,176 @@ export async function POST(req: Request) {
 
   try {
     const db = getInfluNexAdminServices().firestore;
-    const { action, order, orderCode } = parsed.data;
+    const now = new Date().toISOString();
+    const data = parsed.data;
 
-    if (action === "UPSERT_ORDER" && order) {
+    if (data.action === "UPSERT_ORDER" && data.order) {
       await db
         .collection("influnex_orders")
-        .doc(order.orderCode)
+        .doc(data.order.orderCode)
         .set(
           {
-            ...order,
+            ...data.order,
             tenantId: INFLUNEX_TENANT_ID,
             updatedBy: guard.actorUid,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           },
           { merge: true }
         );
-
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
         actorRole: guard.actorRole,
         action: "UPSERT_ORDER",
         metadata: {
-          orderCode: order.orderCode,
-          state: order.state,
-          grossTl: order.grossTl,
+          orderCode: data.order.orderCode,
+          state: data.order.state,
+          grossTl: data.order.grossTl,
         },
       });
-
-      return NextResponse.json({ ok: true, orderCode: order.orderCode });
+      return NextResponse.json({ ok: true, orderCode: data.order.orderCode });
     }
 
-    if (action === "DELETE_ORDER" && orderCode) {
-      await db.collection("influnex_orders").doc(orderCode).delete();
+    if (data.action === "DELETE_ORDER" && data.orderCode) {
+      await db.collection("influnex_orders").doc(data.orderCode).delete();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
         actorRole: guard.actorRole,
         action: "DELETE_ORDER",
-        metadata: { orderCode },
+        metadata: { orderCode: data.orderCode },
       });
-      return NextResponse.json({ ok: true, deletedOrderCode: orderCode });
+      return NextResponse.json({ ok: true, deletedOrderCode: data.orderCode });
+    }
+
+    if (data.action === "UPSERT_CREATOR" && data.creator) {
+      enforcePublicProfileDataIsolation(
+        data.creator as unknown as Record<string, unknown>
+      );
+      await db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creator.id)
+        .set(
+          {
+            ...data.creator,
+            tenantId: INFLUNEX_TENANT_ID,
+            countryCode: "TR",
+            spokenLanguages: ["tr"],
+            metricVerificationSource: "ADMIN_VERIFIED",
+            currency: "TRY",
+            averageDeliveryDays: 4,
+            verifiedReviewCount: 0,
+            averageRating: 4.9,
+            portfolio: [],
+            verificationBadges: {
+              emailVerified: true,
+              phoneVerified: false,
+              identityVerified: true,
+              socialVerified: true,
+            },
+            qualityScore: 92,
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "UPSERT_CREATOR",
+        metadata: { creatorId: data.creator.id, username: data.creator.username },
+      });
+      return NextResponse.json({ ok: true, creatorId: data.creator.id });
+    }
+
+    if (data.action === "DELETE_CREATOR" && data.creatorId) {
+      await db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creatorId)
+        .delete();
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "DELETE_CREATOR",
+        metadata: { creatorId: data.creatorId },
+      });
+      return NextResponse.json({ ok: true, deletedCreatorId: data.creatorId });
+    }
+
+    if (data.action === "UPSERT_CAMPAIGN" && data.campaign) {
+      await db
+        .collection("influnex_campaigns")
+        .doc(data.campaign.id)
+        .set(
+          {
+            ...data.campaign,
+            tenantId: INFLUNEX_TENANT_ID,
+            advertiserId: guard.actorUid,
+            currency: "TRY",
+            targetCountryCode: "TR",
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "UPSERT_CAMPAIGN",
+        metadata: { campaignId: data.campaign.id, status: data.campaign.status },
+      });
+      return NextResponse.json({ ok: true, campaignId: data.campaign.id });
+    }
+
+    if (data.action === "DELETE_CAMPAIGN" && data.campaignId) {
+      await db.collection("influnex_campaigns").doc(data.campaignId).delete();
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "DELETE_CAMPAIGN",
+        metadata: { campaignId: data.campaignId },
+      });
+      return NextResponse.json({ ok: true, deletedCampaignId: data.campaignId });
+    }
+
+    if (data.action === "UPSERT_SERVICE" && data.service) {
+      await db
+        .collection("influnex_services")
+        .doc(data.service.id)
+        .set(
+          {
+            ...data.service,
+            tenantId: INFLUNEX_TENANT_ID,
+            currency: "TRY",
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "UPSERT_SERVICE",
+        metadata: { serviceId: data.service.id },
+      });
+      return NextResponse.json({ ok: true, serviceId: data.service.id });
+    }
+
+    if (data.action === "DELETE_SERVICE" && data.serviceId) {
+      await db.collection("influnex_services").doc(data.serviceId).delete();
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "DELETE_SERVICE",
+        metadata: { serviceId: data.serviceId },
+      });
+      return NextResponse.json({ ok: true, deletedServiceId: data.serviceId });
     }
 
     return NextResponse.json({ error: "INVALID_PAYLOAD" }, { status: 400 });

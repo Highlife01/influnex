@@ -22,6 +22,7 @@ export interface StoredInfluNexSession {
 export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
   const t = DICTIONARY[locale];
   const [session, setSession] = useState<StoredInfluNexSession | null>(null);
+  const [verifiedSuperAdmin, setVerifiedSuperAdmin] = useState(false);
 
   useEffect(() => {
     function syncStoredSession() {
@@ -29,12 +30,17 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
         const raw = localStorage.getItem(INFLUNEX_SESSION_STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as StoredInfluNexSession;
-          if (parsed?.email) {
-            const superMatch = isSuperAdminEmail(parsed.email);
+          // Never trust unverified localStorage alone for SuperAdmin / ADMIN escalation
+          if (
+            parsed?.email &&
+            !isSuperAdminEmail(parsed.email) &&
+            !parsed.isSuperAdmin &&
+            parsed.role !== "ADMIN"
+          ) {
             setSession({
               ...parsed,
-              role: superMatch ? "ADMIN" : parsed.role,
-              isSuperAdmin: superMatch,
+              role: parsed.role === "CREATOR" ? "CREATOR" : "ADVERTISER",
+              isSuperAdmin: false,
             });
           }
         }
@@ -51,6 +57,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email) {
         const superMatch = isSuperAdminEmail(fbUser.email);
+        setVerifiedSuperAdmin(superMatch);
         const next: StoredInfluNexSession = {
           email: fbUser.email,
           displayName:
@@ -68,6 +75,11 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
         } catch {
           // ignore
         }
+      } else {
+        setVerifiedSuperAdmin(false);
+        setSession((prev) =>
+          prev?.isSuperAdmin || isSuperAdminEmail(prev?.email) ? null : prev
+        );
       }
     });
 
@@ -85,6 +97,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
     } catch {
       // ignore
     }
+    setVerifiedSuperAdmin(false);
     setSession(null);
     window.location.href = `/${locale}/giris`;
   }
@@ -92,7 +105,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
   const loginHref = localizedPath(locale, "login");
   const signupHref = localizedPath(locale, "signup");
 
-  if (session?.isSuperAdmin || isSuperAdminEmail(session?.email)) {
+  if (verifiedSuperAdmin && isSuperAdminEmail(session?.email)) {
     return (
       <div className="flex items-center gap-2">
         <details className="relative">

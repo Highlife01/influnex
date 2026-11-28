@@ -8,7 +8,7 @@ import {
   INITIAL_CITIES,
   PLATFORM_LABELS,
 } from "@/lib/data/catalog";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { searchLiveCreators } from "@/lib/data/liveStore";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import {
@@ -19,6 +19,8 @@ import {
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
 import type { SupportedPlatform } from "@/lib/types/domain";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -40,7 +42,7 @@ export async function generateMetadata({
     };
   }
 
-  const { items } = marketplaceStore.searchCreators({
+  const { items } = await searchLiveCreators({
     citySlug: city.slug,
     categorySlug: category.slugTr,
   });
@@ -101,7 +103,7 @@ export default async function CityAndCategoryCombinationPage({
       : category.nameEn
     : PLATFORM_LABELS[platformKey!].nameTr;
 
-  const { items: creators } = marketplaceStore.searchCreators({
+  const { items: creators } = await searchLiveCreators({
     citySlug: city.slug,
     categorySlug: category?.slugTr,
     platform: platformKey,

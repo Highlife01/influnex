@@ -1,15 +1,20 @@
 import { NextResponse } from "next/server";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import {
+  getLiveCreatorServices,
+  resolveLiveCreatorByUsername,
+} from "@/lib/data/liveStore";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const resolved = marketplaceStore.resolveCreatorByUsername(id);
+  const resolved = await resolveLiveCreatorByUsername(id);
 
   if (resolved.type === "FOUND") {
-    const services = marketplaceStore.getCreatorServices(resolved.profile.id);
+    const services = await getLiveCreatorServices(resolved.profile.id);
     return NextResponse.json({
       tenantId: "influnex",
       profile: resolved.profile,

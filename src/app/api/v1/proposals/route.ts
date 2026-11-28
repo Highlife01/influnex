@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { getLiveCampaignById } from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
   appendApiMutationAuditLog,
@@ -35,9 +37,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const campaign = marketplaceStore.getCampaignById(parsed.data.campaignId);
-    if (!campaign) {
+    const campaign = await getLiveCampaignById(parsed.data.campaignId);
+    if (!campaign || campaign.status !== "OPEN") {
       return NextResponse.json({ error: "CAMPAIGN_NOT_FOUND" }, { status: 404 });
+    }
+
+    if (!marketplaceStore.getCampaignById(campaign.id)) {
+      marketplaceStore.createCampaign(campaign);
     }
 
     const proposal = marketplaceStore.submitProposal({
@@ -55,6 +61,15 @@ export async function POST(req: Request) {
       status: "PENDING",
       createdAt: new Date().toISOString(),
     });
+
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      if (typeof db?.collection === "function") {
+        await db.collection("influnex_proposals").doc(proposal.id).set(proposal);
+      }
+    } catch {
+      // Non-fatal in offline tests without ADC
+    }
 
     appendApiMutationAuditLog({
       endpoint: "/api/v1/proposals",

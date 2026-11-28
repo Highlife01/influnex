@@ -5,9 +5,14 @@ import {
   INITIAL_CITIES,
   SERVICE_TEMPLATES,
 } from "@/lib/data/catalog";
+import {
+  getLiveIndexableCreatorProfiles,
+} from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 interface SitemapUrlEntry {
   loc: string;
@@ -36,7 +41,7 @@ export async function GET(
   const entries: SitemapUrlEntry[] = [];
 
   if (type === "profiles-1.xml") {
-    const { items: approved } = marketplaceStore.searchCreators({ limit: 1000 });
+    const approved = await getLiveIndexableCreatorProfiles();
     for (const c of approved) {
       if (c.status === "APPROVED" && c.qualityScore >= 70) {
         entries.push({

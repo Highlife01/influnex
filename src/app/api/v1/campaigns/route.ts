@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { getLiveOpenCampaigns } from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
   appendApiMutationAuditLog,
@@ -7,8 +9,10 @@ import {
 } from "@/lib/security/apiGuard";
 import { CampaignCreateInputSchema } from "@/lib/validators/schemas";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
-  const campaigns = marketplaceStore.getOpenCampaigns();
+  const campaigns = await getLiveOpenCampaigns();
   return NextResponse.json({
     tenantId: INFLUNEX_TENANT_ID,
     total: campaigns.length,
@@ -52,6 +56,15 @@ export async function POST(req: Request) {
       proposalsCount: 0,
       createdAt: new Date().toISOString(),
     });
+
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      if (typeof db?.collection === "function") {
+        await db.collection("influnex_campaigns").doc(created.id).set(created);
+      }
+    } catch {
+      // Non-fatal in offline tests without ADC
+    }
 
     appendApiMutationAuditLog({
       endpoint: "/api/v1/campaigns",

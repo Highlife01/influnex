@@ -6,7 +6,7 @@ test.describe("InfluNex Unified Multilingual Discovery, Detail & Auth Flows", ()
   }) => {
     await page.goto("/tr");
     await expect(page.locator("h1")).toContainText(
-      "Markalar ve içerik üreticileri burada buluşuyor."
+      "İyi bir iş birliği, doğru buluşmayla başlar."
     );
     await expect(
       page.getByRole("link", { name: /Influencer Bul/i }).first()

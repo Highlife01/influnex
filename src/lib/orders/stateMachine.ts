@@ -220,6 +220,19 @@ export class OrderStateMachineEngine {
     return this.orders.get(orderId);
   }
 
+  /** Restores an order loaded from Firestore into the in-memory state machine after a cold start. */
+  public hydrateOrder(order: OrderRecord): void {
+    if (!this.orders.has(order.id)) {
+      this.orders.set(order.id, order);
+      if (order.bankTransactionRef) {
+        this.usedBankTransactionRefs.set(
+          order.bankTransactionRef.trim().toUpperCase(),
+          order.id
+        );
+      }
+    }
+  }
+
   public getAllOrders(): OrderRecord[] {
     return Array.from(this.orders.values());
   }

@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SERVICE_TEMPLATES } from "@/lib/data/catalog";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { getLiveServicesByTypeSlug } from "@/lib/data/liveStore";
 import {
   calculateCommissionBreakdown,
   formatMinorUnits,
 } from "@/lib/finance/commission";
+import { normalizeLocale } from "@/lib/i18n/dictionary";
+import { localizedPath } from "@/lib/i18n/paths";
 import { buildServicePageJsonLd } from "@/lib/seo/jsonLd";
 import { buildCanonicalUrl } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -34,11 +38,13 @@ export default async function ServiceDetailPage({
 }: {
   params: Promise<{ locale: string; slug: string }>;
 }) {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale = normalizeLocale(rawLocale);
+  const creatorsBase = localizedPath(locale, "creators");
   const tpl = SERVICE_TEMPLATES.find((s) => s.slug === slug.toLowerCase());
   if (!tpl) notFound();
 
-  const matchingServices = marketplaceStore.getServicesByTypeSlug(tpl.slug);
+  const matchingServices = await getLiveServicesByTypeSlug(tpl.slug);
   const serviceJsonLd = buildServicePageJsonLd({
     title: `${tpl.nameTr} Reklam Hizmeti`,
     description: tpl.descriptionTr,
@@ -76,7 +82,7 @@ export default async function ServiceDetailPage({
             >
               <div className="flex items-center justify-between text-xs">
                 <Link
-                  href={`/tr/influencer/${srv.creatorUsername}`}
+                  href={`${creatorsBase}/${srv.creatorUsername}`}
                   className="font-bold text-indigo-600 hover:underline"
                 >
                   @{srv.creatorUsername}
@@ -127,10 +133,12 @@ export default async function ServiceDetailPage({
                   Vergi/stopaj öncesi brüt hakediş dökümü
                 </span>
                 <Link
-                  href={`/tr/influencer/${srv.creatorUsername}`}
+                  href={`${creatorsBase}/${srv.creatorUsername}`}
                   className="rounded-xl bg-indigo-950 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
                 >
-                  Profili ve Kullanım Haklarını Gör →
+                  {locale === "tr"
+                    ? "Profili ve Kullanım Haklarını Gör →"
+                    : "View Profile & Usage Rights →"}
                 </Link>
               </div>
             </article>

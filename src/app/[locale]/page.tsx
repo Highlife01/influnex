@@ -23,7 +23,10 @@ import {
   PLATFORM_LABELS,
   SERVICE_TEMPLATES,
 } from "@/lib/data/catalog";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import {
+  getLiveOpenCampaigns,
+  searchLiveCreators,
+} from "@/lib/data/liveStore";
 import {
   calculateCommissionBreakdown,
   formatMinorUnits,
@@ -39,6 +42,8 @@ import {
   buildOrganizationAndWebsiteJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -119,11 +124,11 @@ export default async function HomePage({
   const t = DICTIONARY[locale];
 
   const { items: featuredCreators, total: totalCreatorsCount } =
-    marketplaceStore.searchCreators({
+    await searchLiveCreators({
       sortBy: "RECOMMENDED",
       limit: 6,
     });
-  const openCampaigns = marketplaceStore.getOpenCampaigns();
+  const openCampaigns = await getLiveOpenCampaigns();
 
   const orgJsonLd = buildOrganizationAndWebsiteJsonLd(locale);
   const faqJsonLd = buildFaqJsonLd(HOME_FAQS[locale]);
@@ -511,72 +516,102 @@ export default async function HomePage({
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
-              Açık Reklam Kampanyaları
+              {locale === "tr" ? "Açık Reklam Kampanyaları" : "Open Brand Campaigns"}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Markaların güncel iş birliği ilanlarını inceleyin ve ücretsiz
-              başvurun.
+              {locale === "tr"
+                ? "Markaların güncel iş birliği ilanlarını inceleyin ve ücretsiz başvurun."
+                : "Browse active brand collaborations and apply for free."}
             </p>
           </div>
           <Link
             href={campaignsHref}
             className="text-sm font-semibold text-indigo-600 hover:underline"
           >
-            Tüm Kampanyaları Gör →
+            {locale === "tr" ? "Tüm Kampanyaları Gör →" : "View All Campaigns →"}
           </Link>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {openCampaigns.map((cmp) => {
-            const breakdown = calculateCommissionBreakdown(
-              cmp.budgetMinorUnits,
-              cmp.currency
-            );
-            return (
-              <article
-                key={cmp.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-indigo-300"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-bold text-indigo-900">
-                      {cmp.brandName}
-                    </span>
-                    <span className="rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-900">
-                      Bütçe: {formatMinorUnits(cmp.budgetMinorUnits)}
-                    </span>
+        {openCampaigns.length > 0 ? (
+          <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {openCampaigns.map((cmp) => {
+              const breakdown = calculateCommissionBreakdown(
+                cmp.budgetMinorUnits,
+                cmp.currency
+              );
+              return (
+                <article
+                  key={cmp.id}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-indigo-300"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-bold text-indigo-900">
+                        {cmp.brandName}
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-900">
+                        {locale === "tr" ? "Bütçe:" : "Budget:"}{" "}
+                        {formatMinorUnits(cmp.budgetMinorUnits)}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-base font-bold text-slate-900">
+                      {cmp.title}
+                    </h3>
+                    <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-600">
+                      {cmp.description}
+                    </p>
                   </div>
-                  <h3 className="mt-3 text-base font-bold text-slate-900">
-                    {cmp.title}
-                  </h3>
-                  <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-slate-600">
-                    {cmp.description}
-                  </p>
-                </div>
 
-                <div className="mt-4 border-t border-slate-100 pt-3 text-xs">
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Üreticiye Ödenecek (%85):</span>
-                    <strong className="text-emerald-700">
-                      {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
-                    </strong>
+                  <div className="mt-4 border-t border-slate-100 pt-3 text-xs">
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>
+                        {locale === "tr"
+                          ? "Üreticiye Ödenecek (%85):"
+                          : "Creator Payout (85%):"}
+                      </span>
+                      <strong className="text-emerald-700">
+                        {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
+                      </strong>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-slate-500">
+                        {locale === "tr" ? "Son Teslim:" : "Deadline:"}{" "}
+                        {cmp.deliveryDeadline}
+                      </span>
+                      <Link
+                        href={campaignsHref}
+                        className="font-bold text-indigo-600 hover:underline"
+                      >
+                        {locale === "tr" ? "İlanı İncele →" : "View Brief →"}
+                      </Link>
+                    </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-between">
-                    <span className="text-slate-500">
-                      Son Teslim: {cmp.deliveryDeadline}
-                    </span>
-                    <Link
-                      href={campaignsHref}
-                      className="font-bold text-indigo-600 hover:underline"
-                    >
-                      İlanı İncele →
-                    </Link>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 sm:flex-row sm:items-center">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {locale === "tr"
+                  ? "Şu anda yayında yeni marka kampanyası hazırlanıyor"
+                  : "New brand campaigns are being published"}
+              </h3>
+              <p className="mt-1 text-xs text-slate-600">
+                {locale === "tr"
+                  ? "Markalar tamamen ücretsiz brief ve açık ilan yayınlayarak doğrulanmış içerik üreticilerinden teklif toplayabilir."
+                  : "Brands can publish campaign briefs for free and receive proposals from verified creators."}
+              </p>
+            </div>
+            <Link
+              href={`${signupHref}?role=ADVERTISER`}
+              className="shrink-0 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              {locale === "tr" ? "+ Ücretsiz Kampanya Aç" : "+ Create Free Campaign"}
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* 7. CATEGORIES, CITIES & SERVICES */}

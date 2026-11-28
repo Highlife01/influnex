@@ -7,10 +7,8 @@ import {
   INITIAL_CITIES,
   PLATFORM_LABELS,
 } from "@/lib/data/catalog";
-import {
-  type CreatorSortOption,
-  marketplaceStore,
-} from "@/lib/data/marketplaceStore";
+import { searchLiveCreators } from "@/lib/data/liveStore";
+import type { CreatorSortOption } from "@/lib/data/marketplaceStore";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import {
   buildBreadcrumbJsonLd,
@@ -77,7 +75,7 @@ export default async function InfluencerDiscoveryPage({
   const currentPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
   const offset = (currentPage - 1) * PAGE_SIZE;
 
-  const { items: creators, total } = marketplaceStore.searchCreators({
+  const { items: creators, total } = await searchLiveCreators({
     citySlug,
     categorySlug,
     platform,

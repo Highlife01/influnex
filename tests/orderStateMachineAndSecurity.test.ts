@@ -34,6 +34,8 @@ import {
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
+import { globalOrderEngine } from "@/app/api/v1/orders/route";
+import { GET as getOrderByIdRoute, POST as postOrderByIdRoute } from "@/app/api/v1/orders/[id]/route";
 
 describe("InfluNex Order State Machine, Data Isolation & Security Controls", () => {
   it("enforces 4-layer data isolation on karacateknik-b202f (influnex-db & influnex_ prefix & PII separation)", () => {
@@ -501,5 +503,105 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
     const trail = getApiMutationAuditTrail();
     expect(trail.length).toBeGreaterThan(0);
     expect(trail[trail.length - 1]?.metadata.iban).toBe("[REDACTED]");
+  });
+
+  it("enforces Firebase ID token auth and anti-IDOR ownership on /api/v1/orders/[id] GET and POST", async () => {
+    resetApiRateLimitBuckets();
+    const order = globalOrderEngine.createOrder({
+      sourceType: "DIRECT_SERVICE",
+      advertiserId: "adv_owner_1",
+      advertiserBrandName: "Owner Brand",
+      creatorId: "cr_owner_1",
+      creatorUsername: "owner-creator",
+      serviceId: "srv_test_1",
+      serviceTitle: "Test Reels Package",
+      platform: "INSTAGRAM",
+      grossAmountMinorUnits: 1_000_000,
+      deliveryDays: 5,
+      maxRevisions: 2,
+      usageRights: "30 gun organik",
+      paidAdsReuseAllowed: false,
+      acceptedTermsVersion: "2026-04-v1",
+    });
+
+    // 1. Spoofed x-actor-uid / x-actor-role headers without Bearer token must return 401
+    const spoofedGetRes = await getOrderByIdRoute(
+      new Request(`https://www.influnex.com.tr/api/v1/orders/${order.id}`, {
+        headers: {
+          "x-actor-uid": "adv_owner_1",
+          "x-actor-role": "ADMIN",
+        },
+      }),
+      { params: Promise.resolve({ id: order.id }) }
+    );
+    expect(spoofedGetRes.status).toBe(401);
+
+    // 2. Unrelated authenticated user attempting GET must receive 403 IDOR_FORBIDDEN_ORDER_ACCESS
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "adv_attacker_99",
+      role: "ADVERTISER",
+      email_verified: true,
+    });
+    const idorGetRes = await getOrderByIdRoute(
+      new Request(`https://www.influnex.com.tr/api/v1/orders/${order.id}`, {
+        headers: {
+          authorization: "Bearer valid-attacker-token",
+          "x-actor-uid": "adv_owner_1",
+          "x-actor-role": "ADMIN",
+        },
+      }),
+      { params: Promise.resolve({ id: order.id }) }
+    );
+    expect(idorGetRes.status).toBe(403);
+
+    // 3. Real owner gets 200 OK
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "adv_owner_1",
+      role: "ADVERTISER",
+      email_verified: true,
+    });
+    const ownerGetRes = await getOrderByIdRoute(
+      new Request(`https://www.influnex.com.tr/api/v1/orders/${order.id}`, {
+        headers: { authorization: "Bearer valid-owner-token" },
+      }),
+      { params: Promise.resolve({ id: order.id }) }
+    );
+    expect(ownerGetRes.status).toBe(200);
+
+    // 4. Advance to PAYMENT_REVIEW cleanly as real owner, then verify POST ignores client-supplied actorId/actorRole ("ADMIN")
+    globalOrderEngine.transition({
+      orderId: order.id,
+      actorId: "adv_owner_1",
+      actorRole: "ADVERTISER",
+      targetStatus: "PAYMENT_REVIEW",
+      reason: "Uploaded genuine payment receipt",
+      receiptFilePath: "influnex/private/receipts/adv_owner_1/test.pdf",
+    });
+
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "adv_owner_1",
+      role: "ADVERTISER",
+      email_verified: true,
+    });
+    const forgedTransitionRes = await postOrderByIdRoute(
+      new Request(`https://www.influnex.com.tr/api/v1/orders/${order.id}`, {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-owner-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          actorId: "admin_uid",
+          actorRole: "ADMIN",
+          targetStatus: "PAID",
+          reason: "Attempting privilege escalation in body",
+          bankTransactionRef: "EFT-FORGED-001",
+          paidAmountMinorUnits: 1_000_000,
+        }),
+      }),
+      { params: Promise.resolve({ id: order.id }) }
+    );
+    expect(forgedTransitionRes.status).toBe(403);
   });
 });

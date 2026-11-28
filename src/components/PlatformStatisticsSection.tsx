@@ -143,7 +143,7 @@ export function PlatformStatisticsSection({
 
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
             <span className="text-xs text-amber-300">
-              {locale === "tr" ? "Hizmet Hizmeti Komisyonu" : "Platform Fee"}
+              {locale === "tr" ? "Platform Hizmet Komisyonu" : "Platform Fee"}
             </span>
             <p className="mt-1 text-3xl font-extrabold text-white">%15</p>
             <p className="mt-1 text-xs text-slate-300">

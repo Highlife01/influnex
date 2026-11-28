@@ -197,23 +197,13 @@ export function GoogleRoleAuth({
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // If cebrailkara@gmail.com logs in or registers, grant immediate Super Admin universal access!
+    // SuperAdmin privileges can never be granted from an unverified email form.
     if (isSuperAdminEmail(normalizedEmail)) {
-      try {
-        localStorage.setItem(
-          INFLUNEX_SESSION_STORAGE_KEY,
-          JSON.stringify({
-            email: SUPER_ADMIN_EMAIL,
-            displayName: displayName.trim() || "Cebrail Kara (Süperadmin)",
-            role: "ADMIN",
-            isSuperAdmin: true,
-          })
-        );
-      } catch {
-        // ignore
-      }
-      router.replace(`/${locale}/yonetim`);
-      router.refresh();
+      setErrorMessage(
+        locale === "tr"
+          ? `Süperadmin (${SUPER_ADMIN_EMAIL}) erişimi için yukarıdaki "Google ile devam et" butonunu kullanarak doğrulanmış Google hesabınızla giriş yapmalısınız.`
+          : `SuperAdmin (${SUPER_ADMIN_EMAIL}) access requires verified Google Sign-In using the button above.`
+      );
       return;
     }
 
@@ -574,20 +564,14 @@ export function GoogleRoleAuth({
 
         <button
           type="submit"
-          className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-xs transition ${
-            isSuperAdminEmail(email)
-              ? "bg-gradient-to-r from-slate-950 via-indigo-950 to-emerald-900 hover:opacity-95"
-              : "bg-indigo-600 hover:bg-indigo-700"
-          }`}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
         >
           <Video size={17} />
-          {isSuperAdminEmail(email)
-            ? `👑 Süperadmin (${SUPER_ADMIN_EMAIL}) Olarak Tüm Panellere Giriş Yap`
-            : mode === "login"
-              ? "Hesabıma Giriş Yap"
-              : role === "ADVERTISER"
-                ? "Reklamveren Hesabını Tamamla"
-                : "Influencer / UGC Hesabını Tamamla"}
+          {mode === "login"
+            ? "Hesabıma Giriş Yap"
+            : role === "ADVERTISER"
+              ? "Reklamveren Hesabını Tamamla"
+              : "Influencer / UGC Hesabını Tamamla"}
         </button>
       </form>
 

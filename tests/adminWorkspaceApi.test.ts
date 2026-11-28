@@ -143,4 +143,91 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
       "INF-2026-000001"
     );
   });
+
+  it("persists real creators and campaigns with tenant isolation through /api/v1/admin/workspace", async () => {
+    verifyIdTokenMock.mockResolvedValue({
+      uid: "superadmin_uid",
+      email: SUPER_ADMIN_EMAIL,
+      email_verified: true,
+    });
+    setDocMock.mockResolvedValue(undefined);
+
+    const creatorRes = await POST(
+      new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer superadmin-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "UPSERT_CREATOR",
+          creator: {
+            id: "cr_real_ayse",
+            displayName: "Ayşe Kaya",
+            username: "aysekaya",
+            citySlug: "istanbul",
+            cityNameTr: "İstanbul",
+            categorySlugs: ["guzellik"],
+            platforms: ["INSTAGRAM", "UGC"],
+            primaryPlatform: "INSTAGRAM",
+            totalFollowers: 24500,
+            averageEngagementRate: 6.2,
+            startingPriceMinorUnits: 350_000,
+            headlineTr: "İstanbul Güzellik & UGC İçerik Üreticisi",
+            bioTr: "Gerçek marka kampanyaları için yüksek dönüşümlü Reels ve UGC videoları.",
+            avatarUrl: "/creators/guldkoc.jpg",
+            offersUgc: true,
+            status: "APPROVED",
+          },
+        }),
+      })
+    );
+    expect(creatorRes.status).toBe(200);
+    expect(setDocMock).toHaveBeenCalledWith(
+      "influnex_publicCreatorProfiles",
+      "cr_real_ayse",
+      expect.objectContaining({
+        tenantId: "influnex",
+        username: "aysekaya",
+        updatedBy: "superadmin_uid",
+      }),
+      { merge: true }
+    );
+
+    const campaignRes = await POST(
+      new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer superadmin-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "UPSERT_CAMPAIGN",
+          campaign: {
+            id: "cmp_real_1",
+            title: "Kış Bakım Serisi Reels Kampanyası",
+            brandName: "Anadolu Kozmetik",
+            requestedPlatforms: ["INSTAGRAM"],
+            requestedContentType: "Instagram Reels",
+            budgetMinorUnits: 1_500_000,
+            deliveryDeadline: "2026-12-25",
+            status: "OPEN",
+          },
+        }),
+      })
+    );
+    expect(campaignRes.status).toBe(200);
+    expect(setDocMock).toHaveBeenCalledWith(
+      "influnex_campaigns",
+      "cmp_real_1",
+      expect.objectContaining({
+        tenantId: "influnex",
+        brandName: "Anadolu Kozmetik",
+        status: "OPEN",
+      }),
+      { merge: true }
+    );
+  });
 });
