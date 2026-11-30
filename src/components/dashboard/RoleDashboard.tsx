@@ -9,7 +9,14 @@ import {
   signOut,
   type User,
 } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+} from "firebase/firestore";
 import {
   CheckCircle2,
   Compass,
@@ -31,10 +38,6 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import {
-  INFLUNEX_SESSION_STORAGE_KEY,
-  type StoredInfluNexSession,
-} from "@/components/auth/NavbarAuthActions";
 import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
@@ -52,7 +55,6 @@ import { AdminSeoSection } from "./AdminSeoSection";
 import { AdvertiserCockpitView } from "./AdvertiserCockpitView";
 import { CreatorStudioView } from "./CreatorStudioView";
 import {
-  REAL_STORAGE_KEYS,
   type RealCampaignItem,
   type RealCreatorItem,
   type RealCreatorServiceItem,
@@ -71,7 +73,6 @@ import {
 } from "./dashboardTypes";
 
 export {
-  REAL_STORAGE_KEYS,
   type RealCampaignItem,
   type RealCreatorItem,
   type RealCreatorServiceItem,
@@ -84,8 +85,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [verifiedAdmin, setVerifiedAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [storedSession, setStoredSession] =
-    useState<StoredInfluNexSession | null>(null);
   const [checking, setChecking] = useState(true);
   const [activeViewRole, setActiveViewRole] = useState<WorkspaceRole>(role);
   const [activeTab, setActiveTab] = useState<string>("overview");
@@ -166,54 +165,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     ]);
   }
 
-  function persistCreators(next: RealCreatorItem[]) {
-    setAdminCreators(next);
-    try {
-      window.localStorage.setItem(
-        REAL_STORAGE_KEYS.CREATORS,
-        JSON.stringify(next)
-      );
-    } catch {
-      // ignore
-    }
-  }
-
-  function persistOrders(next: RealLedgerOrder[]) {
-    setLedgerOrders(next);
-    try {
-      window.localStorage.setItem(
-        REAL_STORAGE_KEYS.ORDERS,
-        JSON.stringify(next)
-      );
-    } catch {
-      // ignore
-    }
-  }
-
-  function persistCampaigns(next: RealCampaignItem[]) {
-    setAdminCampaigns(next);
-    try {
-      window.localStorage.setItem(
-        REAL_STORAGE_KEYS.CAMPAIGNS,
-        JSON.stringify(next)
-      );
-    } catch {
-      // ignore
-    }
-  }
-
-  function persistServices(next: RealCreatorServiceItem[]) {
-    setCreatorServices(next);
-    try {
-      window.localStorage.setItem(
-        REAL_STORAGE_KEYS.SERVICES,
-        JSON.stringify(next)
-      );
-    } catch {
-      // ignore
-    }
-  }
-
   useEffect(() => {
     setActiveViewRole(role);
   }, [role]);
@@ -231,7 +182,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         body: JSON.stringify(payload),
       });
     } catch {
-      // keep local state if request fails offline
+      // ignore offline error
     }
   }
 
@@ -246,79 +197,85 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         orders?: Partial<RealLedgerOrder>[];
         campaigns?: Partial<RealCampaignItem>[];
         creators?: Partial<RealCreatorItem>[];
+        privateEmails?: Record<string, string>;
         services?: Partial<RealCreatorServiceItem & { priceMinorUnits?: number }>[];
       };
-      if (payload.orders && payload.orders.length > 0) {
-        const normalized = normalizeRemoteOrders(payload.orders);
-        if (normalized.length > 0) persistOrders(normalized);
-      }
-      if (payload.campaigns && payload.campaigns.length > 0) {
-        const normalized = normalizeRemoteCampaigns(payload.campaigns);
-        if (normalized.length > 0) persistCampaigns(normalized);
-      }
-      if (payload.creators && payload.creators.length > 0) {
-        persistCreators(mergeRemoteCreators(payload.creators));
-      }
+      setLedgerOrders(normalizeRemoteOrders(payload.orders || []));
+      setAdminCampaigns(normalizeRemoteCampaigns(payload.campaigns || []));
+      setAdminCreators(
+        mergeRemoteCreators(
+          payload.creators || [],
+          payload.privateEmails || {}
+        )
+      );
       if (payload.services && payload.services.length > 0) {
-        persistServices(mergeRemoteServices(payload.services));
+        setCreatorServices(mergeRemoteServices(payload.services));
       }
     } catch {
-      // keep local state if offline
+      // keep current state if network request fails
+    }
+  }
+
+  async function syncUserFirestoreWorkspace(activeUser: User) {
+    try {
+      const db = getInfluNexFirestore();
+      const [servicesSnap, campaignsSnap, advOrdersSnap, crOrdersSnap] =
+        await Promise.all([
+          getDocs(collection(db, "influnex_services")).catch(() => null),
+          getDocs(
+            query(
+              collection(db, "influnex_campaigns"),
+              where("status", "==", "OPEN")
+            )
+          ).catch(() => null),
+          getDocs(
+            query(
+              collection(db, "influnex_orders"),
+              where("advertiserId", "==", activeUser.uid)
+            )
+          ).catch(() => null),
+          getDocs(
+            query(
+              collection(db, "influnex_orders"),
+              where("creatorId", "==", activeUser.uid)
+            )
+          ).catch(() => null),
+        ]);
+
+      if (servicesSnap && !servicesSnap.empty) {
+        setCreatorServices(
+          mergeRemoteServices(
+            servicesSnap.docs.map(
+              (d) =>
+                d.data() as Partial<
+                  RealCreatorServiceItem & { priceMinorUnits?: number }
+                >
+            )
+          )
+        );
+      }
+      if (campaignsSnap) {
+        setAdminCampaigns(
+          normalizeRemoteCampaigns(
+            campaignsSnap.docs.map((d) => d.data() as Partial<RealCampaignItem>)
+          )
+        );
+      }
+      const orderDocs = [
+        ...(advOrdersSnap?.docs.map(
+          (d) => d.data() as Partial<RealLedgerOrder>
+        ) || []),
+        ...(crOrdersSnap?.docs.map(
+          (d) => d.data() as Partial<RealLedgerOrder>
+        ) || []),
+      ];
+      setLedgerOrders(normalizeRemoteOrders(orderDocs));
+    } catch {
+      // ignore permission/offline errors
     }
   }
 
   useEffect(() => {
-    try {
-      const savedCreators = window.localStorage.getItem(
-        REAL_STORAGE_KEYS.CREATORS
-      );
-      if (savedCreators) {
-        const parsed = JSON.parse(savedCreators) as RealCreatorItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) setAdminCreators(parsed);
-      }
-      const savedOrders = window.localStorage.getItem(REAL_STORAGE_KEYS.ORDERS);
-      if (savedOrders) {
-        const parsed = JSON.parse(savedOrders) as RealLedgerOrder[];
-        if (Array.isArray(parsed)) setLedgerOrders(parsed);
-      }
-      const savedCampaigns = window.localStorage.getItem(
-        REAL_STORAGE_KEYS.CAMPAIGNS
-      );
-      if (savedCampaigns) {
-        const parsed = JSON.parse(savedCampaigns) as RealCampaignItem[];
-        if (Array.isArray(parsed)) setAdminCampaigns(parsed);
-      }
-      const savedServices = window.localStorage.getItem(
-        REAL_STORAGE_KEYS.SERVICES
-      );
-      if (savedServices) {
-        const parsed = JSON.parse(savedServices) as RealCreatorServiceItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setCreatorServices(parsed);
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-
-    try {
-      const raw = window.localStorage.getItem(INFLUNEX_SESSION_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as StoredInfluNexSession;
-        // Never restore ADMIN/SuperAdmin strictly from localStorage
-        if (
-          parsed?.email &&
-          !isSuperAdminEmail(parsed.email) &&
-          !parsed.isSuperAdmin &&
-          parsed.role !== "ADMIN"
-        ) {
-          setStoredSession(parsed);
-        }
-      }
-    } catch {
-      // ignore
-    }
-
     const auth = getInfluNexAuth();
     return onAuthStateChanged(
       auth,
@@ -347,27 +304,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           setUser(nextUser);
           setVerifiedAdmin(isAdminAccount);
 
-          if (nextUser.email) {
-            const profile: StoredInfluNexSession = {
-              email: nextUser.email,
-              displayName:
-                nextUser.displayName ||
-                (isAdminAccount ? "Cebrail Kara (Süperadmin)" : nextUser.email),
-              role: effectiveRole,
-              isSuperAdmin: superAdminMatch,
-            };
-            setStoredSession(profile);
-            try {
-              window.localStorage.setItem(
-                INFLUNEX_SESSION_STORAGE_KEY,
-                JSON.stringify(profile)
-              );
-              window.dispatchEvent(new Event("influnex-session-updated"));
-            } catch {
-              // ignore
-            }
-          }
-
           if (role === "ADMIN" && !isAdminAccount) {
             const destination =
               effectiveRole === "CREATOR"
@@ -380,6 +316,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           setChecking(false);
           if (isAdminAccount) {
             void syncRemoteWorkspace(nextUser);
+          } else {
+            void syncUserFirestoreWorkspace(nextUser);
           }
         } catch {
           setUser(nextUser);
@@ -426,14 +364,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleSignOut() {
-    try {
-      window.localStorage.removeItem(INFLUNEX_SESSION_STORAGE_KEY);
-      window.dispatchEvent(new Event("influnex-session-updated"));
-    } catch {
-      // ignore
-    }
     setVerifiedAdmin(false);
-    setStoredSession(null);
     await signOut(getInfluNexAuth()).catch(() => undefined);
     router.replace(`/${locale}/giris`);
   }
@@ -452,8 +383,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       revisions: Number(newPkgRevisions),
       usageScope: newPkgUsage,
     };
-    const next = [item, ...creatorServices];
-    persistServices(next);
+    setCreatorServices([item, ...creatorServices]);
     const cleanUsername = item.creatorHandle.replace(/^@/, "").toLowerCase();
     const matchedCreator = adminCreators.find(
       (c) => c.username.toLowerCase() === cleanUsername
@@ -493,7 +423,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           tenantId: INFLUNEX_TENANT_ID,
         });
       } catch {
-        // local storage already saved
+        // keep optimistic UI if permission denied
       }
     }
     pushLog(
@@ -503,7 +433,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleDeleteServicePackage(id: string) {
-    persistServices(creatorServices.filter((s) => s.id !== id));
+    setCreatorServices(creatorServices.filter((s) => s.id !== id));
     if (verifiedAdmin) {
       await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id });
     }
@@ -535,7 +465,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       socialUrl: `https://www.instagram.com/${cleanUsername}/`,
       status: "APPROVED",
     };
-    persistCreators([newItem, ...adminCreators]);
+    setAdminCreators([newItem, ...adminCreators]);
 
     await postAdminWorkspace({
       action: "UPSERT_CREATOR",
@@ -567,6 +497,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       },
     });
 
+    if (newItem.email) {
+      await postAdminWorkspace({
+        action: "UPSERT_CREATOR_EMAIL",
+        creatorId: newItem.id,
+        privateEmail: newItem.email,
+      });
+    }
+
     pushLog(
       `Gerçek influencer profili eklendi: ${newItem.name} (${newItem.handle} • ${newItem.city}).`
     );
@@ -576,17 +514,26 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   function handleUpdateCreatorEmail(id: string, email: string) {
-    // Email stays strictly in client/private state, never written to influnex_publicCreatorProfiles
-    persistCreators(
+    setAdminCreators(
       adminCreators.map((c) => (c.id === id ? { ...c, email } : c))
     );
+  }
+
+  async function handleSaveCreatorEmail(id: string, email: string) {
+    const clean = email.trim().toLowerCase();
+    if (clean && (!clean.includes("@") || !clean.includes("."))) return;
+    await postAdminWorkspace({
+      action: "UPSERT_CREATOR_EMAIL",
+      creatorId: id,
+      privateEmail: clean,
+    });
   }
 
   async function handleToggleCreatorLeader(id: string) {
     const next = adminCreators.map((c) =>
       c.id === id ? { ...c, isLeader: !c.isLeader } : c
     );
-    persistCreators(next);
+    setAdminCreators(next);
     const updated = next.find((c) => c.id === id);
     if (updated) {
       await postAdminWorkspace({
@@ -621,7 +568,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   async function handleDeleteCreator(id: string) {
     const target = adminCreators.find((c) => c.id === id);
-    persistCreators(adminCreators.filter((c) => c.id !== id));
+    setAdminCreators(adminCreators.filter((c) => c.id !== id));
     await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id });
     pushLog(`${target?.name || id} profili listeden silindi.`);
   }
@@ -669,7 +616,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         minute: "2-digit",
       }),
     };
-    persistOrders([item, ...ledgerOrders]);
+    setLedgerOrders([item, ...ledgerOrders]);
     await postAdminWorkspace({ action: "UPSERT_ORDER", order: item });
     pushLog(
       `Gerçek sipariş kaydedildi: ${nextCode} (${item.brandName} → ${item.creatorName}, ${item.grossTl.toLocaleString("tr-TR")} TL).`
@@ -709,14 +656,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       }
       return ord;
     });
-    persistOrders(next);
+    setLedgerOrders(next);
     if (updatedItem) {
       await postAdminWorkspace({ action: "UPSERT_ORDER", order: updatedItem });
     }
   }
 
   async function handleDeleteOrder(orderCode: string) {
-    persistOrders(ledgerOrders.filter((o) => o.orderCode !== orderCode));
+    setLedgerOrders(ledgerOrders.filter((o) => o.orderCode !== orderCode));
     await postAdminWorkspace({ action: "DELETE_ORDER", orderCode });
     pushLog(`${orderCode} siparişi silindi.`);
   }
@@ -736,7 +683,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       status: "OPEN",
       createdAt: new Date().toLocaleDateString("tr-TR"),
     };
-    persistCampaigns([item, ...adminCampaigns]);
+    setAdminCampaigns([item, ...adminCampaigns]);
     await postAdminWorkspace({
       action: "UPSERT_CAMPAIGN",
       campaign: {
@@ -770,7 +717,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           }
         : c
     );
-    persistCampaigns(next);
+    setAdminCampaigns(next);
     const updated = next.find((c) => c.id === id);
     if (updated) {
       await postAdminWorkspace({
@@ -792,7 +739,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleDeleteCampaign(id: string) {
-    persistCampaigns(adminCampaigns.filter((c) => c.id !== id));
+    setAdminCampaigns(adminCampaigns.filter((c) => c.id !== id));
     await postAdminWorkspace({ action: "DELETE_CAMPAIGN", campaignId: id });
     pushLog("Kampanya ilanı silindi.");
   }
@@ -828,7 +775,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           }
         : o
     );
-    persistOrders(next);
+    setLedgerOrders(next);
     const updated = next.find(
       (o) => o.orderCode === selectedOrderCodeForDelivery
     );
@@ -918,7 +865,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       ? ledgerOrders
       : ledgerOrders.filter((o) => o.state === ledgerFilter);
 
-  const activeEmail = user?.email || storedSession?.email || null;
+  const activeEmail = user?.email || null;
 
   if (checking) {
     return (
@@ -1210,9 +1157,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               </span>
             </div>
             <p className="mt-1 truncate text-xs font-extrabold text-slate-900">
-              {user?.displayName ||
-                storedSession?.displayName ||
-                "Doğrulanan Kullanıcı"}
+              {user?.displayName || "Doğrulanan Kullanıcı"}
             </p>
             <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-600">
               {activeEmail || "Oturum açılmadı"}
@@ -1507,6 +1452,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   setNewCrIsLeader={setNewCrIsLeader}
                   onAddCreator={handleAddAdminCreator}
                   onUpdateEmail={handleUpdateCreatorEmail}
+                  onSaveEmail={handleSaveCreatorEmail}
                   onToggleLeader={handleToggleCreatorLeader}
                   onDeleteCreator={handleDeleteCreator}
                 />

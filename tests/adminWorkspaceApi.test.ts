@@ -75,6 +75,7 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_orders");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_campaigns");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_publicCreatorProfiles");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_privateCreatorProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_services");
   });
 
@@ -226,6 +227,33 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
         tenantId: "influnex",
         brandName: "Anadolu Kozmetik",
         status: "OPEN",
+      }),
+      { merge: true }
+    );
+
+    const emailRes = await POST(
+      new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer superadmin-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "UPSERT_CREATOR_EMAIL",
+          creatorId: "cr_real_ayse",
+          privateEmail: "ayse@ornek.com",
+        }),
+      })
+    );
+    expect(emailRes.status).toBe(200);
+    expect(setDocMock).toHaveBeenCalledWith(
+      "influnex_privateCreatorProfiles",
+      "cr_real_ayse",
+      expect.objectContaining({
+        tenantId: "influnex",
+        creatorId: "cr_real_ayse",
+        privateEmail: "ayse@ornek.com",
       }),
       { merge: true }
     );

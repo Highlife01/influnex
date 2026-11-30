@@ -3,7 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithPopup } from "firebase/auth";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from "firebase/auth";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -16,13 +23,14 @@ import {
 } from "lucide-react";
 import {
   getInfluNexAuth,
+  getInfluNexFirestore,
   getInfluNexGoogleProvider,
 } from "@/lib/firebase/client";
+import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import type { UserRole } from "@/lib/types/domain";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
-import { INFLUNEX_SESSION_STORAGE_KEY } from "./NavbarAuthActions";
 
 type AccountRole = Extract<UserRole, "ADVERTISER" | "CREATOR">;
 
@@ -75,7 +83,20 @@ function firebaseErrorMessage(error: unknown): string {
       return "Bu adres Firebase Authentication yetkili alan adlarına eklenmemiş.";
     }
     if (code === "auth/operation-not-allowed") {
-      return "Firebase Console'da Google ile giriş sağlayıcısı etkinleştirilmemiş.";
+      return "Firebase Console'da bu giriş yöntemi etkinleştirilmemiş.";
+    }
+    if (code === "auth/email-already-in-use") {
+      return "Bu e-posta adresi ile daha önce hesap oluşturulmuş. Giriş yapmayı deneyin.";
+    }
+    if (code === "auth/weak-password") {
+      return "Şifreniz en az 6 karakter uzunluğunda olmalıdır.";
+    }
+    if (
+      code === "auth/invalid-credential" ||
+      code === "auth/wrong-password" ||
+      code === "auth/user-not-found"
+    ) {
+      return "E-posta adresi veya şifre hatalı.";
     }
   }
   return error instanceof Error
@@ -95,6 +116,7 @@ export function GoogleRoleAuth({
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [citySlug, setCitySlug] = useState("istanbul");
   const [primaryCategory, setPrimaryCategory] = useState("moda");
   const [creatorMode, setCreatorMode] = useState<
@@ -121,22 +143,6 @@ export function GoogleRoleAuth({
       const idToken = await credential.user.getIdToken();
       const userEmail = credential.user.email?.trim().toLowerCase() || "";
       const isSuperAdmin = isSuperAdminEmail(userEmail);
-
-      try {
-        localStorage.setItem(
-          INFLUNEX_SESSION_STORAGE_KEY,
-          JSON.stringify({
-            email: userEmail,
-            displayName:
-              credential.user.displayName ||
-              (isSuperAdmin ? "Cebrail Kara (Süperadmin)" : userEmail),
-            role: isSuperAdmin ? "ADMIN" : role,
-            isSuperAdmin,
-          })
-        );
-      } catch {
-        // ignore
-      }
 
       const response = await fetch("/api/auth/profile", {
         method: "POST",
@@ -190,14 +196,14 @@ export function GoogleRoleAuth({
     }
   }
 
-  function handleQuickEmailOnboarding(e: React.FormEvent) {
+  async function handleEmailPasswordAuth(e: React.FormEvent) {
     e.preventDefault();
     setErrorMessage("");
     setEmailSignupSuccess(false);
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // SuperAdmin privileges can never be granted from an unverified email form.
+    // SuperAdmin privileges can never be activated via password form.
     if (isSuperAdminEmail(normalizedEmail)) {
       setErrorMessage(
         locale === "tr"
@@ -207,65 +213,116 @@ export function GoogleRoleAuth({
       return;
     }
 
-    if (mode === "login") {
-      if (!normalizedEmail.includes("@")) {
-        setErrorMessage("Lütfen geçerli bir e-posta adresi girin.");
+    if (!normalizedEmail.includes("@")) {
+      setErrorMessage("Lütfen geçerli bir e-posta adresi girin.");
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMessage("Lütfen en az 6 karakterli şifrenizi girin.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const auth = getInfluNexAuth();
+      const db = getInfluNexFirestore();
+
+      if (mode === "login") {
+        const credential = await signInWithEmailAndPassword(
+          auth,
+          normalizedEmail,
+          password
+        );
+        if (credential.user.emailVerified) {
+          const idToken = await credential.user.getIdToken();
+          const res = await fetch("/api/auth/profile", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              "Content-Type": "application/json",
+              "x-influnex-locale": locale,
+            },
+            body: JSON.stringify({ role }),
+          }).catch(() => null);
+          if (res?.ok) {
+            const payload = (await res.json()) as { dashboardPath?: string };
+            await credential.user.getIdToken(true);
+            router.replace(
+              payload.dashboardPath ||
+                (role === "CREATOR"
+                  ? `/${locale}/yayinci/panel`
+                  : `/${locale}/reklamveren/panel`)
+            );
+            router.refresh();
+            return;
+          }
+        }
+
+        const userSnap = await getDoc(
+          doc(db, "influnex_users", credential.user.uid)
+        ).catch(() => null);
+        const storedRole = userSnap?.data()?.role as string | undefined;
+        const effectiveRole =
+          storedRole === "CREATOR" || storedRole === "ADVERTISER"
+            ? storedRole
+            : role;
+
+        router.replace(
+          effectiveRole === "CREATOR"
+            ? `/${locale}/yayinci/panel`
+            : `/${locale}/reklamveren/panel`
+        );
+        router.refresh();
         return;
       }
-      try {
-        localStorage.setItem(
-          INFLUNEX_SESSION_STORAGE_KEY,
-          JSON.stringify({
-            email: normalizedEmail,
-            displayName:
-              displayName.trim() || normalizedEmail.split("@")[0] || "Kullanıcı",
-            role,
-            isSuperAdmin: false,
-          })
+
+      const parsed = UserRegistrationSchema.safeParse({
+        email: normalizedEmail,
+        displayName,
+        role,
+        birthYear: role === "CREATOR" ? Number(birthYear) : undefined,
+        acceptedTermsVersion: "v1.1-PRE-LAUNCH-DRAFT",
+      });
+
+      if (!parsed.success) {
+        setErrorMessage(
+          parsed.error.issues[0]?.message ||
+            "Lütfen zorunlu alanları kontrol edin."
         );
-      } catch {
-        // ignore
+        return;
       }
-      router.replace(
-        role === "CREATOR"
-          ? `/${locale}/yayinci/panel`
-          : `/${locale}/reklamveren/panel`
+
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        normalizedEmail,
+        password
       );
-      router.refresh();
-      return;
+      await updateProfile(credential.user, {
+        displayName: displayName.trim(),
+      }).catch(() => undefined);
+
+      const now = new Date().toISOString();
+      await setDoc(doc(db, "influnex_users", credential.user.uid), {
+        uid: credential.user.uid,
+        tenantId: INFLUNEX_TENANT_ID,
+        role,
+        email: normalizedEmail,
+        displayName: displayName.trim(),
+        citySlug,
+        primaryCategory,
+        creatorMode: role === "CREATOR" ? creatorMode : null,
+        birthYear: role === "CREATOR" ? Number(birthYear) : null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await sendEmailVerification(credential.user).catch(() => undefined);
+      setEmailSignupSuccess(true);
+    } catch (error) {
+      setErrorMessage(firebaseErrorMessage(error));
+    } finally {
+      setBusy(false);
     }
-
-    const parsed = UserRegistrationSchema.safeParse({
-      email: normalizedEmail,
-      displayName,
-      role,
-      birthYear: role === "CREATOR" ? Number(birthYear) : undefined,
-      acceptedTermsVersion: "v1.1-PRE-LAUNCH-DRAFT",
-    });
-
-    if (!parsed.success) {
-      setErrorMessage(
-        parsed.error.issues[0]?.message ||
-          "Lütfen zorunlu alanları kontrol edin."
-      );
-      return;
-    }
-
-    try {
-      localStorage.setItem(
-        INFLUNEX_SESSION_STORAGE_KEY,
-        JSON.stringify({
-          email: normalizedEmail,
-          displayName: displayName.trim(),
-          role,
-          isSuperAdmin: false,
-        })
-      );
-    } catch {
-      // ignore
-    }
-
-    setEmailSignupSuccess(true);
   }
 
   return (
@@ -393,9 +450,9 @@ export function GoogleRoleAuth({
         {!busy ? <ArrowRight size={17} /> : null}
       </button>
 
-      {/* Option 2: Direct Email Sign-In / Registration (Supports cebrailkara@gmail.com Super Admin instant login) */}
+      {/* Option 2: Direct Firebase Email & Password Sign-In / Registration */}
       <form
-        onSubmit={handleQuickEmailOnboarding}
+        onSubmit={handleEmailPasswordAuth}
         className="mt-6 space-y-4 border-t border-slate-200 pt-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -432,29 +489,48 @@ export function GoogleRoleAuth({
 
           <div>
             <label
-              htmlFor="onboard-name"
+              htmlFor="onboard-password"
               className="block text-xs font-bold text-slate-700"
             >
-              {role === "ADVERTISER"
-                ? "Marka / Şirket Adı"
-                : "Ad Soyad / Kullanıcı Adı"}
+              Şifre (En az 6 karakter)
             </label>
             <input
-              id="onboard-name"
-              type="text"
-              required={mode === "register" && !isSuperAdminEmail(email)}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder={
-                isSuperAdminEmail(email)
-                  ? "Cebrail Kara (Süperadmin)"
-                  : role === "ADVERTISER"
-                    ? "Örn: Toros Otomotiv"
-                    : "Örn: Emre Toros"
-              }
+              id="onboard-password"
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
             />
           </div>
+
+          {mode === "register" ? (
+            <div>
+              <label
+                htmlFor="onboard-name"
+                className="block text-xs font-bold text-slate-700"
+              >
+                {role === "ADVERTISER"
+                  ? "Marka / Şirket Adı"
+                  : "Ad Soyad / Kullanıcı Adı"}
+              </label>
+              <input
+                id="onboard-name"
+                type="text"
+                required={!isSuperAdminEmail(email)}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={
+                  role === "ADVERTISER"
+                    ? "Örn: Toros Otomotiv"
+                    : "Örn: Emre Toros"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+          ) : null}
         </div>
 
         {mode === "register" && !isSuperAdminEmail(email) ? (
@@ -581,16 +657,16 @@ export function GoogleRoleAuth({
           className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-950"
         >
           <strong className="block text-sm font-bold">
-            Hesap Kaydınız Tamamlandı!
+            Hesap Kaydınız Firebase'e İşlendi!
           </strong>
           <p className="mt-1">
-            15 durumlu sipariş akışını, dekont doğrulama adımlarını ve AI
-            kampanya hazırlama aracını kullanmak için{" "}
+            E-posta adresinize doğrulama bağlantısı gönderildi. Doğrulamanın
+            ardından tüm sipariş, kampanya ve hakediş araçlarına{" "}
             <Link
               href={`/${locale}/panel`}
               className="font-bold text-indigo-700 underline"
             >
-              İşlem Paneline Geçin →
+              İşlem Panelinden Erişin →
             </Link>
           </p>
         </div>

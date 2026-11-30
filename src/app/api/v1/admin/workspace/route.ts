@@ -92,6 +92,7 @@ const WorkspaceMutationSchema = z.object({
     "UPSERT_ORDER",
     "DELETE_ORDER",
     "UPSERT_CREATOR",
+    "UPSERT_CREATOR_EMAIL",
     "DELETE_CREATOR",
     "UPSERT_CAMPAIGN",
     "DELETE_CAMPAIGN",
@@ -102,6 +103,7 @@ const WorkspaceMutationSchema = z.object({
   orderCode: z.string().min(4).max(60).optional(),
   creator: CreatorInputSchema.optional(),
   creatorId: z.string().min(3).max(128).optional(),
+  privateEmail: z.string().email().max(160).or(z.literal("")).optional(),
   campaign: CampaignInputSchema.optional(),
   campaignId: z.string().min(3).max(128).optional(),
   service: ServiceInputSchema.optional(),
@@ -116,19 +118,34 @@ export async function GET(req: Request) {
 
   try {
     const db = getInfluNexAdminServices().firestore;
-    const [ordersSnap, campaignsSnap, creatorsSnap, servicesSnap] =
-      await Promise.all([
-        db.collection("influnex_orders").get(),
-        db.collection("influnex_campaigns").get(),
-        db.collection("influnex_publicCreatorProfiles").get(),
-        db.collection("influnex_services").get(),
-      ]);
+    const [
+      ordersSnap,
+      campaignsSnap,
+      creatorsSnap,
+      privateCreatorsSnap,
+      servicesSnap,
+    ] = await Promise.all([
+      db.collection("influnex_orders").get(),
+      db.collection("influnex_campaigns").get(),
+      db.collection("influnex_publicCreatorProfiles").get(),
+      db.collection("influnex_privateCreatorProfiles").get(),
+      db.collection("influnex_services").get(),
+    ]);
+
+    const privateEmails: Record<string, string> = {};
+    for (const d of privateCreatorsSnap.docs) {
+      const emailVal = d.data()?.privateEmail;
+      if (typeof emailVal === "string" && emailVal.trim()) {
+        privateEmails[d.id] = emailVal.trim();
+      }
+    }
 
     return NextResponse.json({
       tenantId: INFLUNEX_TENANT_ID,
       orders: ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       campaigns: campaignsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       creators: creatorsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      privateEmails,
       services: servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     });
   } catch (error) {
@@ -242,6 +259,30 @@ export async function POST(req: Request) {
         metadata: { creatorId: data.creator.id, username: data.creator.username },
       });
       return NextResponse.json({ ok: true, creatorId: data.creator.id });
+    }
+
+    if (data.action === "UPSERT_CREATOR_EMAIL" && data.creatorId) {
+      await db
+        .collection("influnex_privateCreatorProfiles")
+        .doc(data.creatorId)
+        .set(
+          {
+            creatorId: data.creatorId,
+            tenantId: INFLUNEX_TENANT_ID,
+            privateEmail: (data.privateEmail || "").trim().toLowerCase(),
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "UPSERT_CREATOR_EMAIL",
+        metadata: { creatorId: data.creatorId },
+      });
+      return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }
 
     if (data.action === "DELETE_CREATOR" && data.creatorId) {

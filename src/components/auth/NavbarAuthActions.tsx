@@ -10,9 +10,7 @@ import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import type { SupportedLocale } from "@/lib/types/domain";
 
-export const INFLUNEX_SESSION_STORAGE_KEY = "influnex_active_session_v1";
-
-export interface StoredInfluNexSession {
+export interface ActiveInfluNexSession {
   email: string;
   displayName: string;
   role: "ADMIN" | "CREATOR" | "ADVERTISER";
@@ -21,78 +19,51 @@ export interface StoredInfluNexSession {
 
 export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
   const t = DICTIONARY[locale];
-  const [session, setSession] = useState<StoredInfluNexSession | null>(null);
+  const [session, setSession] = useState<ActiveInfluNexSession | null>(null);
   const [verifiedSuperAdmin, setVerifiedSuperAdmin] = useState(false);
 
   useEffect(() => {
-    function syncStoredSession() {
-      try {
-        const raw = localStorage.getItem(INFLUNEX_SESSION_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as StoredInfluNexSession;
-          // Never trust unverified localStorage alone for SuperAdmin / ADMIN escalation
-          if (
-            parsed?.email &&
-            !isSuperAdminEmail(parsed.email) &&
-            !parsed.isSuperAdmin &&
-            parsed.role !== "ADMIN"
-          ) {
-            setSession({
-              ...parsed,
-              role: parsed.role === "CREATOR" ? "CREATOR" : "ADVERTISER",
-              isSuperAdmin: false,
-            });
-          }
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
-
-    syncStoredSession();
-    window.addEventListener("storage", syncStoredSession);
-    window.addEventListener("influnex-session-updated", syncStoredSession);
-
     const auth = getInfluNexAuth();
-    const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser?.email) {
-        const superMatch = isSuperAdminEmail(fbUser.email);
-        setVerifiedSuperAdmin(superMatch);
-        const next: StoredInfluNexSession = {
-          email: fbUser.email,
-          displayName:
-            fbUser.displayName ||
-            (superMatch ? "Cebrail Kara (Süperadmin)" : fbUser.email),
-          role: superMatch ? "ADMIN" : "CREATOR",
-          isSuperAdmin: superMatch,
-        };
-        setSession(next);
-        try {
-          localStorage.setItem(
-            INFLUNEX_SESSION_STORAGE_KEY,
-            JSON.stringify(next)
-          );
-        } catch {
-          // ignore
-        }
-      } else {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser?.email) {
         setVerifiedSuperAdmin(false);
-        setSession((prev) =>
-          prev?.isSuperAdmin || isSuperAdminEmail(prev?.email) ? null : prev
-        );
+        setSession(null);
+        return;
       }
+
+      const superMatch = isSuperAdminEmail(fbUser.email);
+      let resolvedRole: ActiveInfluNexSession["role"] = superMatch
+        ? "ADMIN"
+        : "ADVERTISER";
+
+      if (!superMatch) {
+        try {
+          const token = await fbUser.getIdTokenResult();
+          const claimRole = token.claims.role;
+          if (claimRole === "ADMIN") resolvedRole = "ADMIN";
+          else if (claimRole === "CREATOR") resolvedRole = "CREATOR";
+          else if (claimRole === "ADVERTISER") resolvedRole = "ADVERTISER";
+        } catch {
+          // keep default
+        }
+      }
+
+      setVerifiedSuperAdmin(superMatch || resolvedRole === "ADMIN");
+      setSession({
+        email: fbUser.email,
+        displayName:
+          fbUser.displayName ||
+          (superMatch ? "Cebrail Kara (Süperadmin)" : fbUser.email),
+        role: resolvedRole,
+        isSuperAdmin: superMatch,
+      });
     });
 
-    return () => {
-      window.removeEventListener("storage", syncStoredSession);
-      window.removeEventListener("influnex-session-updated", syncStoredSession);
-      unsub();
-    };
+    return () => unsub();
   }, []);
 
   async function handleLogout() {
     try {
-      localStorage.removeItem(INFLUNEX_SESSION_STORAGE_KEY);
       await signOut(getInfluNexAuth());
     } catch {
       // ignore
@@ -105,7 +76,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
   const loginHref = localizedPath(locale, "login");
   const signupHref = localizedPath(locale, "signup");
 
-  if (verifiedSuperAdmin && isSuperAdminEmail(session?.email)) {
+  if (verifiedSuperAdmin && session && isSuperAdminEmail(session.email)) {
     return (
       <div className="flex items-center gap-2">
         <details className="relative">
@@ -121,7 +92,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                 👑 Tam Yetkili Süperadmin
               </span>
-              <p className="mt-1 truncate font-bold">{session?.displayName}</p>
+              <p className="mt-1 truncate font-bold">{session.displayName}</p>
               <p className="truncate text-[11px] text-slate-300">
                 {SUPER_ADMIN_EMAIL}
               </p>

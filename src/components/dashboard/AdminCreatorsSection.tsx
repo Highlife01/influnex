@@ -29,6 +29,7 @@ interface AdminCreatorsSectionProps {
   setNewCrIsLeader: (v: boolean) => void;
   onAddCreator: (e: React.FormEvent) => void;
   onUpdateEmail: (id: string, email: string) => void;
+  onSaveEmail?: (id: string, email: string) => void;
   onToggleLeader: (id: string) => void;
   onDeleteCreator: (id: string) => void;
 }
@@ -200,6 +201,7 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                       type="email"
                       value={cr.email}
                       onChange={(e) => props.onUpdateEmail(cr.id, e.target.value)}
+                      onBlur={(e) => props.onSaveEmail?.(cr.id, e.target.value)}
                       placeholder="Kendi gerçek mailini girin..."
                       className="w-56 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
                     />

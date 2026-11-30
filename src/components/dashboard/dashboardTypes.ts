@@ -66,13 +66,6 @@ export interface RealCampaignItem {
   createdAt: string;
 }
 
-export const REAL_STORAGE_KEYS = {
-  CREATORS: "influnex_real_creators_v1",
-  ORDERS: "influnex_real_orders_v1",
-  CAMPAIGNS: "influnex_real_campaigns_v1",
-  SERVICES: "influnex_real_services_v1",
-} as const;
-
 export const VERIFIED_REAL_CREATORS: RealCreatorItem[] = [
   {
     id: "cr_adana_guzellik_guldkoc",
@@ -136,21 +129,6 @@ export function safeCommissionBreakdown(amountMinorUnits: number) {
     };
   }
   return calculateCommissionBreakdown(Math.round(amountMinorUnits), "TRY");
-}
-
-export function readLocalSavedCreatorEmails(): Record<string, string> {
-  const emailMap: Record<string, string> = {};
-  try {
-    const raw = window.localStorage.getItem(REAL_STORAGE_KEYS.CREATORS);
-    if (raw) {
-      for (const item of JSON.parse(raw) as RealCreatorItem[]) {
-        if (item.email) emailMap[item.id] = item.email;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return emailMap;
 }
 
 export function normalizeRemoteOrders(
@@ -220,12 +198,12 @@ export function mergeRemoteCreators(
     isInfluencerLeader?: boolean;
     socialProfileUrl?: string;
     categorySlugs?: string[];
-  })[]
+  })[],
+  privateEmails: Record<string, string> = {}
 ): RealCreatorItem[] {
-  const savedEmails = readLocalSavedCreatorEmails();
   const merged: RealCreatorItem[] = VERIFIED_REAL_CREATORS.map((c) => ({
     ...c,
-    email: savedEmails[c.id] || c.email,
+    email: privateEmails[c.id] || c.email,
   }));
 
   for (const data of docs) {
@@ -253,7 +231,7 @@ export function mergeRemoteCreators(
         followers: Number(data.followers ?? data.totalFollowers ?? 0),
         erPercent: Number(data.erPercent ?? data.averageEngagementRate ?? 0),
         isLeader: Boolean(data.isLeader ?? data.isInfluencerLeader),
-        email: savedEmails[data.id] || data.email || "",
+        email: privateEmails[data.id] || "",
         socialUrl: data.socialUrl || data.socialProfileUrl || "",
         status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",
       });

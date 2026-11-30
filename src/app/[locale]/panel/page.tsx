@@ -2,15 +2,21 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
+import { onAuthStateChanged } from "firebase/auth";
+import { collection, getDocs, query, where } from "firebase/firestore";
+import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   calculateCommissionBreakdown,
   formatMinorUnits,
 } from "@/lib/finance/commission";
 import {
-  REAL_STORAGE_KEYS,
+  getInfluNexAuth,
+  getInfluNexFirestore,
+} from "@/lib/firebase/client";
+import {
   type RealLedgerOrder,
-} from "@/components/dashboard/RoleDashboard";
+  normalizeRemoteOrders,
+} from "@/components/dashboard/dashboardTypes";
 
 const ORDER_LIFECYCLE_STEPS = [
   {
@@ -71,24 +77,70 @@ export default function UserDashboardPanelPage() {
   const [calcAmountTl, setCalcAmountTl] = useState<number>(3500);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(REAL_STORAGE_KEYS.ORDERS);
-      if (raw) {
-        const parsed = JSON.parse(raw) as RealLedgerOrder[];
-        if (Array.isArray(parsed)) {
-          setRealOrders(parsed);
-          if (parsed[0]) {
-            setOrderStatus(parsed[0].state);
-            setCalcAmountTl(parsed[0].grossTl);
+    const auth = getInfluNexAuth();
+    return onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setRealOrders([]);
+        return;
+      }
+
+      try {
+        if (isSuperAdminEmail(fbUser.email)) {
+          const idToken = await fbUser.getIdToken();
+          const res = await fetch("/api/v1/admin/workspace", {
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+          if (res.ok) {
+            const payload = (await res.json()) as {
+              orders?: Partial<RealLedgerOrder>[];
+            };
+            const list = normalizeRemoteOrders(payload.orders || []);
+            setRealOrders(list);
+            if (list[0]) {
+              setOrderStatus(list[0].state);
+              setCalcAmountTl(list[0].grossTl);
+            }
+            return;
           }
         }
+
+        const db = getInfluNexFirestore();
+        const [advSnap, crSnap] = await Promise.all([
+          getDocs(
+            query(
+              collection(db, "influnex_orders"),
+              where("advertiserId", "==", fbUser.uid)
+            )
+          ).catch(() => null),
+          getDocs(
+            query(
+              collection(db, "influnex_orders"),
+              where("creatorId", "==", fbUser.uid)
+            )
+          ).catch(() => null),
+        ]);
+        const mergedDocs = [
+          ...(advSnap?.docs.map((d) => d.data() as Partial<RealLedgerOrder>) ||
+            []),
+          ...(crSnap?.docs.map((d) => d.data() as Partial<RealLedgerOrder>) ||
+            []),
+        ];
+        const list = normalizeRemoteOrders(mergedDocs);
+        setRealOrders(list);
+        if (list[0]) {
+          setOrderStatus(list[0].state);
+          setCalcAmountTl(list[0].grossTl);
+        }
+      } catch {
+        setRealOrders([]);
       }
-    } catch {
-      // ignore
-    }
+    });
   }, []);
 
-  const safeAmountMinor = Math.max(0, Math.round((Number(calcAmountTl) || 0) * 100));
+  const safeAmountMinor = Math.max(
+    0,
+    Math.round((Number(calcAmountTl) || 0) * 100)
+  );
   const breakdown =
     safeAmountMinor > 0
       ? calculateCommissionBreakdown(safeAmountMinor, "TRY")
@@ -106,8 +158,8 @@ export default function UserDashboardPanelPage() {
           <strong className="text-emerald-400">
             Sipariş Durum ve Hakediş Hesaplama Merkezi:
           </strong>{" "}
-          Süperadmin (<code>{SUPER_ADMIN_EMAIL}</code>), Influencer (%85 Pay)
-          ve Marka panellerine doğrudan geçiş yapabilirsiniz.
+          Süperadmin (<code>{SUPER_ADMIN_EMAIL}</code>), Influencer (%85 Pay) ve
+          Marka panellerine doğrudan geçiş yapabilirsiniz.
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -133,7 +185,7 @@ export default function UserDashboardPanelPage() {
 
       <div className="border-b border-slate-200 pb-6">
         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
-          Canlı Sistem • Güvenli Sipariş Takibi
+          Canlı Sistem • Firestore (`influnex-db`) Sipariş Takibi
         </span>
         <h1 className="mt-2 text-2xl font-extrabold text-slate-900 sm:text-3xl">
           Sipariş Aşamaları, Güvenli Ödeme Blokesi ve %85 Hakediş Rehberi
@@ -161,8 +213,9 @@ export default function UserDashboardPanelPage() {
 
         {realOrders.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-xs text-slate-600">
-            Henüz kayıtlı sipariş bulunmuyor. Süperadmin panelinden oluşturduğunuz
-            gerçek siparişler otomatik olarak burada listelenir.
+            Henüz hesabınıza bağlı kayıtlı sipariş bulunmuyor. Google veya e-posta
+            oturumunuz açıkken oluşturulan gerçek siparişler otomatik olarak
+            burada listelenir.
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
