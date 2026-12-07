@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getLiveOpenCampaigns } from "@/lib/data/liveStore";
+import {
+  getLiveOpenCampaigns,
+  invalidateLiveStoreCache,
+} from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
@@ -61,6 +64,7 @@ export async function POST(req: Request) {
       const db = getInfluNexAdminServices().firestore;
       if (typeof db?.collection === "function") {
         await db.collection("influnex_campaigns").doc(created.id).set(created);
+        invalidateLiveStoreCache("influnex_campaigns");
       }
     } catch {
       // Non-fatal in offline tests without ADC

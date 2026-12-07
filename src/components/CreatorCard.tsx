@@ -38,9 +38,14 @@ export function CreatorCard({
                 ? creator.leaderTitleTr || "Öne Çıkan Üretici"
                 : creator.leaderTitleEn || "Featured Creator"}
             </span>
-          ) : (
+          ) : creator.metricVerificationSource === "API_VERIFIED" ||
+            creator.metricVerificationSource === "ADMIN_VERIFIED" ? (
             <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-              ✓ {locale === "tr" ? "Onaylı Profil" : "Verified"}
+              ✓ {locale === "tr" ? "Doğrulanmış Profil" : "Verified"}
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+              {locale === "tr" ? "Aktif Üretici" : "Active Creator"}
             </span>
           )}
           <span className="text-xs font-medium text-slate-500">

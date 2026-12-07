@@ -317,7 +317,7 @@ export default async function DynamicSlugPage({
                   </a>
                 ) : null}
                 <Link
-                  href={`${signupHref}?role=ADVERTISER&creator=${creator.username}`}
+                  href={`/${locale}/reklamveren/panel?creator=${encodeURIComponent(creator.username)}${services[0] ? `&serviceId=${encodeURIComponent(services[0].id)}&serviceTitle=${encodeURIComponent(services[0].titleTr)}&priceTl=${Math.round(services[0].priceMinorUnits / 100)}` : ""}`}
                   className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-700"
                 >
                   {locale === "tr"
@@ -481,7 +481,7 @@ export default async function DynamicSlugPage({
                       </strong>
                     </div>
                     <Link
-                      href={`${dashboardHref}?action=order&serviceId=${srv.id}`}
+                      href={`/${locale}/reklamveren/panel?serviceId=${encodeURIComponent(srv.id)}&creator=${encodeURIComponent(creator.username)}&serviceTitle=${encodeURIComponent(srv.titleTr)}&priceTl=${Math.round(srv.priceMinorUnits / 100)}`}
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
                     >
                       {locale === "tr" ? "İş Birliği Başlat" : "Start Order"}

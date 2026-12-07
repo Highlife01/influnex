@@ -1,0 +1,269 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
+import {
+  enforcePublicProfileDataIsolation,
+  INFLUNEX_TENANT_ID,
+} from "@/lib/firebase/isolation";
+import {
+  appendApiMutationAuditLog,
+  verifyApiMutationRequest,
+} from "@/lib/security/apiGuard";
+import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
+
+export const runtime = "nodejs";
+
+const OwnCreatorProfileSchema = z.object({
+  displayName: z.string().trim().min(2).max(100),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(
+      /^[a-z0-9-]{3,60}$/,
+      "Kullanıcı adı en az 3 karakter olmalı ve yalnızca küçük harf, rakam veya tire (-) içermelidir."
+    ),
+  citySlug: z.string().regex(/^[a-z0-9-]+$/),
+  cityNameTr: z.string().trim().min(2).max(60),
+  categorySlug: z.string().regex(/^[a-z0-9-]+$/),
+  platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
+  followers: z.number().int().min(0).max(100_000_000),
+  socialUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  bio: z.string().trim().max(600).optional().or(z.literal("")),
+  avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
+  startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
+});
+
+function isSafeAvatarUrl(raw: string): boolean {
+  if (!raw) return false;
+  if (raw.startsWith("/creators/")) return true;
+  if (raw.startsWith("https://")) return true;
+  if (
+    /^data:image\/(jpeg|png|webp|svg\+xml);/i.test(raw) &&
+    raw.length <= 200_000
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export async function POST(req: Request) {
+  const guard = await verifyApiMutationRequest(req, {
+    endpoint: "/api/v1/creators/me",
+    action: "UPSERT_OWN_CREATOR_PROFILE",
+    allowedRoles: ["CREATOR", "ADMIN"],
+    maxRequestsPerMinute: 15,
+  });
+
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
+  try {
+    const rawBody = await req.json().catch(() => null);
+    const parsed = OwnCreatorProfileSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsed.error.issues[0]?.message ||
+            "Lütfen profil bilgilerinizi kontrol edin.",
+          issues: parsed.error.issues,
+        },
+        { status: 400 }
+      );
+    }
+
+    const input = parsed.data;
+    const cleanUsername = input.username;
+
+    // 1. Prevent collision with reserved platform / country / city / category SEO slugs
+    const staticSlugTarget = resolveDiscoverySlug(cleanUsername, "tr");
+    if (
+      staticSlugTarget.kind === "PLATFORM" ||
+      staticSlugTarget.kind === "COUNTRY" ||
+      staticSlugTarget.kind === "CITY" ||
+      staticSlugTarget.kind === "CATEGORY"
+    ) {
+      return NextResponse.json(
+        {
+          error: `"${cleanUsername}" sistem kategori veya şehir adresi olduğu için kullanıcı adı olarak seçilemez.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // 2. Prevent hijacking curated verified profiles (unless SuperAdmin)
+    const staticCreator = marketplaceStore.resolveCreatorByUsername(cleanUsername);
+    if (
+      staticCreator.type === "FOUND" &&
+      !staticCreator.profile.id.startsWith("cr_gen_") &&
+      staticCreator.profile.id !== guard.actorUid &&
+      guard.actorRole !== "ADMIN"
+    ) {
+      return NextResponse.json(
+        {
+          error: `@${cleanUsername} kullanıcı adı doğrulanmış bir içerik üreticisine aittir.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const services = getInfluNexAdminServices();
+    const db = services.firestore;
+    const profilesCol = db.collection("influnex_publicCreatorProfiles");
+
+    // 3. Enforce Firestore username uniqueness across other UIDs
+    const existingWithUsername = await profilesCol
+      .where("username", "==", cleanUsername)
+      .get();
+    const takenByOther = existingWithUsername.docs.some(
+      (d) => d.id !== guard.actorUid
+    );
+    if (takenByOther) {
+      return NextResponse.json(
+        {
+          error: `@${cleanUsername} kullanıcı adı başka bir üretici tarafından kullanılıyor. Lütfen farklı bir kullanıcı adı seçin.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // 4. Load current profile & auth user to preserve previousUsernames, badges, and Google photo
+    const ownRef = profilesCol.doc(guard.actorUid);
+    const [ownSnap, authUser] = await Promise.all([
+      ownRef.get(),
+      services.auth.getUser(guard.actorUid).catch(() => null),
+    ]);
+    const existingData = ownSnap.exists
+      ? (ownSnap.data() as Record<string, unknown>)
+      : {};
+    const oldUsername =
+      typeof existingData.username === "string"
+        ? existingData.username.trim().toLowerCase()
+        : "";
+    const prevUsernames = new Set<string>(
+      Array.isArray(existingData.previousUsernames)
+        ? existingData.previousUsernames.map((u) => String(u).toLowerCase())
+        : []
+    );
+    if (oldUsername && oldUsername !== cleanUsername) {
+      prevUsernames.add(oldUsername);
+    }
+    prevUsernames.delete(cleanUsername);
+
+    // Resolve clean avatar (uploaded -> existing safe -> Google photo -> monogram SVG)
+    let resolvedAvatar = "";
+    if (input.avatarUrl && isSafeAvatarUrl(input.avatarUrl)) {
+      resolvedAvatar = input.avatarUrl;
+    } else if (
+      typeof existingData.avatarUrl === "string" &&
+      isSafeAvatarUrl(existingData.avatarUrl) &&
+      !existingData.avatarUrl.includes("photo-1534528741775-53994a69daeb")
+    ) {
+      resolvedAvatar = existingData.avatarUrl;
+    } else if (authUser?.photoURL && authUser.photoURL.startsWith("https://")) {
+      resolvedAvatar = authUser.photoURL;
+    } else {
+      resolvedAvatar = buildInitialsAvatarDataUri(input.displayName);
+    }
+
+    const cityObj = INITIAL_CITIES.find((c) => c.slug === input.citySlug);
+    const catObj = INITIAL_CATEGORIES.find(
+      (c) => c.slugTr === input.categorySlug
+    );
+    const cityNameTr = cityObj?.nameTr || input.cityNameTr;
+    const catLabelTr = catObj?.nameTr || "Dijital İçerik";
+    const cleanSocialUrl =
+      input.socialUrl && /^https?:\/\//i.test(input.socialUrl)
+        ? input.socialUrl
+        : "";
+
+    const now = new Date().toISOString();
+    const recordToSave: Record<string, unknown> = {
+      id: guard.actorUid,
+      tenantId: INFLUNEX_TENANT_ID,
+      username: cleanUsername,
+      previousUsernames: Array.from(prevUsernames),
+      displayName: input.displayName,
+      avatarUrl: resolvedAvatar,
+      citySlug: cityObj?.slug || input.citySlug,
+      cityNameTr,
+      categorySlugs: [catObj?.slugTr || input.categorySlug],
+      platforms:
+        input.platform === "UGC" ? ["UGC", "INSTAGRAM"] : [input.platform],
+      primaryPlatform: input.platform,
+      totalFollowers: input.followers,
+      averageEngagementRate:
+        typeof existingData.averageEngagementRate === "number"
+          ? existingData.averageEngagementRate
+          : 4.5,
+      startingPriceMinorUnits:
+        input.startingPriceMinorUnits ??
+        (typeof existingData.startingPriceMinorUnits === "number"
+          ? existingData.startingPriceMinorUnits
+          : 200_000),
+      headlineTr: `${cityNameTr} ${catLabelTr} İçerik Üreticisi`,
+      headlineEn: `${cityNameTr} ${input.platform} Content Creator`,
+      bioTr:
+        input.bio ||
+        `${input.displayName} (@${cleanUsername}) — ${cityNameTr} merkezli ${catLabelTr.toLowerCase()} içerik üreticisi.`,
+      ...(cleanSocialUrl ? { socialProfileUrl: cleanSocialUrl } : {}),
+      offersUgc:
+        input.platform === "UGC" || Boolean(existingData.offersUgc),
+      metricVerificationSource:
+        existingData.metricVerificationSource === "API_VERIFIED" ||
+        existingData.metricVerificationSource === "ADMIN_VERIFIED"
+          ? existingData.metricVerificationSource
+          : "USER_DECLARED",
+      verificationBadges:
+        existingData.verificationBadges &&
+        typeof existingData.verificationBadges === "object"
+          ? existingData.verificationBadges
+          : {
+              emailVerified: true,
+              phoneVerified: false,
+              identityVerified: false,
+              socialVerified: Boolean(cleanSocialUrl),
+            },
+      status:
+        existingData.status === "SUSPENDED" ? "SUSPENDED" : "APPROVED",
+      updatedAt: now,
+    };
+
+    enforcePublicProfileDataIsolation(recordToSave);
+    await ownRef.set(recordToSave, { merge: true });
+    invalidateLiveStoreCache();
+
+    appendApiMutationAuditLog({
+      endpoint: "/api/v1/creators/me",
+      actorUid: guard.actorUid,
+      actorRole: guard.actorRole,
+      action: "UPSERT_OWN_CREATOR_PROFILE",
+      metadata: {
+        username: cleanUsername,
+        platform: input.platform,
+        citySlug: input.citySlug,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      profile: recordToSave,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Profil kaydedilirken sunucu hatası oluştu.",
+      },
+      { status: 500 }
+    );
+  }
+}

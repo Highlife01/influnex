@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -21,6 +22,7 @@ const OrderInputSchema = z.object({
   grossTl: z.number().positive(),
   bankTransactionRef: z.string().min(2).max(120),
   state: z.enum([
+    "PAYMENT_PENDING",
     "PAYMENT_REVIEW",
     "PAID",
     "COMPLETED",
@@ -207,6 +209,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
@@ -264,6 +267,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
@@ -288,6 +292,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
@@ -303,6 +308,7 @@ export async function POST(req: Request) {
         .collection("influnex_publicCreatorProfiles")
         .doc(data.creatorId)
         .delete();
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
@@ -329,6 +335,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,
@@ -365,6 +372,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      invalidateLiveStoreCache();
       appendApiMutationAuditLog({
         endpoint: "/api/v1/admin/workspace",
         actorUid: guard.actorUid,

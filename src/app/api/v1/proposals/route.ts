@@ -1,13 +1,63 @@
 import { NextResponse } from "next/server";
-import { getLiveCampaignById } from "@/lib/data/liveStore";
+import {
+  getLiveCampaignById,
+  invalidateLiveStoreCache,
+} from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
+  verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
+import type { ProposalRecord } from "@/lib/types/domain";
 import { ProposalCreateInputSchema } from "@/lib/validators/schemas";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  const guard = await verifyApiTokenRequest(req);
+  if (!guard.allowed) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection === "function") {
+      const col = db.collection("influnex_proposals");
+      const snap =
+        guard.actorRole === "ADMIN"
+          ? await col.get()
+          : guard.actorRole === "ADVERTISER"
+            ? await col.where("advertiserId", "==", guard.actorUid).get()
+            : await col.where("creatorId", "==", guard.actorUid).get();
+
+      const items = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }))
+        .filter((p) => (p as { tenantId?: string }).tenantId === INFLUNEX_TENANT_ID)
+        .sort((a, b) =>
+          String((b as { createdAt?: string }).createdAt || "").localeCompare(
+            String((a as { createdAt?: string }).createdAt || "")
+          )
+        );
+
+      return NextResponse.json({
+        tenantId: INFLUNEX_TENANT_ID,
+        total: items.length,
+        items,
+      });
+    }
+  } catch {
+    // Fallback below in offline test mode
+  }
+
+  return NextResponse.json({
+    tenantId: INFLUNEX_TENANT_ID,
+    total: 0,
+    items: [] as ProposalRecord[],
+  });
+}
 
 export async function POST(req: Request) {
   const guard = await verifyApiMutationRequest(req, {
@@ -46,8 +96,8 @@ export async function POST(req: Request) {
       marketplaceStore.createCampaign(campaign);
     }
 
-    const proposal = marketplaceStore.submitProposal({
-      id: `prp_${Date.now()}`,
+    const proposal: ProposalRecord = {
+      id: `prp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       tenantId: INFLUNEX_TENANT_ID,
       campaignId: campaign.id,
       advertiserId: campaign.advertiserId,
@@ -60,12 +110,45 @@ export async function POST(req: Request) {
       pitchMessage: parsed.data.pitchMessage,
       status: "PENDING",
       createdAt: new Date().toISOString(),
-    });
+    };
+
+    try {
+      marketplaceStore.submitProposal(proposal);
+    } catch {
+      // Ignore in-memory duplicate check if Firestore is primary source of truth
+    }
 
     try {
       const db = getInfluNexAdminServices().firestore;
       if (typeof db?.collection === "function") {
+        // Prevent duplicate pending proposal by same creator on same campaign
+        const existingSnap = await db
+          .collection("influnex_proposals")
+          .where("campaignId", "==", campaign.id)
+          .get();
+        const duplicate = existingSnap.docs.some((d) => {
+          const dt = d.data() as { creatorId?: string; status?: string };
+          return dt.creatorId === guard.actorUid && dt.status === "PENDING";
+        });
+        if (duplicate) {
+          return NextResponse.json(
+            { error: "Bu kampanyaya zaten bekleyen bir teklif gönderdiniz." },
+            { status: 409 }
+          );
+        }
+
         await db.collection("influnex_proposals").doc(proposal.id).set(proposal);
+        await db
+          .collection("influnex_campaigns")
+          .doc(campaign.id)
+          .set(
+            {
+              proposalsCount: existingSnap.size + 1,
+            },
+            { merge: true }
+          )
+          .catch(() => undefined);
+        invalidateLiveStoreCache("influnex_campaigns");
       }
     } catch {
       // Non-fatal in offline tests without ADC

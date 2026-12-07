@@ -41,15 +41,30 @@ export interface RealCreatorItem {
 }
 
 export interface RealLedgerOrder {
+  id?: string;
   orderCode: string;
   brandName: string;
   creatorName: string;
   serviceTitle: string;
   grossTl: number;
   bankTransactionRef: string;
-  state: "PAYMENT_REVIEW" | "PAID" | "COMPLETED" | "PAYOUT_COMPLETED";
+  state: "PAYMENT_PENDING" | "PAYMENT_REVIEW" | "PAID" | "COMPLETED" | "PAYOUT_COMPLETED";
   adDisclosureVerified: boolean;
   publishUrl?: string;
+  createdAt: string;
+}
+
+export interface RealProposalItem {
+  id: string;
+  campaignId: string;
+  advertiserId?: string;
+  creatorId: string;
+  creatorUsername: string;
+  creatorDisplayName: string;
+  priceTl: number;
+  deliveryDays: number;
+  pitchMessage: string;
+  status: "PENDING" | "ACCEPTED" | "REJECTED";
   createdAt: string;
 }
 
@@ -144,22 +159,68 @@ export function safeCommissionBreakdown(amountMinorUnits: number) {
 }
 
 export function normalizeRemoteOrders(
-  docs: Partial<RealLedgerOrder>[]
+  docs: (Partial<RealLedgerOrder> & {
+    status?: string;
+    advertiserBrandName?: string;
+    creatorUsername?: string;
+    publishedPostUrl?: string;
+    submittedContentUrl?: string;
+    sponsorDisclosureConfirmed?: boolean;
+    snapshot?: {
+      serviceTitle?: string;
+      grossAmountMinorUnits?: number;
+    };
+  })[]
 ): RealLedgerOrder[] {
-  return docs
-    .filter((d) => d.orderCode && d.brandName)
-    .map((data) => ({
-      orderCode: data.orderCode!,
-      brandName: data.brandName!,
-      creatorName: data.creatorName || "Gül Koç (@guldkoc)",
-      serviceTitle: data.serviceTitle || "",
-      grossTl: Number(data.grossTl || 0),
+  const byCode = new Map<string, RealLedgerOrder>();
+  for (const data of docs) {
+    const orderCode = data.orderCode;
+    const brandName = data.brandName || data.advertiserBrandName;
+    if (!orderCode || !brandName) continue;
+
+    const grossTl = Number(
+      data.grossTl ||
+        (data.snapshot?.grossAmountMinorUnits
+          ? Math.round(data.snapshot.grossAmountMinorUnits / 100)
+          : 0)
+    );
+    const rawStatus = data.state || data.status || "PAYMENT_PENDING";
+    const normalizedState: RealLedgerOrder["state"] =
+      rawStatus === "PAYOUT_COMPLETED"
+        ? "PAYOUT_COMPLETED"
+        : rawStatus === "COMPLETED" || rawStatus === "PAYOUT_PENDING"
+          ? "COMPLETED"
+          : rawStatus === "PAID" ||
+              rawStatus === "IN_PROGRESS" ||
+              rawStatus === "CONTENT_SUBMITTED" ||
+              rawStatus === "CONTENT_APPROVED" ||
+              rawStatus === "PUBLISHED"
+            ? "PAID"
+            : rawStatus === "PAYMENT_REVIEW"
+              ? "PAYMENT_REVIEW"
+              : "PAYMENT_PENDING";
+
+    byCode.set(orderCode, {
+      id: data.id,
+      orderCode,
+      brandName,
+      creatorName:
+        data.creatorName ||
+        (data.creatorUsername ? `@${data.creatorUsername}` : "İçerik Üreticisi"),
+      serviceTitle:
+        data.serviceTitle || data.snapshot?.serviceTitle || "Hizmet Paketi",
+      grossTl,
       bankTransactionRef: data.bankTransactionRef || "",
-      state: data.state || "PAYMENT_REVIEW",
-      adDisclosureVerified: Boolean(data.adDisclosureVerified),
-      publishUrl: data.publishUrl,
+      state: normalizedState,
+      adDisclosureVerified: Boolean(
+        data.adDisclosureVerified ?? data.sponsorDisclosureConfirmed
+      ),
+      publishUrl:
+        data.publishUrl || data.publishedPostUrl || data.submittedContentUrl,
       createdAt: data.createdAt || "",
-    }));
+    });
+  }
+  return Array.from(byCode.values());
 }
 
 export function normalizeRemoteCampaigns(

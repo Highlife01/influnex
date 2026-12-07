@@ -76,17 +76,22 @@ export default function UserDashboardPanelPage() {
   const [realOrders, setRealOrders] = useState<RealLedgerOrder[]>([]);
   const [orderStatus, setOrderStatus] = useState<string>("PAYMENT_PENDING");
   const [calcAmountTl, setCalcAmountTl] = useState<number>(3500);
+  const [isAdminUser, setIsAdminUser] = useState<boolean>(false);
 
   useEffect(() => {
     const auth = getInfluNexAuth();
     return onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
         setRealOrders([]);
+        setIsAdminUser(false);
         return;
       }
 
+      const superAdmin = isSuperAdminEmail(fbUser.email);
+      setIsAdminUser(superAdmin);
+
       try {
-        if (isSuperAdminEmail(fbUser.email)) {
+        if (superAdmin) {
           const idToken = await fbUser.getIdToken();
           const res = await fetch("/api/v1/admin/workspace", {
             headers: { Authorization: `Bearer ${idToken}` },
@@ -161,16 +166,17 @@ export default function UserDashboardPanelPage() {
           <strong className="text-emerald-400">
             Sipariş Durum ve Hakediş Hesaplama Merkezi:
           </strong>{" "}
-          Süperadmin (<code>{SUPER_ADMIN_EMAIL}</code>), Influencer (%85 Pay) ve
-          Marka panellerine doğrudan geçiş yapabilirsiniz.
+          Influencer (%85 Pay) ve Marka panellerine doğrudan geçiş yapabilirsiniz.
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link
-            href="/tr/yonetim"
-            className="rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-300"
-          >
-            👑 Süperadmin Paneli →
-          </Link>
+          {isAdminUser ? (
+            <Link
+              href="/tr/yonetim"
+              className="rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-300"
+            >
+              👑 Süperadmin Paneli →
+            </Link>
+          ) : null}
           <Link
             href="/tr/yayinci/panel"
             className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-500"
@@ -207,10 +213,12 @@ export default function UserDashboardPanelPage() {
             </h2>
           </div>
           <Link
-            href="/tr/yonetim"
+            href={isAdminUser ? "/tr/yonetim" : "/tr/influencer"}
             className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
-            Süperadmin Panelinden Sipariş Ekle / Yönet →
+            {isAdminUser
+              ? "Süperadmin Panelinden Sipariş Yönet →"
+              : "Influencer Paketlerini Keşfet & Sipariş Başlat →"}
           </Link>
         </div>
 

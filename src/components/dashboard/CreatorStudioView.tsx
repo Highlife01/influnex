@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Crown, Globe, Sparkles, Trash2 } from "lucide-react";
+import { Camera, Crown, Globe, Send, Sparkles, Trash2 } from "lucide-react";
+import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
+  type RealCampaignItem,
   type RealCreatorServiceItem,
   type RealLedgerOrder,
+  type RealProposalItem,
   safeCommissionBreakdown,
 } from "./dashboardTypes";
 
@@ -19,6 +22,7 @@ export interface CreatorProfileDraft {
   followers: number;
   socialUrl: string;
   bio: string;
+  avatarUrl?: string;
   isPublished: boolean;
 }
 
@@ -57,6 +61,20 @@ interface CreatorStudioViewProps {
   onAddPackage: (e: React.FormEvent) => void;
   onDeletePackage: (id: string) => void;
   onDeliverySubmit: (e: React.FormEvent) => void;
+  openCampaigns: RealCampaignItem[];
+  ownProposals: RealProposalItem[];
+  selectedCampaignId: string;
+  setSelectedCampaignId: (v: string) => void;
+  proposalPriceTl: number;
+  setProposalPriceTl: (v: number) => void;
+  proposalDays: number;
+  setProposalDays: (v: number) => void;
+  proposalPitch: string;
+  setProposalPitch: (v: string) => void;
+  proposalBusy: boolean;
+  proposalNotice: string;
+  proposalError: string;
+  onSubmitProposal: (e: React.FormEvent) => void;
 }
 
 export function CreatorStudioView(props: CreatorStudioViewProps) {
@@ -70,6 +88,38 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
     ? 10398
     : props.creatorProfile.followers;
   const hasLiveProfile = props.isAdminPreview || (props.creatorProfile.isPublished && cleanHandle.length >= 3);
+  const avatarPreview =
+    props.creatorProfile.avatarUrl && props.creatorProfile.avatarUrl.trim()
+      ? props.creatorProfile.avatarUrl
+      : buildInitialsAvatarDataUri(displayName);
+
+  function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith("image/")) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const size = 180;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+        props.setCreatorProfile({
+          ...props.creatorProfile,
+          avatarUrl: dataUrl,
+        });
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
 
   return (
     <>
@@ -191,6 +241,31 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             onSubmit={props.onSaveProfile}
             className="mt-4 grid grid-cols-1 gap-3.5 text-xs sm:grid-cols-3"
           >
+            <div className="flex flex-wrap items-center gap-3.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:col-span-3">
+              <img
+                src={avatarPreview}
+                alt={displayName}
+                width={56}
+                height={56}
+                className="size-14 rounded-2xl object-cover ring-2 ring-indigo-500/30"
+              />
+              <div className="flex-1">
+                <p className="font-bold text-slate-900">Vitrin Profil Fotoğrafı</p>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  Google profil fotoğrafınız otomatik kullanılır veya cihazınızdan yeni kare fotoğraf seçebilirsiniz.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100">
+                <Camera size={14} className="text-indigo-600" />
+                Fotoğraf Seç
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleAvatarFileChange}
+                  className="sr-only"
+                />
+              </label>
+            </div>
             <div>
               <label htmlFor="prof-name" className="block font-bold text-slate-700">
                 Ad Soyad / Kanal Adı
@@ -675,6 +750,176 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
               ✓ {props.creatorDeliveryMsg}
             </p>
+          ) : null}
+        </div>
+      )}
+
+      {(props.activeTab === "overview" || props.activeTab === "campaigns") && (
+        <div className="rounded-3xl border border-indigo-200 bg-white p-6 shadow-2xs">
+          <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+            Açık Marka Kampanyaları ({props.openCampaigns.length} İlan)
+          </span>
+          <h2 className="mt-1 text-lg font-black text-slate-950">
+            Marka İlanlarına Ücretsiz Teklif Ver (%85 Net Hakediş)
+          </h2>
+
+          {props.openCampaigns.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-xs text-slate-600">
+              Şu anda başvuruya açık yeni marka kampanyası bekleniyor. Hizmet
+              paketlerinizi oluşturarak markaların size doğrudan sipariş
+              vermesini sağlayabilirsiniz.
+            </p>
+          ) : (
+            <form
+              onSubmit={props.onSubmitProposal}
+              className="mt-4 grid grid-cols-1 gap-3.5 text-xs sm:grid-cols-3"
+            >
+              <div className="sm:col-span-3">
+                <label
+                  htmlFor="prp-campaign"
+                  className="block font-bold text-slate-700"
+                >
+                  Başvurulacak Marka Kampanyası
+                </label>
+                <select
+                  id="prp-campaign"
+                  required
+                  value={props.selectedCampaignId}
+                  onChange={(e) => props.setSelectedCampaignId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5"
+                >
+                  <option value="">Kampanya Seçin...</option>
+                  {props.openCampaigns.map((cmp) => (
+                    <option key={cmp.id} value={cmp.id}>
+                      {cmp.brandName} — {cmp.title} (Bütçe:{" "}
+                      {cmp.budgetTl.toLocaleString("tr-TR")} TL • {cmp.platform})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="prp-price"
+                  className="block font-bold text-slate-700"
+                >
+                  Teklif Fiyatınız (TL)
+                </label>
+                <input
+                  id="prp-price"
+                  type="number"
+                  min={100}
+                  step={250}
+                  required
+                  value={props.proposalPriceTl}
+                  onChange={(e) =>
+                    props.setProposalPriceTl(Number(e.target.value))
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+                <span className="mt-1 block text-[11px] font-bold text-emerald-700">
+                  Senin %85 Payın:{" "}
+                  {Math.round(props.proposalPriceTl * 0.85).toLocaleString(
+                    "tr-TR"
+                  )}{" "}
+                  TL
+                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="prp-days"
+                  className="block font-bold text-slate-700"
+                >
+                  Teslim Süresi (Gün)
+                </label>
+                <input
+                  id="prp-days"
+                  type="number"
+                  min={1}
+                  max={60}
+                  required
+                  value={props.proposalDays}
+                  onChange={(e) => props.setProposalDays(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label
+                  htmlFor="prp-pitch"
+                  className="block font-bold text-slate-700"
+                >
+                  Markaya Mesajınız &amp; Çekim Öneriniz (En az 20 karakter)
+                </label>
+                <textarea
+                  id="prp-pitch"
+                  rows={2}
+                  required
+                  minLength={20}
+                  value={props.proposalPitch}
+                  onChange={(e) => props.setProposalPitch(e.target.value)}
+                  placeholder="Örn: Ürününüzü günlük bakım rutinimde doğal ışıkta 45 sn Reels olarak çekip 3 günde teslim edebilirim."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+                <button
+                  type="submit"
+                  disabled={props.proposalBusy}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  <Send size={14} />
+                  {props.proposalBusy
+                    ? "Teklif Gönderiliyor..."
+                    : "Markaya Ücretsiz Teklif Gönder"}
+                </button>
+                {props.proposalNotice ? (
+                  <span className="font-bold text-emerald-700">
+                    ✓ {props.proposalNotice}
+                  </span>
+                ) : null}
+                {props.proposalError ? (
+                  <span role="alert" className="font-bold text-red-700">
+                    {props.proposalError}
+                  </span>
+                ) : null}
+              </div>
+            </form>
+          )}
+
+          {props.ownProposals.length > 0 ? (
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                Gönderdiğim Teklifler ({props.ownProposals.length})
+              </h3>
+              <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {props.ownProposals.map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <strong className="text-slate-900">
+                        {p.priceTl.toLocaleString("tr-TR")} TL •{" "}
+                        {p.deliveryDays} Gün
+                      </strong>
+                      <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-900">
+                        {p.status === "ACCEPTED"
+                          ? "Onaylandı"
+                          : p.status === "REJECTED"
+                            ? "Reddedildi"
+                            : "Marka İncelemesinde"}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-slate-600">
+                      {p.pitchMessage}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : null}
         </div>
       )}

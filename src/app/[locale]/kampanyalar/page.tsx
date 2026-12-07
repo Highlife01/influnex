@@ -154,7 +154,7 @@ export default async function CampaignsPage({
                     {cmp.deliveryDeadline}
                   </span>
                   <Link
-                    href={`${signupHref}?role=CREATOR&campaignId=${cmp.id}`}
+                    href={`/${locale}/yayinci/panel?tab=campaigns&campaignId=${encodeURIComponent(cmp.id)}`}
                     className="rounded-xl bg-indigo-950 px-4 py-2 font-bold text-white hover:bg-indigo-700"
                   >
                     {locale === "tr" ? "Teklif Ver & Başvur" : "Apply & Propose"}

@@ -1,0 +1,275 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildInitialsAvatarDataUri, extractInitials } from "@/lib/avatar";
+
+const {
+  verifyIdTokenMock,
+  getUserMock,
+  whereGetMock,
+  docGetMock,
+  docSetMock,
+  collectionGetMock,
+} = vi.hoisted(() => ({
+  verifyIdTokenMock: vi.fn(),
+  getUserMock: vi.fn(),
+  whereGetMock: vi.fn(),
+  docGetMock: vi.fn(),
+  docSetMock: vi.fn(),
+  collectionGetMock: vi.fn(),
+}));
+
+vi.mock("@/lib/firebase/admin", () => ({
+  FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
+  getInfluNexAdminServices: () => ({
+    auth: {
+      verifyIdToken: verifyIdTokenMock,
+      getUser: getUserMock,
+    },
+    firestore: {
+      collection: (name: string) => ({
+        get: () => collectionGetMock(name),
+        where: (field: string, op: string, val: unknown) => ({
+          get: () => whereGetMock(name, field, op, val),
+        }),
+        doc: (docId: string) => ({
+          get: () => docGetMock(name, docId),
+          set: (data: unknown, opts?: unknown) =>
+            docSetMock(name, docId, data, opts),
+        }),
+      }),
+    },
+  }),
+}));
+
+import { POST as upsertOwnProfile } from "@/app/api/v1/creators/me/route";
+import { POST as postOrderUserAction } from "@/app/api/v1/orders/user-action/route";
+import {
+  invalidateLiveStoreCache,
+  searchLiveCreators,
+} from "@/lib/data/liveStore";
+import { resetApiRateLimitBuckets } from "@/lib/security/apiGuard";
+
+describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity & Order Actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetApiRateLimitBuckets();
+    invalidateLiveStoreCache();
+  });
+
+  it("generates gender-neutral SVG monogram avatars with Turkish uppercase initials", () => {
+    expect(extractInitials("Ömer Göçmen")).toBe("ÖG");
+    expect(extractInitials("Çağla")).toBe("ÇA");
+    const uri = buildInitialsAvatarDataUri("İrem Şahin");
+    expect(uri.startsWith("data:image/svg+xml;utf8,")).toBe(true);
+    expect(decodeURIComponent(uri)).toContain("İŞ");
+  });
+
+  it("excludes synthetic cr_gen_* clones from liveStore when Firestore is connected", async () => {
+    collectionGetMock.mockResolvedValue({
+      docs: [
+        {
+          id: "uid_real_1",
+          data: () => ({
+            id: "uid_real_1",
+            tenantId: "influnex",
+            username: "gercek-yayinci",
+            displayName: "Gerçek Yayıncı",
+            citySlug: "istanbul",
+            cityNameTr: "İstanbul",
+            categorySlugs: ["kozmetik"],
+            platforms: ["INSTAGRAM"],
+            primaryPlatform: "INSTAGRAM",
+            totalFollowers: 42000,
+            status: "APPROVED",
+          }),
+        },
+      ],
+    });
+
+    const liveResult = await searchLiveCreators({ limit: 500 });
+    expect(liveResult.items.some((c) => c.id.startsWith("cr_gen_"))).toBe(
+      false
+    );
+    expect(liveResult.items.some((c) => c.username === "guldkoc")).toBe(true);
+    expect(liveResult.items.some((c) => c.username === "gercek-yayinci")).toBe(
+      true
+    );
+  });
+
+  it("blocks reserved SEO slugs and taken usernames on POST /api/v1/creators/me", async () => {
+    verifyIdTokenMock.mockResolvedValue({
+      uid: "creator_uid_1",
+      email: "creator1@ornek.com",
+      email_verified: true,
+      role: "CREATOR",
+    });
+
+    // 1. Reserved city slug ("istanbul") -> 409
+    const reservedRes = await upsertOwnProfile(
+      new Request("https://www.influnex.com.tr/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: "Test Yayıncı",
+          username: "istanbul",
+          citySlug: "istanbul",
+          cityNameTr: "İstanbul",
+          categorySlug: "kozmetik",
+          platform: "INSTAGRAM",
+          followers: 15000,
+        }),
+      })
+    );
+    expect(reservedRes.status).toBe(409);
+
+    // 2. Username owned by another Firestore UID -> 409
+    whereGetMock.mockResolvedValueOnce({
+      docs: [{ id: "other_creator_uid", data: () => ({ username: "alindi" }) }],
+    });
+    const takenRes = await upsertOwnProfile(
+      new Request("https://www.influnex.com.tr/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: "Test Yayıncı",
+          username: "alindi",
+          citySlug: "istanbul",
+          cityNameTr: "İstanbul",
+          categorySlug: "kozmetik",
+          platform: "INSTAGRAM",
+          followers: 15000,
+        }),
+      })
+    );
+    expect(takenRes.status).toBe(409);
+
+    // 3. Valid unique username -> 200 & tracks previousUsernames
+    whereGetMock.mockResolvedValueOnce({ docs: [] });
+    docGetMock.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ username: "eski-kullanici-adi" }),
+    });
+    getUserMock.mockResolvedValueOnce({ photoURL: null });
+    docSetMock.mockResolvedValueOnce(undefined);
+
+    const okRes = await upsertOwnProfile(
+      new Request("https://www.influnex.com.tr/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: "Ömer Göçmen",
+          username: "omer-gocmen",
+          citySlug: "istanbul",
+          cityNameTr: "İstanbul",
+          categorySlug: "teknoloji",
+          platform: "YOUTUBE",
+          followers: 55000,
+        }),
+      })
+    );
+    expect(okRes.status).toBe(200);
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_publicCreatorProfiles",
+      "creator_uid_1",
+      expect.objectContaining({
+        username: "omer-gocmen",
+        previousUsernames: ["eski-kullanici-adi"],
+      }),
+      { merge: true }
+    );
+  });
+
+  it("enforces IDOR and persists creator delivery & advertiser bank refs via /api/v1/orders/user-action", async () => {
+    // Wrong creator trying to deliver another creator's order -> 403
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "intruder_creator",
+      email: "intruder@ornek.com",
+      email_verified: true,
+      role: "CREATOR",
+    });
+    docGetMock.mockResolvedValueOnce({
+      id: "INF-2026-000010",
+      exists: true,
+      data: () => ({
+        tenantId: "influnex",
+        orderCode: "INF-2026-000010",
+        advertiserId: "adv_1",
+        creatorId: "real_creator_1",
+      }),
+    });
+
+    const forbiddenRes = await postOrderUserAction(
+      new Request("https://www.influnex.com.tr/api/v1/orders/user-action", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "SUBMIT_CREATOR_DELIVERY",
+          orderCode: "INF-2026-000010",
+          publishUrl: "https://www.instagram.com/reel/ABC123/",
+        }),
+      })
+    );
+    expect(forbiddenRes.status).toBe(403);
+
+    // Legitimate creator -> 200 persisted
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "real_creator_1",
+      email: "real@ornek.com",
+      email_verified: true,
+      role: "CREATOR",
+    });
+    docGetMock.mockResolvedValueOnce({
+      id: "INF-2026-000010",
+      exists: true,
+      data: () => ({
+        tenantId: "influnex",
+        orderCode: "INF-2026-000010",
+        advertiserId: "adv_1",
+        creatorId: "real_creator_1",
+      }),
+    });
+    docSetMock.mockResolvedValueOnce(undefined);
+
+    const okDelivery = await postOrderUserAction(
+      new Request("https://www.influnex.com.tr/api/v1/orders/user-action", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "SUBMIT_CREATOR_DELIVERY",
+          orderCode: "INF-2026-000010",
+          publishUrl: "https://www.instagram.com/reel/ABC123/",
+        }),
+      })
+    );
+    expect(okDelivery.status).toBe(200);
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_orders",
+      "INF-2026-000010",
+      expect.objectContaining({
+        publishUrl: "https://www.instagram.com/reel/ABC123/",
+        state: "COMPLETED",
+        adDisclosureVerified: true,
+      }),
+      { merge: true }
+    );
+  });
+});

@@ -60,7 +60,10 @@ import { AdminLedgerSection } from "./AdminLedgerSection";
 import { AdminMembersSection } from "./AdminMembersSection";
 import { AdminPackagesSection } from "./AdminPackagesSection";
 import { AdminSeoSection } from "./AdminSeoSection";
-import { AdvertiserCockpitView } from "./AdvertiserCockpitView";
+import {
+  AdvertiserCockpitView,
+  type SelectedServiceOrderDraft,
+} from "./AdvertiserCockpitView";
 import {
   type CreatorProfileDraft,
   CreatorStudioView,
@@ -70,6 +73,7 @@ import {
   type RealCreatorItem,
   type RealCreatorServiceItem,
   type RealLedgerOrder,
+  type RealProposalItem,
   type RegisteredMemberItem,
   type RoleDashboardProps,
   VERIFIED_REAL_CREATORS,
@@ -184,9 +188,45 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [advWebsite, setAdvWebsite] = useState("");
   const [advBriefDesc, setAdvBriefDesc] = useState("");
   const [advBudgetTl, setAdvBudgetTl] = useState<number>(5000);
+  const [advPlatform, setAdvPlatform] = useState<
+    "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC"
+  >("INSTAGRAM");
+  const [advCategorySlug, setAdvCategorySlug] = useState<string>("guzellik");
   const [advAiResult, setAdvAiResult] = useState<Record<string, unknown> | null>(
     null
   );
+  const [advPublishing, setAdvPublishing] = useState(false);
+  const [advStatusNotice, setAdvStatusNotice] = useState("");
+  const [advStatusError, setAdvStatusError] = useState("");
+  const [selectedServiceDraft, setSelectedServiceDraft] =
+    useState<SelectedServiceOrderDraft | null>(null);
+
+  const [proposals, setProposals] = useState<RealProposalItem[]>([]);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
+  const [proposalPriceTl, setProposalPriceTl] = useState<number>(3500);
+  const [proposalDays, setProposalDays] = useState<number>(3);
+  const [proposalPitch, setProposalPitch] = useState<string>("");
+  const [proposalBusy, setProposalBusy] = useState<boolean>(false);
+  const [proposalNotice, setProposalNotice] = useState<string>("");
+  const [proposalError, setProposalError] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get("tab");
+    if (tabParam) setActiveTab(tabParam);
+    const cmpParam = sp.get("campaignId");
+    if (cmpParam) setSelectedCampaignId(cmpParam);
+    const srvId = sp.get("serviceId");
+    if (srvId) {
+      setSelectedServiceDraft({
+        serviceId: srvId,
+        creatorUsername: sp.get("creator") || "creator",
+        serviceTitle: sp.get("serviceTitle") || "Seçili Hizmet Paketi",
+        priceTl: Math.max(100, Number(sp.get("priceTl")) || 2500),
+      });
+    }
+  }, []);
 
   function pushLog(msg: string) {
     setAdminNotice(msg);
@@ -351,6 +391,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: Number(p.totalFollowers || 0),
           socialUrl: String(p.socialProfileUrl || ""),
           bio: String(p.bioTr || ""),
+          avatarUrl:
+            typeof p.avatarUrl === "string" && p.avatarUrl
+              ? p.avatarUrl
+              : activeUser.photoURL || "",
           isPublished: true,
         });
       } else {
@@ -366,6 +410,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         const catMatch = INITIAL_CATEGORIES.find(
           (c) => c.slugTr === String(userData.primaryCategory || "")
         );
+        if (role === "ADVERTISER" && defaultName) {
+          setAdvBrandName((prev) => prev || defaultName);
+        }
         setOwnCreatorProfile({
           displayName: defaultName,
           username: emailPrefix.length >= 3 ? emailPrefix : "",
@@ -378,6 +425,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: 0,
           socialUrl: "",
           bio: "",
+          avatarUrl: activeUser.photoURL || "",
           isPublished: false,
         });
       }
@@ -437,6 +485,42 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         ) || []),
       ];
       setLedgerOrders(normalizeRemoteOrders(orderDocs));
+
+      try {
+        const idToken = await activeUser.getIdToken();
+        const prpRes = await fetch("/api/v1/proposals", {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (prpRes.ok) {
+          const prpData = (await prpRes.json()) as {
+            items?: Record<string, unknown>[];
+          };
+          if (Array.isArray(prpData.items)) {
+            setProposals(
+              prpData.items.map((item) => ({
+                id: String(item.id || ""),
+                campaignId: String(item.campaignId || ""),
+                advertiserId: String(item.advertiserId || ""),
+                creatorId: String(item.creatorId || ""),
+                creatorUsername: String(item.creatorUsername || "creator"),
+                creatorDisplayName: String(
+                  item.creatorDisplayName || "İçerik Üreticisi"
+                ),
+                priceTl: Math.round(Number(item.priceMinorUnits || 0) / 100),
+                deliveryDays: Number(item.deliveryDays || 3),
+                pitchMessage: String(item.pitchMessage || ""),
+                status:
+                  item.status === "ACCEPTED" || item.status === "REJECTED"
+                    ? item.status
+                    : "PENDING",
+                createdAt: String(item.createdAt || ""),
+              }))
+            );
+          }
+        }
+      } catch {
+        // ignore offline proposal fetch
+      }
     } catch {
       // keep safe initial state
     }
@@ -562,27 +646,28 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
     setProfileSaving(true);
     try {
-      const db = getInfluNexFirestore();
       const citySlug = resolveCitySlugFromName(ownCreatorProfile.city);
       const categorySlug = resolveCategorySlugFromName(
         ownCreatorProfile.category
       );
-      const now = new Date().toISOString();
-
-      await setDoc(
-        doc(db, "influnex_publicCreatorProfiles", user.uid),
-        {
-          id: user.uid,
-          tenantId: INFLUNEX_TENANT_ID,
-          username: cleanUsername,
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
           displayName: cleanName,
+          username: cleanUsername,
           citySlug,
           cityNameTr: ownCreatorProfile.city,
-          categorySlugs: [categorySlug],
-          platforms: [ownCreatorProfile.platform],
-          primaryPlatform: ownCreatorProfile.platform,
-          totalFollowers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
-          averageEngagementRate: 4.5,
+          categorySlug,
+          platform: ownCreatorProfile.platform,
+          followers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
+          socialUrl: ownCreatorProfile.socialUrl.trim(),
+          bio: ownCreatorProfile.bio.trim(),
+          avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
           startingPriceMinorUnits:
             creatorServices.length > 0
               ? Math.max(
@@ -590,24 +675,24 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   Math.min(...creatorServices.map((s) => s.priceTl)) * 100
                 )
               : 200_000,
-          headlineTr: `${ownCreatorProfile.city} ${ownCreatorProfile.category} İçerik Üreticisi`,
-          bioTr:
-            ownCreatorProfile.bio.trim() ||
-            `${cleanName} (@${cleanUsername}) — ${ownCreatorProfile.city} merkezli ${ownCreatorProfile.category} içerik üreticisi.`,
-          ...(ownCreatorProfile.socialUrl.trim()
-            ? { socialProfileUrl: ownCreatorProfile.socialUrl.trim() }
-            : {}),
-          offersUgc: ownCreatorProfile.platform === "UGC",
-          status: "APPROVED",
-          updatedAt: now,
-        },
-        { merge: true }
-      );
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        profile?: { avatarUrl?: string };
+      };
+      if (!res.ok) {
+        setProfileError(
+          payload.error || "Profil kaydedilirken sunucu doğrulama hatası oluştu."
+        );
+        return;
+      }
 
       setOwnCreatorProfile((prev) => ({
         ...prev,
         displayName: cleanName,
         username: cleanUsername,
+        avatarUrl: payload.profile?.avatarUrl || prev.avatarUrl,
         isPublished: true,
       }));
       setProfileNotice(
@@ -938,10 +1023,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     let updatedItem: RealLedgerOrder | null = null;
     const next = ledgerOrders.map((ord) => {
       if (ord.orderCode !== orderCode) return ord;
-      if (ord.state === "PAYMENT_REVIEW") {
+      if (ord.state === "PAYMENT_PENDING" || ord.state === "PAYMENT_REVIEW") {
         updatedItem = { ...ord, state: "PAID" };
         pushLog(
-          `${orderCode} banka dekontu (${ord.bankTransactionRef}) onaylandı; tutar güvenli blokeye alındı.`
+          `${orderCode} banka dekontu (${ord.bankTransactionRef || "manuel onay"}) onaylandı; tutar güvenli blokeye alındı.`
         );
         return updatedItem;
       }
@@ -1073,28 +1158,399 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   async function handleCreatorDeliverySubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedOrderCodeForDelivery || !creatorPublishUrl.trim()) return;
-    const next = ledgerOrders.map((o) =>
-      o.orderCode === selectedOrderCodeForDelivery
-        ? {
-            ...o,
-            state: "COMPLETED" as const,
-            adDisclosureVerified: true,
-            publishUrl: creatorPublishUrl.trim(),
-          }
-        : o
-    );
-    setLedgerOrders(next);
-    const updated = next.find(
-      (o) => o.orderCode === selectedOrderCodeForDelivery
-    );
-    if (updated && verifiedAdmin) {
-      await postAdminWorkspace({ action: "UPSERT_ORDER", order: updated });
+    if (!selectedOrderCodeForDelivery || !creatorPublishUrl.trim() || !user) {
+      return;
     }
-    setCreatorDeliveryMsg(
-      `${selectedOrderCodeForDelivery} siparişi için yayın linki kaydedildi ve sipariş tamamlandı olarak işaretlendi.`
+    setCreatorDeliveryMsg("");
+
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/orders/user-action", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "SUBMIT_CREATOR_DELIVERY",
+          orderCode: selectedOrderCodeForDelivery,
+          publishUrl: creatorPublishUrl.trim(),
+          sponsorDisclosureConfirmed: true,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setCreatorDeliveryMsg(
+          payload.error || "Teslimat kaydedilirken doğrulama hatası oluştu."
+        );
+        return;
+      }
+
+      const next = ledgerOrders.map((o) =>
+        o.orderCode === selectedOrderCodeForDelivery
+          ? {
+              ...o,
+              state: "COMPLETED" as const,
+              adDisclosureVerified: true,
+              publishUrl: creatorPublishUrl.trim(),
+            }
+          : o
+      );
+      setLedgerOrders(next);
+      setCreatorDeliveryMsg(
+        `${selectedOrderCodeForDelivery} siparişi için yayın linki kalıcı olarak kaydedildi ve sipariş tamamlandı olarak işaretlendi.`
+      );
+      setCreatorPublishUrl("");
+    } catch {
+      setCreatorDeliveryMsg("Teslimat gönderilirken ağ hatası oluştu.");
+    }
+  }
+
+  async function handlePublishAdvertiserCampaign() {
+    if (!user) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+
+    const cleanBrand = advBrandName.trim();
+    const cleanDesc = advBriefDesc.trim();
+    const cleanWeb = advWebsite.trim();
+    if (cleanBrand.length < 2) {
+      setAdvStatusError("Lütfen marka adınızı girin.");
+      return;
+    }
+    if (cleanDesc.length < 15) {
+      setAdvStatusError(
+        "Lütfen tanıtılacak ürün ve kampanya hedefini en az 15 karakter olarak açıklayın."
+      );
+      return;
+    }
+
+    const aiTitle =
+      advAiResult && typeof advAiResult.campaignTitle === "string"
+        ? advAiResult.campaignTitle
+        : `${cleanBrand} — ${advPlatform} İş Birliği Kampanyası`;
+    const aiDesc =
+      advAiResult && typeof advAiResult.campaignDescription === "string"
+        ? `${advAiResult.campaignDescription} (${cleanDesc})`
+        : `${cleanBrand} markası için ${cleanDesc} kapsamında içerik üreticisi iş birliği ilanı.`;
+
+    const nowDate = new Date();
+    const appDeadline = new Date(
+      nowDate.getTime() + 14 * 86_400_000
+    ).toISOString().slice(0, 10);
+    const delDeadline = new Date(
+      nowDate.getTime() + 21 * 86_400_000
+    ).toISOString().slice(0, 10);
+
+    setAdvPublishing(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/campaigns", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: aiTitle.slice(0, 135),
+          brandName: cleanBrand,
+          ...(cleanWeb.startsWith("http") ? { brandWebsite: cleanWeb } : {}),
+          description:
+            aiDesc.length >= 30
+              ? aiDesc.slice(0, 2800)
+              : `${aiDesc} — Doğrulanmış içerik üreticileri başvurabilir.`,
+          productOrService: cleanDesc.slice(0, 190),
+          targetCountryCode: "TR",
+          targetAudience: "Türkiye geneli 18-45 yaş hedef tüketici kitlesi",
+          requestedPlatforms: [advPlatform],
+          requestedContentType:
+            advPlatform === "UGC"
+              ? "9:16 Dikey UGC Reklam Videosu"
+              : advPlatform === "YOUTUBE"
+                ? "YouTube Ürün İnceleme / Entegrasyon"
+                : advPlatform === "TIKTOK"
+                  ? "TikTok Tanıtım Videosu"
+                  : "Instagram Reels + Hikâye",
+          categorySlug: advCategorySlug || "guzellik",
+          budgetMinorUnits: Math.max(50_000, Math.round(advBudgetTl * 100)),
+          currency: "TRY",
+          minFollowers: advPlatform === "UGC" ? 0 : 2000,
+          deliveryDeadline: delDeadline,
+          applicationDeadline: appDeadline,
+          requiresProductSampleShipping: true,
+          usageRights: "30 gün organik marka kanalı ve dijital paylaşım hakkı",
+          brandRules:
+            "Ticaret Bakanlığı #reklam veya #işbirliği etiketi zorunludur.",
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        title?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAdvStatusError(
+          payload.error === "VERIFIED_EMAIL_REQUIRED"
+            ? "Kampanya yayınlamak için önce e-posta adresinizi doğrulamanız gerekmektedir."
+            : payload.error || "Kampanya yayınlanırken doğrulama hatası oluştu."
+        );
+        return;
+      }
+
+      const catObj = INITIAL_CATEGORIES.find(
+        (c) => c.slugTr === advCategorySlug
+      );
+      setAdminCampaigns((prev) => [
+        {
+          id: payload.id || `cmp_${Date.now()}`,
+          brandName: cleanBrand,
+          title: payload.title || aiTitle,
+          city: "Türkiye",
+          category: catObj?.nameTr || "Güzellik & Kozmetik",
+          platform: advPlatform,
+          budgetTl: advBudgetTl,
+          proposalCount: 0,
+          status: "OPEN",
+          createdAt: new Date().toLocaleDateString("tr-TR"),
+        },
+        ...prev,
+      ]);
+      setAdvStatusNotice(
+        `Kampanyanız "${payload.title || aiTitle}" başarıyla yayınlandı ve /${locale}/kampanyalar vitrininde başvuruya açıldı!`
+      );
+      setAdvBriefDesc("");
+      setAdvAiResult(null);
+    } catch {
+      setAdvStatusError("Kampanya yayınlanırken bağlantı hatası oluştu.");
+    } finally {
+      setAdvPublishing(false);
+    }
+  }
+
+  async function handleCreateDirectServiceOrder(brandName: string) {
+    if (!user || !selectedServiceDraft) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/orders", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sourceType: "DIRECT_SERVICE",
+          advertiserBrandName: brandName,
+          serviceId: selectedServiceDraft.serviceId,
+          acceptedTermsVersion: "v1.1",
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        orderCode?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAdvStatusError(
+          payload.error || "Sipariş oluşturulurken bir hata oluştu."
+        );
+        return;
+      }
+
+      const newOrd: RealLedgerOrder = {
+        id: payload.id,
+        orderCode: payload.orderCode || `INF-2026-${Date.now()}`,
+        brandName,
+        creatorName: `@${selectedServiceDraft.creatorUsername}`,
+        serviceTitle: selectedServiceDraft.serviceTitle,
+        grossTl: selectedServiceDraft.priceTl,
+        bankTransactionRef: "",
+        state: "PAYMENT_PENDING",
+        adDisclosureVerified: false,
+        createdAt: new Date().toLocaleDateString("tr-TR"),
+      };
+      setLedgerOrders((prev) => [newOrd, ...prev]);
+      setSelectedServiceDraft(null);
+      setAdvStatusNotice(
+        `Siparişiniz (${newOrd.orderCode}) oluşturuldu! Aşağıdaki "Siparişlerim" bölümünden Havale / EFT / FAST referans numaranızı bildirebilirsiniz.`
+      );
+    } catch {
+      setAdvStatusError("Sipariş oluşturulurken ağ hatası oluştu.");
+    }
+  }
+
+  async function handleAcceptProposalOrder(proposal: RealProposalItem) {
+    if (!user) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/orders", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sourceType: "CAMPAIGN_PROPOSAL",
+          advertiserBrandName: advBrandName.trim() || "Reklamveren Marka",
+          proposalId: proposal.id,
+          acceptedTermsVersion: "v1.1",
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        orderCode?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAdvStatusError(payload.error || "Teklif siparişe dönüştürülemedi.");
+        return;
+      }
+      setProposals((prev) =>
+        prev.map((p) =>
+          p.id === proposal.id ? { ...p, status: "ACCEPTED" } : p
+        )
+      );
+      const newOrd: RealLedgerOrder = {
+        id: payload.id,
+        orderCode: payload.orderCode || `INF-2026-${Date.now()}`,
+        brandName: advBrandName.trim() || "Reklamveren Marka",
+        creatorName: `@${proposal.creatorUsername}`,
+        serviceTitle: "Kampanya Teklif İş Birliği",
+        grossTl: proposal.priceTl,
+        bankTransactionRef: "",
+        state: "PAYMENT_PENDING",
+        adDisclosureVerified: false,
+        createdAt: new Date().toLocaleDateString("tr-TR"),
+      };
+      setLedgerOrders((prev) => [newOrd, ...prev]);
+      setAdvStatusNotice(
+        `@${proposal.creatorUsername} teklifi onaylandı ve ${newOrd.orderCode} numaralı sipariş oluşturuldu!`
+      );
+    } catch {
+      setAdvStatusError("Teklif onaylanırken bağlantı hatası oluştu.");
+    }
+  }
+
+  async function handleSubmitOrderBankRef(orderCode: string, bankRef: string) {
+    if (!user) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    const idToken = await user.getIdToken();
+    const res = await fetch("/api/v1/orders/user-action", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "SUBMIT_BANK_REF",
+        orderCode,
+        bankTransactionRef: bankRef,
+      }),
+    });
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setAdvStatusError(payload.error || "Ödeme referansı kaydedilemedi.");
+      return;
+    }
+    setLedgerOrders((prev) =>
+      prev.map((o) =>
+        o.orderCode === orderCode
+          ? { ...o, bankTransactionRef: bankRef, state: "PAYMENT_REVIEW" }
+          : o
+      )
     );
-    setCreatorPublishUrl("");
+    setAdvStatusNotice(
+      `${orderCode} siparişi için banka işlem referansı (${bankRef}) kaydedildi; yönetici kontrolüne iletildi.`
+    );
+  }
+
+  async function handleSubmitCreatorProposal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setProposalNotice("");
+    setProposalError("");
+
+    const cleanHandle = ownCreatorProfile.username
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "")
+      .replace(/[^a-z0-9-]/g, "");
+    if (cleanHandle.length < 3) {
+      setProposalError(
+        "Teklif göndermeden önce lütfen yukarıdan profil kullanıcı adınızı kaydedin."
+      );
+      return;
+    }
+    if (!selectedCampaignId) {
+      setProposalError("Lütfen başvurulacak kampanyayı seçin.");
+      return;
+    }
+    if (proposalPitch.trim().length < 20) {
+      setProposalError("Markaya mesajınız en az 20 karakter olmalıdır.");
+      return;
+    }
+
+    setProposalBusy(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/proposals", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          campaignId: selectedCampaignId,
+          creatorUsername: cleanHandle,
+          creatorDisplayName:
+            ownCreatorProfile.displayName.trim() ||
+            user.displayName ||
+            cleanHandle,
+          priceMinorUnits: Math.max(10_000, Math.round(proposalPriceTl * 100)),
+          deliveryDays: Math.max(1, Math.min(60, Number(proposalDays) || 3)),
+          pitchMessage: proposalPitch.trim(),
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setProposalError(
+          payload.error || "Teklif gönderilirken doğrulama hatası oluştu."
+        );
+        return;
+      }
+
+      setProposals((prev) => [
+        {
+          id: payload.id || `prp_${Date.now()}`,
+          campaignId: selectedCampaignId,
+          creatorId: user.uid,
+          creatorUsername: cleanHandle,
+          creatorDisplayName:
+            ownCreatorProfile.displayName.trim() || cleanHandle,
+          priceTl: proposalPriceTl,
+          deliveryDays: proposalDays,
+          pitchMessage: proposalPitch.trim(),
+          status: "PENDING",
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      setProposalPitch("");
+      setProposalNotice(
+        "Teklifiniz markaya başarıyla iletildi! Marka onayladığında Siparişlerim sekmesinde görünecektir."
+      );
+    } catch {
+      setProposalError("Teklif gönderilirken bağlantı hatası oluştu.");
+    } finally {
+      setProposalBusy(false);
+    }
   }
 
   async function handleGenerateAdvAiBrief(e: React.FormEvent) {
@@ -1538,6 +1994,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 label: "Siparişlerim & Teslim",
                 badge: String(ledgerOrders.length),
                 Icon: FileCheck2,
+              },
+              {
+                id: "campaigns",
+                label: "Kampanyalar & Teklif",
+                badge: String(
+                  adminCampaigns.filter((c) => c.status === "OPEN").length
+                ),
+                Icon: Megaphone,
               },
             ].map(({ id, label, badge, Icon }) => {
               const active = activeTab === id;
@@ -2295,14 +2759,32 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onAddPackage={handleAddCreatorPackage}
                 onDeletePackage={handleDeleteServicePackage}
                 onDeliverySubmit={handleCreatorDeliverySubmit}
+                openCampaigns={adminCampaigns.filter(
+                  (c) => c.status === "OPEN"
+                )}
+                ownProposals={proposals}
+                selectedCampaignId={selectedCampaignId}
+                setSelectedCampaignId={setSelectedCampaignId}
+                proposalPriceTl={proposalPriceTl}
+                setProposalPriceTl={setProposalPriceTl}
+                proposalDays={proposalDays}
+                setProposalDays={setProposalDays}
+                proposalPitch={proposalPitch}
+                setProposalPitch={setProposalPitch}
+                proposalBusy={proposalBusy}
+                proposalNotice={proposalNotice}
+                proposalError={proposalError}
+                onSubmitProposal={handleSubmitCreatorProposal}
               />
             ) : null}
 
             {activeViewRole === "ADVERTISER" ? (
               <AdvertiserCockpitView
                 locale={locale}
+                activeTab={activeTab}
                 adminCampaigns={adminCampaigns}
                 ledgerOrders={ledgerOrders}
+                proposals={proposals}
                 paidEscrowGrossMinor={paidEscrowGrossMinor}
                 advBrandName={advBrandName}
                 setAdvBrandName={setAdvBrandName}
@@ -2312,8 +2794,21 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 setAdvBriefDesc={setAdvBriefDesc}
                 advBudgetTl={advBudgetTl}
                 setAdvBudgetTl={setAdvBudgetTl}
+                advPlatform={advPlatform}
+                setAdvPlatform={setAdvPlatform}
+                advCategorySlug={advCategorySlug}
+                setAdvCategorySlug={setAdvCategorySlug}
                 advAiResult={advAiResult}
+                advPublishing={advPublishing}
+                advStatusNotice={advStatusNotice}
+                advStatusError={advStatusError}
                 onGenerateAiBrief={handleGenerateAdvAiBrief}
+                onPublishCampaign={handlePublishAdvertiserCampaign}
+                selectedServiceDraft={selectedServiceDraft}
+                onClearSelectedService={() => setSelectedServiceDraft(null)}
+                onCreateDirectServiceOrder={handleCreateDirectServiceOrder}
+                onAcceptProposalOrder={handleAcceptProposalOrder}
+                onSubmitOrderBankRef={handleSubmitOrderBankRef}
               />
             ) : null}
           </div>

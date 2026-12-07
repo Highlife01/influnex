@@ -1,3 +1,4 @@
+import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -23,17 +24,41 @@ import {
   marketplaceStore,
 } from "./marketplaceStore";
 
+const LIVE_CACHE_TTL_MS = 45_000;
+const firestoreCollectionCache = new Map<
+  string,
+  { expiresAt: number; docs: unknown[] }
+>();
+
+export function invalidateLiveStoreCache(collectionName?: string): void {
+  if (collectionName) {
+    firestoreCollectionCache.delete(collectionName);
+  } else {
+    firestoreCollectionCache.clear();
+  }
+}
+
 async function fetchFirestoreDocs<T>(
   collectionName: string
 ): Promise<T[] | null> {
+  const now = Date.now();
+  const cached = firestoreCollectionCache.get(collectionName);
+  if (cached && cached.expiresAt > now) {
+    return cached.docs as T[];
+  }
   try {
     const db = getInfluNexAdminServices().firestore;
     if (typeof db?.collection !== "function") return null;
     const snap = await db.collection(collectionName).get();
-    return snap.docs.map((doc) => ({
+    const docs = snap.docs.map((doc) => ({
       id: doc.id,
       ...(doc.data() as Record<string, unknown>),
-    })) as T[];
+    }));
+    firestoreCollectionCache.set(collectionName, {
+      expiresAt: now + LIVE_CACHE_TTL_MS,
+      docs,
+    });
+    return docs as T[];
   } catch {
     return null;
   }
@@ -100,18 +125,18 @@ function normalizeCreatorRecord(
           ),
           identityVerified: Boolean(
             (raw.verificationBadges as Record<string, unknown>)
-              .identityVerified ?? true
+              .identityVerified ?? false
           ),
           socialVerified: Boolean(
             (raw.verificationBadges as Record<string, unknown>)
-              .socialVerified ?? true
+              .socialVerified ?? Boolean(raw.socialProfileUrl)
           ),
         }
       : {
           emailVerified: true,
           phoneVerified: false,
-          identityVerified: true,
-          socialVerified: true,
+          identityVerified: false,
+          socialVerified: Boolean(raw.socialProfileUrl),
         };
 
   const profile: PublicCreatorProfile = {
@@ -146,10 +171,12 @@ function normalizeCreatorRecord(
       raw.bioEn ||
         `${displayName} (@${username}) — verified creator based in ${cityNameTr}.`
     ),
-    avatarUrl: String(
-      raw.avatarUrl ||
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80"
-    ),
+    avatarUrl:
+      typeof raw.avatarUrl === "string" &&
+      raw.avatarUrl.trim() &&
+      !raw.avatarUrl.includes("photo-1534528741775-53994a69daeb")
+        ? raw.avatarUrl.trim()
+        : buildInitialsAvatarDataUri(displayName),
     coverUrl: String(
       raw.coverUrl ||
         "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80"
@@ -478,8 +505,10 @@ async function getMergedCreators(): Promise<{
     return { creators: base, firestoreCreatorIds: new Set() };
   }
 
+  // When live Firestore is reachable, exclude synthetic cr_gen_* mass clones so brands see only real/curated profiles
+  const authenticBase = base.filter((c) => !c.id.startsWith("cr_gen_"));
   const mergedByUsername = new Map<string, PublicCreatorProfile>();
-  for (const creator of base) {
+  for (const creator of authenticBase) {
     mergedByUsername.set(creator.username.toLowerCase(), creator);
   }
 
