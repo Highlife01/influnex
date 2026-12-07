@@ -240,6 +240,19 @@ export default async function HomePage({
               </div>
 
               {/* Simple Trust Points */}
+              <div className="mt-5">
+                <Link
+                  href={localizedPath(locale, "brandScan")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-300 bg-white px-4 py-2.5 text-sm font-bold text-indigo-800 hover:bg-indigo-50"
+                >
+                  <Sparkles size={15} />
+                  {locale === "tr"
+                    ? "Web sitenizi ücretsiz tarayın, hazır brief alın"
+                    : "Scan your website for free, get a ready brief"}
+                  <ArrowRight size={15} />
+                </Link>
+              </div>
+
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={15} className="text-emerald-600" />

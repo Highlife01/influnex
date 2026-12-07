@@ -13,6 +13,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
   const ugcHref = locale === "tr" ? "/tr/ugc" : "/en/ugc-creators";
   const switchLocaleHref = locale === "tr" ? "/en" : "/tr";
   const pricingHref = localizedPath(locale, "pricing");
+  const brandScanHref = localizedPath(locale, "brandScan");
   const dashboardHref = localizedPath(locale, "dashboard");
   const linkClass =
     "transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
@@ -53,6 +54,9 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
             <Link href={howItWorksHref} className={linkClass}>
               {t.nav.howItWorks}
             </Link>
+            <Link href={brandScanHref} className={linkClass}>
+              {locale === "tr" ? "Ücretsiz Marka Taraması" : "Free Brand Scan"}
+            </Link>
             {locale === "tr" ? (
               <Link href={pricingHref} className={linkClass}>
                 {t.nav.pricing}
@@ -79,6 +83,9 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link className={mobileLinkClass} href={howItWorksHref}>
                 {t.nav.howItWorks}
+              </Link>
+              <Link className={mobileLinkClass} href={brandScanHref}>
+                {locale === "tr" ? "Ücretsiz Marka Taraması" : "Free Brand Scan"}
               </Link>
               <Link className={mobileLinkClass} href={dashboardHref}>
                 {t.nav.dashboard}

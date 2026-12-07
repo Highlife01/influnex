@@ -30,6 +30,7 @@ Every creator profile explicitly attributes follower and engagement statistics t
 - Explore Creators (EN): ${SITE_BASE_URL}/en/creators
 - UGC Content Creators: ${SITE_BASE_URL}/tr/ugc
 - Open Campaigns: ${SITE_BASE_URL}/tr/kampanyalar
+- Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama
 - Transparent Pricing & 15% Commission Calculator: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
 - Editorial Blog & Guides: ${SITE_BASE_URL}/tr/blog
 - Sitemap Index: ${SITE_BASE_URL}/sitemap.xml

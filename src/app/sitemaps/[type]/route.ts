@@ -201,6 +201,8 @@ export async function GET(
       { path: "/en/campaigns", priority: "0.8" },
       { path: "/tr/nasil-calisir", priority: "0.8" },
       { path: "/en/how-it-works", priority: "0.8" },
+      { path: "/tr/marka-tarama", priority: "0.8" },
+      { path: "/en/brand-scan", priority: "0.7" },
       { path: "/tr/influencer-reklam-fiyatlari", priority: "0.8" },
       { path: "/tr/blog", priority: "0.7" },
     ];
