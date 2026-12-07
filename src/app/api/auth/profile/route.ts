@@ -5,6 +5,7 @@ import {
   getInfluNexAdminServices,
 } from "@/lib/firebase/admin";
 import { resolveAccountRole } from "@/lib/auth/roles";
+import { sendWelcomeEmailViaSmtp } from "@/lib/email/welcomeEmail";
 
 export const runtime = "nodejs";
 
@@ -96,6 +97,9 @@ export async function POST(request: Request) {
       admin: isSuperAdmin,
     });
 
+    const isNewUser = !userSnapshot.exists;
+    const alreadyWelcomed = Boolean(userSnapshot.get("welcomeEmailSentAt"));
+
     await userRef.set(
       {
         uid: decodedToken.uid,
@@ -104,18 +108,42 @@ export async function POST(request: Request) {
         email,
         displayName: decodedToken.name || "",
         photoURL: decodedToken.picture || "",
-        ...(userSnapshot.exists ? {} : { createdAt: now }),
+        ...(isNewUser ? { createdAt: now } : {}),
+        ...(isNewUser && !isSuperAdmin && !alreadyWelcomed
+          ? { welcomeEmailSentAt: now }
+          : {}),
         updatedAt: now,
       },
       { merge: true },
     );
 
+    const locale =
+      request.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
+
+    if (isNewUser && !isSuperAdmin && !alreadyWelcomed) {
+      try {
+        const welcomeRes = await sendWelcomeEmailViaSmtp({
+          toEmail: email,
+          displayName: decodedToken.name || "",
+          role: role === "CREATOR" ? "CREATOR" : "ADVERTISER",
+          locale,
+        });
+        if (welcomeRes.sent && welcomeRes.messageId) {
+          await userRef.set(
+            { welcomeEmailMessageId: welcomeRes.messageId },
+            { merge: true },
+          );
+        } else if (welcomeRes.skippedReason === "SMTP_NOT_CONFIGURED") {
+          await userRef.set({ welcomeEmailSentAt: null }, { merge: true });
+        }
+      } catch (mailError) {
+        console.error("[GOOGLE_SIGNUP_WELCOME_MAIL_FAILED]", mailError);
+      }
+    }
+
     return NextResponse.json({
       role,
-      dashboardPath: dashboardPath(
-        request.headers.get("x-influnex-locale") === "en" ? "en" : "tr",
-        role,
-      ),
+      dashboardPath: dashboardPath(locale, role),
     });
   } catch (error) {
     console.error("[AUTH_PROFILE_SYNC_FAILED]", error);

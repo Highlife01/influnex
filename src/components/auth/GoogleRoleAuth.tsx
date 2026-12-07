@@ -448,6 +448,29 @@ export function GoogleRoleAuth({
 
       void sendEmailVerification(credential.user).catch(() => undefined);
 
+      // Fire automatic personalized welcome email via server API (idempotent, non-blocking)
+      try {
+        const idToken = await credential.user.getIdToken();
+        void fetch("/api/auth/welcome", {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+            "x-influnex-locale": locale,
+          },
+          body: JSON.stringify({
+            role,
+            displayName: displayName.trim(),
+            citySlug,
+            primaryCategory,
+            locale: locale === "en" ? "en" : "tr",
+          }),
+        }).catch(() => undefined);
+      } catch {
+        // never block signup navigation
+      }
+
       const destination =
         role === "CREATOR"
           ? `/${locale}/yayinci/panel`
