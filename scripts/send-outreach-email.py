@@ -78,7 +78,7 @@ def build_invitation_email(
         f"- Tam kontrol sende: Reels, Story, TikTok, YouTube veya UGC paket fiyatını, teslim süreni ve revizyon hakkını kendin belirlersin\n\n"
         f"Kurucu dönemde profilini oluşturan üreticiler kategori ve şehir vitrinlerinde öncelikli olarak öne çıkıyor.\n"
         f"Ücretsiz profilini 2 dakikada inceleyip açabilirsin:\n"
-        f"https://www.influnex.com.tr/tr/kayit\n\n"
+        f"https://www.influnex.com.tr/tr/kayit?role=CREATOR\n\n"
         f"Soruların veya iş birliği taleplerin için bu e-postayı doğrudan yanıtlayabilir ya da aşağıdaki adreslerden bize ulaşabilirsin:\n"
         f"- Genel & İş Birliği: info@influnex.com.tr\n"
         f"- Yönetim & Doğrulama: admin@influnex.com.tr\n\n"
@@ -149,7 +149,7 @@ def build_invitation_email(
                 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
                   <tr>
                     <td style="border-radius:10px;background-color:#4338ca;">
-                      <a href="https://www.influnex.com.tr/tr/kayit" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+                      <a href="https://www.influnex.com.tr/tr/kayit?role=CREATOR" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
                         Ücretsiz Kurucu Profilini Oluştur &rarr;
                       </a>
                     </td>

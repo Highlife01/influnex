@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Crown, Globe } from "lucide-react";
+import { Crown, Globe, Sparkles, Trash2 } from "lucide-react";
+import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
   type RealCreatorServiceItem,
@@ -9,9 +10,28 @@ import {
   safeCommissionBreakdown,
 } from "./dashboardTypes";
 
+export interface CreatorProfileDraft {
+  displayName: string;
+  username: string;
+  city: string;
+  category: string;
+  platform: RealCreatorServiceItem["platform"];
+  followers: number;
+  socialUrl: string;
+  bio: string;
+  isPublished: boolean;
+}
+
 interface CreatorStudioViewProps {
   locale: string;
   activeTab: string;
+  isAdminPreview: boolean;
+  creatorProfile: CreatorProfileDraft;
+  setCreatorProfile: (next: CreatorProfileDraft) => void;
+  profileSaving: boolean;
+  profileNotice: string;
+  profileError: string;
+  onSaveProfile: (e: React.FormEvent) => void;
   ledgerOrders: RealLedgerOrder[];
   creatorServices: RealCreatorServiceItem[];
   completedCreatorPayoutMinor: number;
@@ -28,40 +48,61 @@ interface CreatorStudioViewProps {
   setNewPkgRevisions: (v: number) => void;
   newPkgUsage: string;
   setNewPkgUsage: (v: string) => void;
+  packageError: string;
   selectedOrderCodeForDelivery: string;
   setSelectedOrderCodeForDelivery: (v: string) => void;
   creatorPublishUrl: string;
   setCreatorPublishUrl: (v: string) => void;
   creatorDeliveryMsg: string;
   onAddPackage: (e: React.FormEvent) => void;
+  onDeletePackage: (id: string) => void;
   onDeliverySubmit: (e: React.FormEvent) => void;
 }
 
 export function CreatorStudioView(props: CreatorStudioViewProps) {
+  const displayName = props.isAdminPreview
+    ? "Gül Koç"
+    : props.creatorProfile.displayName || "Kurucu İçerik Üreticisi";
+  const cleanHandle = props.isAdminPreview
+    ? "guldkoc"
+    : props.creatorProfile.username.replace(/^@/, "").trim();
+  const displayFollowers = props.isAdminPreview
+    ? 10398
+    : props.creatorProfile.followers;
+  const hasLiveProfile = props.isAdminPreview || (props.creatorProfile.isPublished && cleanHandle.length >= 3);
+
   return (
     <>
       <div className="rounded-3xl border border-emerald-200 bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-950 p-6 text-white shadow-md">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-bold text-emerald-300">
-              <Crown size={14} />
-              👑 Influencer Lideri: Gül Koç (@guldkoc) • %85 Net Üretici Payı
+              {props.isAdminPreview ? <Crown size={14} /> : <Sparkles size={14} />}
+              {displayName}
+              {cleanHandle ? ` (@${cleanHandle})` : ""} • %85 Net Üretici Payı
             </span>
             <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
-              Influencer & UGC Üretici Paneli (Gerçek Veriler)
+              Influencer &amp; UGC Üretici Paneli
             </h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-emerald-100">
-              Hizmet paketlerinizi yönetin ve gerçek siparişlerinizin teslim
-              süreçlerini takip edin.
+              Kurucu profilinizi yayınlayın, hizmet paketlerinizi kendi
+              fiyatlarınızla tanımlayın ve markalardan gelen siparişleri
+              yönetin.
             </p>
           </div>
-          <Link
-            href={`/${props.locale}/influencer/guldkoc`}
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-50"
-          >
-            <Globe size={15} />
-            Canlı Profilimi Gör (@guldkoc) ↗
-          </Link>
+          {hasLiveProfile ? (
+            <Link
+              href={`/${props.locale}/influencer/${cleanHandle}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-50"
+            >
+              <Globe size={15} />
+              Canlı Profilimi Gör (@{cleanHandle}) ↗
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-200">
+              Aşağıdan profilini kaydet, anında yayına al
+            </span>
+          )}
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
@@ -107,63 +148,311 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <span className="text-[11px] font-semibold text-indigo-200">
-              Doğrulanmış Takipçi
+              Kayıtlı Takipçi / Abone
             </span>
-            <p className="mt-1 text-2xl font-black text-white">10.398</p>
+            <p className="mt-1 text-2xl font-black text-white">
+              {displayFollowers > 0
+                ? displayFollowers.toLocaleString("tr-TR")
+                : "Henüz girilmedi"}
+            </p>
             <span className="text-[11px] text-emerald-300">
-              @guldkoc • %5.80 Etkileşim
+              {props.isAdminPreview
+                ? "@guldkoc • %5.80 Etkileşim"
+                : `${props.creatorProfile.city} • ${props.creatorProfile.platform}`}
             </span>
           </div>
         </div>
       </div>
 
+      {!props.isAdminPreview && props.activeTab === "overview" && (
+        <div className="rounded-3xl border border-indigo-200 bg-white p-6 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                Kurucu Vitrin Profilim
+              </span>
+              <h2 className="mt-1 text-lg font-black text-slate-950">
+                {props.creatorProfile.isPublished
+                  ? "Canlı Yayıncı Profilini Güncelle"
+                  : "Profilini Tamamla ve InfluNex Vitrinde Yayınla"}
+              </h2>
+            </div>
+            {hasLiveProfile ? (
+              <Link
+                href={`/${props.locale}/influencer/${cleanHandle}`}
+                className="text-xs font-bold text-indigo-700 underline hover:text-indigo-900"
+              >
+                influnex.com.tr/{props.locale}/influencer/{cleanHandle} ↗
+              </Link>
+            ) : null}
+          </div>
+
+          <form
+            onSubmit={props.onSaveProfile}
+            className="mt-4 grid grid-cols-1 gap-3.5 text-xs sm:grid-cols-3"
+          >
+            <div>
+              <label htmlFor="prof-name" className="block font-bold text-slate-700">
+                Ad Soyad / Kanal Adı
+              </label>
+              <input
+                id="prof-name"
+                type="text"
+                required
+                minLength={2}
+                value={props.creatorProfile.displayName}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    displayName: e.target.value,
+                  })
+                }
+                placeholder="Örn: Ayşe Demir"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="prof-username" className="block font-bold text-slate-700">
+                Profil Kullanıcı Adı (URL)
+              </label>
+              <input
+                id="prof-username"
+                type="text"
+                required
+                minLength={3}
+                value={props.creatorProfile.username}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    username: e.target.value
+                      .toLowerCase()
+                      .replace(/^@/, "")
+                      .replace(/[^a-z0-9-]/g, ""),
+                  })
+                }
+                placeholder="orn: aysedemir"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="prof-platform" className="block font-bold text-slate-700">
+                Ana Platform
+              </label>
+              <select
+                id="prof-platform"
+                value={props.creatorProfile.platform}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    platform: e.target.value as RealCreatorServiceItem["platform"],
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+              >
+                <option value="INSTAGRAM">Instagram</option>
+                <option value="YOUTUBE">YouTube</option>
+                <option value="TIKTOK">TikTok</option>
+                <option value="UGC">UGC İçerik Üreticisi</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="prof-city" className="block font-bold text-slate-700">
+                Şehir
+              </label>
+              <select
+                id="prof-city"
+                value={props.creatorProfile.city}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    city: e.target.value,
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+              >
+                {INITIAL_CITIES.map((c) => (
+                  <option key={c.slug} value={c.nameTr}>
+                    {c.nameTr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="prof-category" className="block font-bold text-slate-700">
+                Ana Kategori
+              </label>
+              <select
+                id="prof-category"
+                value={props.creatorProfile.category}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    category: e.target.value,
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+              >
+                {INITIAL_CATEGORIES.map((cat) => (
+                  <option key={cat.slugTr} value={cat.nameTr}>
+                    {cat.nameTr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="prof-followers" className="block font-bold text-slate-700">
+                Toplam Takipçi / Abone
+              </label>
+              <input
+                id="prof-followers"
+                type="number"
+                min={0}
+                value={props.creatorProfile.followers}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    followers: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                placeholder="Örn: 25000"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-social" className="block font-bold text-slate-700">
+                Sosyal Medya Linki
+              </label>
+              <input
+                id="prof-social"
+                type="url"
+                value={props.creatorProfile.socialUrl}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    socialUrl: e.target.value,
+                  })
+                }
+                placeholder="https://instagram.com/kullaniciadin"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="prof-bio" className="block font-bold text-slate-700">
+                Kısa Tanıtım &amp; İş Birliği Özeti
+              </label>
+              <input
+                id="prof-bio"
+                type="text"
+                maxLength={240}
+                value={props.creatorProfile.bio}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    bio: e.target.value,
+                  })
+                }
+                placeholder="Örn: Güzellik, yaşam tarzı ve UGC ürün videoları üretiyorum."
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+              <button
+                type="submit"
+                disabled={props.profileSaving}
+                className="rounded-xl bg-indigo-600 px-5 py-2.5 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {props.profileSaving
+                  ? "Kaydediliyor..."
+                  : props.creatorProfile.isPublished
+                    ? "Profili Güncelle"
+                    : "Profili Kaydet & Vitrinde Yayınla"}
+              </button>
+              {props.profileNotice ? (
+                <span className="font-bold text-emerald-700">
+                  ✓ {props.profileNotice}
+                </span>
+              ) : null}
+              {props.profileError ? (
+                <span role="alert" className="font-bold text-red-700">
+                  {props.profileError}
+                </span>
+              ) : null}
+            </div>
+          </form>
+        </div>
+      )}
+
       {(props.activeTab === "overview" || props.activeTab === "packages") && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-7">
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-              Gerçek Vitrin Hizmet Paketlerim
+              Vitrin Hizmet Paketlerim
             </span>
             <h2 className="mt-1 text-lg font-black text-slate-950">
-              Aktif Influencer & UGC Paketlerim ({props.creatorServices.length})
+              Aktif Influencer &amp; UGC Paketlerim ({props.creatorServices.length})
             </h2>
-            <div className="mt-4 space-y-3">
-              {props.creatorServices.map((srv) => {
-                const b = safeCommissionBreakdown(srv.priceTl * 100);
-                return (
-                  <div
-                    key={srv.id}
-                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
-                          {srv.platform}
-                        </span>
-                        <h3 className="mt-1.5 text-sm font-black text-slate-950">
-                          {srv.title}
-                        </h3>
-                        <p className="mt-0.5 text-xs text-slate-600">
-                          Teslim: {srv.deliveryDays} Gün • {srv.revisions}{" "}
-                          Revizyon • {srv.usageScope}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <span className="block text-[11px] text-slate-500">
-                          Marka Ödemesi
-                        </span>
-                        <strong className="text-base font-black text-slate-950">
-                          {formatMinorUnits(b.grossAmountMinorUnits)}
-                        </strong>
-                        <span className="mt-0.5 block text-xs font-extrabold text-emerald-700">
-                          Senin %85 Kazancın:{" "}
-                          {formatMinorUnits(b.creatorNetPayoutMinorUnits)}
-                        </span>
+            {props.creatorServices.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-xs text-slate-600">
+                Henüz bir hizmet paketi oluşturmadınız. Sağdaki formdan ilk
+                Reels, Story, YouTube veya UGC paketinizi ekleyerek markalardan
+                doğrudan teklif almaya başlayabilirsiniz.
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {props.creatorServices.map((srv) => {
+                  const b = safeCommissionBreakdown(srv.priceTl * 100);
+                  return (
+                    <div
+                      key={srv.id}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-900">
+                            {srv.platform}
+                          </span>
+                          <h3 className="mt-1.5 text-sm font-black text-slate-950">
+                            {srv.title}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-slate-600">
+                            Teslim: {srv.deliveryDays} Gün • {srv.revisions}{" "}
+                            Revizyon • {srv.usageScope}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[11px] text-slate-500">
+                            Marka Ödemesi
+                          </span>
+                          <strong className="text-base font-black text-slate-950">
+                            {formatMinorUnits(b.grossAmountMinorUnits)}
+                          </strong>
+                          <span className="mt-0.5 block text-xs font-extrabold text-emerald-700">
+                            Senin %85 Kazancın:{" "}
+                            {formatMinorUnits(b.creatorNetPayoutMinorUnits)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => props.onDeletePackage(srv.id)}
+                            className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-800"
+                          >
+                            <Trash2 size={12} />
+                            Paketi Sil
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xs lg:col-span-5">
@@ -171,7 +460,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               Yeni Paket Ekle
             </span>
             <h2 className="mt-1 text-lg font-black text-slate-950">
-              Hizmet Paketi & %85 Kazanç Hesaplayıcı
+              Hizmet Paketi &amp; %85 Kazanç Hesaplayıcı
             </h2>
             <form
               onSubmit={props.onAddPackage}
@@ -229,7 +518,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   <input
                     id="pkg-price"
                     type="number"
-                    min={500}
+                    min={100}
                     step={250}
                     value={props.newPkgPriceTl}
                     onChange={(e) =>
@@ -312,6 +601,15 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 </div>
               </div>
 
+              {props.packageError ? (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-2.5 font-semibold text-red-700"
+                >
+                  {props.packageError}
+                </p>
+              ) : null}
+
               <button
                 type="submit"
                 className="w-full rounded-xl bg-emerald-600 py-2.5 font-bold text-white hover:bg-emerald-700"
@@ -369,7 +667,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 type="submit"
                 className="rounded-xl bg-indigo-600 px-5 py-2.5 font-bold text-white hover:bg-indigo-700"
               >
-                Paylaşım Linkini Gönder & Tamamla
+                Paylaşım Linkini Gönder &amp; Tamamla
               </button>
             </form>
           )}

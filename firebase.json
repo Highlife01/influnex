@@ -87,7 +87,7 @@
         ]
       },
       {
-        "source": "/{tr,en}/admin/**",
+        "source": "/{tr,en}/{admin,yonetim,panel,giris,kayit}",
         "headers": [
           {
             "key": "Cache-Control",
@@ -100,7 +100,7 @@
         ]
       },
       {
-        "source": "/{tr,en}/panel/**",
+        "source": "/{tr,en}/{admin,yonetim,panel,yayinci,reklamveren}/**",
         "headers": [
           {
             "key": "Cache-Control",

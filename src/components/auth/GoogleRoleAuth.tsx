@@ -281,7 +281,7 @@ export function GoogleRoleAuth({
         displayName,
         role,
         birthYear: role === "CREATOR" ? Number(birthYear) : undefined,
-        acceptedTermsVersion: "v1.1-PRE-LAUNCH-DRAFT",
+        acceptedTermsVersion: "v1.1",
       });
 
       if (!parsed.success) {
@@ -660,13 +660,19 @@ export function GoogleRoleAuth({
             Hesap Kaydınız Firebase'e İşlendi!
           </strong>
           <p className="mt-1">
-            E-posta adresinize doğrulama bağlantısı gönderildi. Doğrulamanın
-            ardından tüm sipariş, kampanya ve hakediş araçlarına{" "}
+            E-posta adresinize doğrulama bağlantısı gönderildi. Profilinizi ve
+            hizmet paketlerinizi hemen oluşturmak için{" "}
             <Link
-              href={`/${locale}/panel`}
+              href={
+                role === "CREATOR"
+                  ? `/${locale}/yayinci/panel`
+                  : `/${locale}/reklamveren/panel`
+              }
               className="font-bold text-indigo-700 underline"
             >
-              İşlem Panelinden Erişin →
+              {role === "CREATOR"
+                ? "Yayıncı Paneline Geç →"
+                : "Reklamveren Paneline Geç →"}
             </Link>
           </p>
         </div>
@@ -682,20 +688,21 @@ export function GoogleRoleAuth({
       ) : null}
 
       <p className="mt-5 text-center text-xs leading-5 text-slate-500">
-        Hukuki metinlerin ön lansman inceleme sürümlerini görüntülemek için:{" "}
+        Devam ederek{" "}
         <Link
           href={`/${locale}/hukuki/kullanim-kosullari`}
           className="underline hover:text-indigo-600"
         >
-          Kullanım Koşulları (Ön Lansman Taslağı)
+          Kullanım Koşulları
         </Link>{" "}
-        •{" "}
+        ve{" "}
         <Link
           href={`/${locale}/hukuki/kvkk-aydinlatma-metni`}
           className="underline hover:text-indigo-600"
         >
-          KVKK Aydınlatma Metni (Ön Lansman Taslağı)
-        </Link>
+          KVKK Aydınlatma Metni
+        </Link>{" "}
+        hükümlerini incelediğinizi onaylarsınız.
       </p>
     </section>
   );

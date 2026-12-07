@@ -11,7 +11,9 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   query,
   setDoc,
@@ -53,7 +55,10 @@ import { AdminLedgerSection } from "./AdminLedgerSection";
 import { AdminPackagesSection } from "./AdminPackagesSection";
 import { AdminSeoSection } from "./AdminSeoSection";
 import { AdvertiserCockpitView } from "./AdvertiserCockpitView";
-import { CreatorStudioView } from "./CreatorStudioView";
+import {
+  type CreatorProfileDraft,
+  CreatorStudioView,
+} from "./CreatorStudioView";
 import {
   type RealCampaignItem,
   type RealCreatorItem,
@@ -97,9 +102,25 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [adminCampaigns, setAdminCampaigns] = useState<RealCampaignItem[]>([]);
   const [creatorServices, setCreatorServices] = useState<
     RealCreatorServiceItem[]
-  >(VERIFIED_REAL_SERVICES);
+  >(role === "ADMIN" ? VERIFIED_REAL_SERVICES : []);
   const [adminNotice, setAdminNotice] = useState<string>("");
   const [activityLogs, setActivityLogs] = useState<string[]>([]);
+  const [ownCreatorProfile, setOwnCreatorProfile] =
+    useState<CreatorProfileDraft>({
+      displayName: "",
+      username: "",
+      city: "İstanbul",
+      category: "Güzellik & Kozmetik",
+      platform: "INSTAGRAM",
+      followers: 0,
+      socialUrl: "",
+      bio: "",
+      isPublished: false,
+    });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [packageError, setPackageError] = useState("");
 
   const [newCrName, setNewCrName] = useState("");
   const [newCrHandle, setNewCrHandle] = useState("");
@@ -219,41 +240,141 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function syncUserFirestoreWorkspace(activeUser: User) {
     try {
       const db = getInfluNexFirestore();
-      const [servicesSnap, campaignsSnap, advOrdersSnap, crOrdersSnap] =
-        await Promise.all([
-          getDocs(collection(db, "influnex_services")).catch(() => null),
-          getDocs(
-            query(
-              collection(db, "influnex_campaigns"),
-              where("status", "==", "OPEN")
-            )
-          ).catch(() => null),
-          getDocs(
-            query(
-              collection(db, "influnex_orders"),
-              where("advertiserId", "==", activeUser.uid)
-            )
-          ).catch(() => null),
-          getDocs(
-            query(
-              collection(db, "influnex_orders"),
-              where("creatorId", "==", activeUser.uid)
-            )
-          ).catch(() => null),
-        ]);
-
-      if (servicesSnap && !servicesSnap.empty) {
-        setCreatorServices(
-          mergeRemoteServices(
-            servicesSnap.docs.map(
-              (d) =>
-                d.data() as Partial<
-                  RealCreatorServiceItem & { priceMinorUnits?: number }
-                >
-            )
+      const [
+        profileSnap,
+        userSnap,
+        ownServicesSnap,
+        campaignsSnap,
+        advOrdersSnap,
+        crOrdersSnap,
+      ] = await Promise.all([
+        getDoc(
+          doc(db, "influnex_publicCreatorProfiles", activeUser.uid)
+        ).catch(() => null),
+        getDoc(doc(db, "influnex_users", activeUser.uid)).catch(() => null),
+        getDocs(
+          query(
+            collection(db, "influnex_services"),
+            where("creatorId", "==", activeUser.uid)
           )
+        ).catch(() => null),
+        getDocs(
+          query(
+            collection(db, "influnex_campaigns"),
+            where("tenantId", "==", INFLUNEX_TENANT_ID),
+            where("status", "==", "OPEN")
+          )
+        ).catch(() => null),
+        getDocs(
+          query(
+            collection(db, "influnex_orders"),
+            where("tenantId", "==", INFLUNEX_TENANT_ID),
+            where("advertiserId", "==", activeUser.uid)
+          )
+        ).catch(() => null),
+        getDocs(
+          query(
+            collection(db, "influnex_orders"),
+            where("tenantId", "==", INFLUNEX_TENANT_ID),
+            where("creatorId", "==", activeUser.uid)
+          )
+        ).catch(() => null),
+      ]);
+
+      const userData = userSnap?.exists()
+        ? (userSnap.data() as Record<string, unknown>)
+        : {};
+      if (profileSnap?.exists()) {
+        const p = profileSnap.data() as Record<string, unknown>;
+        const firstCatSlug = Array.isArray(p.categorySlugs)
+          ? String(p.categorySlugs[0] || "")
+          : "";
+        const catName =
+          INITIAL_CATEGORIES.find((c) => c.slugTr === firstCatSlug)?.nameTr ||
+          "Güzellik & Kozmetik";
+        setOwnCreatorProfile({
+          displayName: String(
+            p.displayName || activeUser.displayName || userData.displayName || ""
+          ),
+          username: String(p.username || ""),
+          city: String(p.cityNameTr || "İstanbul"),
+          category: catName,
+          platform: String(
+            p.primaryPlatform || "INSTAGRAM"
+          ) as RealCreatorServiceItem["platform"],
+          followers: Number(p.totalFollowers || 0),
+          socialUrl: String(p.socialProfileUrl || ""),
+          bio: String(p.bioTr || ""),
+          isPublished: true,
+        });
+      } else {
+        const defaultName = String(
+          userData.displayName || activeUser.displayName || ""
+        ).trim();
+        const emailPrefix = ((activeUser.email || "").split("@")[0] ?? "")
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, "");
+        const cityMatch = INITIAL_CITIES.find(
+          (c) => c.slug === String(userData.citySlug || "")
         );
+        const catMatch = INITIAL_CATEGORIES.find(
+          (c) => c.slugTr === String(userData.primaryCategory || "")
+        );
+        setOwnCreatorProfile({
+          displayName: defaultName,
+          username: emailPrefix.length >= 3 ? emailPrefix : "",
+          city: cityMatch?.nameTr || "İstanbul",
+          category: catMatch?.nameTr || "Güzellik & Kozmetik",
+          platform:
+            String(userData.creatorMode || "") === "UGC_CREATOR"
+              ? "UGC"
+              : "INSTAGRAM",
+          followers: 0,
+          socialUrl: "",
+          bio: "",
+          isPublished: false,
+        });
       }
+
+      if (ownServicesSnap) {
+        const ownServices: RealCreatorServiceItem[] = ownServicesSnap.docs.map(
+          (d) => {
+            const data = d.data() as Partial<
+              RealCreatorServiceItem & {
+                titleTr?: string;
+                creatorUsername?: string;
+                revisionCount?: number;
+                usageRightsTr?: string;
+                priceMinorUnits?: number;
+              }
+            >;
+            return {
+              id: d.id,
+              title: data.title || data.titleTr || "Hizmet Paketi",
+              creatorName:
+                data.creatorName || activeUser.displayName || "İçerik Üreticisi",
+              creatorHandle:
+                data.creatorHandle ||
+                (data.creatorUsername ? `@${data.creatorUsername}` : ""),
+              platform: (data.platform ||
+                "INSTAGRAM") as RealCreatorServiceItem["platform"],
+              priceTl: Number(
+                data.priceTl ||
+                  (data.priceMinorUnits
+                    ? Math.round(data.priceMinorUnits / 100)
+                    : 0)
+              ),
+              deliveryDays: Number(data.deliveryDays || 3),
+              revisions: Number(data.revisions ?? data.revisionCount ?? 1),
+              usageScope: data.usageScope || data.usageRightsTr || "",
+            };
+          }
+        );
+        setCreatorServices(ownServices);
+      } else {
+        setCreatorServices([]);
+      }
+
       if (campaignsSnap) {
         setAdminCampaigns(
           normalizeRemoteCampaigns(
@@ -271,7 +392,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       ];
       setLedgerOrders(normalizeRemoteOrders(orderDocs));
     } catch {
-      // ignore permission/offline errors
+      // keep safe initial state
     }
   }
 
@@ -369,37 +490,157 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     router.replace(`/${locale}/giris`);
   }
 
+  async function handleSaveOwnCreatorProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setProfileNotice("");
+    setProfileError("");
+
+    const cleanName = ownCreatorProfile.displayName.trim();
+    const cleanUsername = ownCreatorProfile.username
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "")
+      .replace(/[^a-z0-9-]/g, "");
+
+    if (cleanName.length < 2) {
+      setProfileError("Ad Soyad / Kanal Adı en az 2 karakter olmalıdır.");
+      return;
+    }
+    if (cleanUsername.length < 3) {
+      setProfileError(
+        "Profil kullanıcı adı en az 3 karakter olmalıdır (yalnızca a-z, 0-9, -)."
+      );
+      return;
+    }
+
+    setProfileSaving(true);
+    try {
+      const db = getInfluNexFirestore();
+      const citySlug = resolveCitySlugFromName(ownCreatorProfile.city);
+      const categorySlug = resolveCategorySlugFromName(
+        ownCreatorProfile.category
+      );
+      const now = new Date().toISOString();
+
+      await setDoc(
+        doc(db, "influnex_publicCreatorProfiles", user.uid),
+        {
+          id: user.uid,
+          tenantId: INFLUNEX_TENANT_ID,
+          username: cleanUsername,
+          displayName: cleanName,
+          citySlug,
+          cityNameTr: ownCreatorProfile.city,
+          categorySlugs: [categorySlug],
+          platforms: [ownCreatorProfile.platform],
+          primaryPlatform: ownCreatorProfile.platform,
+          totalFollowers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
+          averageEngagementRate: 4.5,
+          startingPriceMinorUnits:
+            creatorServices.length > 0
+              ? Math.max(
+                  10_000,
+                  Math.min(...creatorServices.map((s) => s.priceTl)) * 100
+                )
+              : 200_000,
+          headlineTr: `${ownCreatorProfile.city} ${ownCreatorProfile.category} İçerik Üreticisi`,
+          bioTr:
+            ownCreatorProfile.bio.trim() ||
+            `${cleanName} (@${cleanUsername}) — ${ownCreatorProfile.city} merkezli ${ownCreatorProfile.category} içerik üreticisi.`,
+          ...(ownCreatorProfile.socialUrl.trim()
+            ? { socialProfileUrl: ownCreatorProfile.socialUrl.trim() }
+            : {}),
+          offersUgc: ownCreatorProfile.platform === "UGC",
+          status: "APPROVED",
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
+      setOwnCreatorProfile((prev) => ({
+        ...prev,
+        displayName: cleanName,
+        username: cleanUsername,
+        isPublished: true,
+      }));
+      setProfileNotice(
+        `Profiliniz kaydedildi ve /${locale}/influencer/${cleanUsername} adresinde yayına alındı.`
+      );
+    } catch (err) {
+      setProfileError(
+        err instanceof Error
+          ? `Profil kaydedilemedi: ${err.message}`
+          : "Profil kaydedilirken bir hata oluştu."
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
   async function handleAddCreatorPackage(e: React.FormEvent) {
     e.preventDefault();
     if (!newPkgTitle.trim()) return;
+    setPackageError("");
+
+    const priceTl = Math.max(100, Number(newPkgPriceTl) || 100);
+    const resolvedCreatorName = verifiedAdmin
+      ? newPkgCreator.trim() || "Gül Koç"
+      : ownCreatorProfile.displayName.trim() ||
+        user?.displayName ||
+        "İçerik Üreticisi";
+    const resolvedUsername = verifiedAdmin
+      ? (newPkgHandle.trim() || "@guldkoc").replace(/^@/, "").toLowerCase()
+      : ownCreatorProfile.username
+          .trim()
+          .replace(/^@/, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, "") ||
+        (user?.uid.slice(0, 10).toLowerCase() ?? "creator");
+
     const item: RealCreatorServiceItem = {
       id: `srv_${Date.now()}`,
       title: newPkgTitle.trim(),
-      creatorName: newPkgCreator.trim() || "Gül Koç",
-      creatorHandle: newPkgHandle.trim() || "@guldkoc",
+      creatorName: resolvedCreatorName,
+      creatorHandle: `@${resolvedUsername}`,
       platform: newPkgPlatform,
-      priceTl: Number(newPkgPriceTl),
-      deliveryDays: Number(newPkgDeliveryDays),
-      revisions: Number(newPkgRevisions),
-      usageScope: newPkgUsage,
+      priceTl,
+      deliveryDays: Math.max(1, Number(newPkgDeliveryDays) || 3),
+      revisions: Math.max(0, Number(newPkgRevisions) || 1),
+      usageScope: newPkgUsage.trim() || "Organik Paylaşım + Dijital Kullanım",
     };
-    setCreatorServices([item, ...creatorServices]);
-    const cleanUsername = item.creatorHandle.replace(/^@/, "").toLowerCase();
-    const matchedCreator = adminCreators.find(
-      (c) => c.username.toLowerCase() === cleanUsername
-    );
-    const creatorId = matchedCreator?.id || user?.uid || "admin";
+
+    const matchedCreator = verifiedAdmin
+      ? adminCreators.find(
+          (c) => c.username.toLowerCase() === resolvedUsername
+        )
+      : undefined;
+    const creatorId = verifiedAdmin
+      ? matchedCreator?.id || user?.uid || "admin"
+      : user?.uid || "";
+
+    if (!creatorId) {
+      setPackageError("Paket eklemek için oturum açmış olmanız gerekiyor.");
+      return;
+    }
+
     const servicePayload = {
       id: item.id,
       creatorId,
-      creatorUsername: cleanUsername,
+      creatorUsername: resolvedUsername,
       titleTr: item.title,
       titleEn: item.title,
       serviceTypeSlug:
-        item.platform === "UGC" ? "ugc-reklam-videosu" : "instagram-reels",
+        item.platform === "UGC"
+          ? "ugc-reklam-videosu"
+          : item.platform === "YOUTUBE"
+            ? "youtube-entegrasyon"
+            : item.platform === "TIKTOK"
+              ? "tiktok-video"
+              : "instagram-reels",
       platform: item.platform,
       descriptionTr: `${item.title} — ${item.usageScope}`,
-      priceMinorUnits: Math.round(item.priceTl * 100),
+      priceMinorUnits: Math.max(10_000, Math.round(item.priceTl * 100)),
       deliveryDays: item.deliveryDays,
       revisionCount: item.revisions,
       usageRightsTr: item.usageScope,
@@ -409,6 +650,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     };
 
     if (verifiedAdmin) {
+      setCreatorServices([item, ...creatorServices]);
       await postAdminWorkspace({
         action: "UPSERT_SERVICE",
         service: servicePayload,
@@ -422,8 +664,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           updatedAt: new Date().toISOString(),
           tenantId: INFLUNEX_TENANT_ID,
         });
-      } catch {
-        // keep optimistic UI if permission denied
+        setCreatorServices([item, ...creatorServices]);
+      } catch (err) {
+        setPackageError(
+          err instanceof Error
+            ? `Paket kaydedilemedi: ${err.message}`
+            : "Paket veritabanına kaydedilemedi. Lütfen tekrar deneyin."
+        );
+        return;
       }
     }
     pushLog(
@@ -433,11 +681,26 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleDeleteServicePackage(id: string) {
-    setCreatorServices(creatorServices.filter((s) => s.id !== id));
+    setPackageError("");
     if (verifiedAdmin) {
+      setCreatorServices(creatorServices.filter((s) => s.id !== id));
       await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id });
+      pushLog("Hizmet paketi silindi.");
+      return;
     }
-    pushLog("Hizmet paketi silindi.");
+    if (user) {
+      try {
+        await deleteDoc(doc(getInfluNexFirestore(), "influnex_services", id));
+        setCreatorServices(creatorServices.filter((s) => s.id !== id));
+        pushLog("Hizmet paketi silindi.");
+      } catch (err) {
+        setPackageError(
+          err instanceof Error
+            ? `Paket silinemedi: ${err.message}`
+            : "Paket silinirken bir hata oluştu."
+        );
+      }
+    }
   }
 
   async function handleAddAdminCreator(e: React.FormEvent) {
@@ -927,6 +1190,42 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               {authError}
             </p>
           ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  if (role !== "ADMIN" && !user) {
+    return (
+      <main className="mx-auto grid min-h-[70vh] max-w-xl place-items-center px-4 py-12">
+        <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl">
+          <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-indigo-600 text-white">
+            <Lock size={24} />
+          </div>
+          <h1 className="mt-4 text-2xl font-black text-slate-950">
+            {role === "CREATOR"
+              ? "Yayıncı Paneline Erişmek İçin Giriş Yapın"
+              : "Reklamveren Paneline Erişmek İçin Giriş Yapın"}
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            Profilinizi yönetmek, hizmet paketi eklemek ve siparişlerinizi takip
+            etmek için hesabınıza giriş yapın veya ücretsiz kurucu hesabınızı
+            oluşturun.
+          </p>
+          <div className="mt-6 flex flex-col gap-3">
+            <Link
+              href={`/${locale}/giris`}
+              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-black text-white shadow-sm hover:bg-indigo-700"
+            >
+              Hesabıma Giriş Yap →
+            </Link>
+            <Link
+              href={`/${locale}/kayit?role=${role}`}
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Ücretsiz Hesap Oluştur
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -1533,6 +1832,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             <CreatorStudioView
               locale={locale}
               activeTab={activeTab}
+              isAdminPreview={verifiedAdmin}
+              creatorProfile={ownCreatorProfile}
+              setCreatorProfile={setOwnCreatorProfile}
+              profileSaving={profileSaving}
+              profileNotice={profileNotice}
+              profileError={profileError}
+              onSaveProfile={handleSaveOwnCreatorProfile}
               ledgerOrders={ledgerOrders}
               creatorServices={creatorServices}
               completedCreatorPayoutMinor={completedCreatorPayoutMinor}
@@ -1549,12 +1855,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               setNewPkgRevisions={setNewPkgRevisions}
               newPkgUsage={newPkgUsage}
               setNewPkgUsage={setNewPkgUsage}
+              packageError={packageError}
               selectedOrderCodeForDelivery={selectedOrderCodeForDelivery}
               setSelectedOrderCodeForDelivery={setSelectedOrderCodeForDelivery}
               creatorPublishUrl={creatorPublishUrl}
               setCreatorPublishUrl={setCreatorPublishUrl}
               creatorDeliveryMsg={creatorDeliveryMsg}
               onAddPackage={handleAddCreatorPackage}
+              onDeletePackage={handleDeleteServicePackage}
               onDeliverySubmit={handleCreatorDeliverySubmit}
             />
           ) : null}

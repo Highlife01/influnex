@@ -13,6 +13,7 @@ import {
   getInfluNexAuth,
   getInfluNexFirestore,
 } from "@/lib/firebase/client";
+import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
   type RealLedgerOrder,
   normalizeRemoteOrders,
@@ -109,12 +110,14 @@ export default function UserDashboardPanelPage() {
           getDocs(
             query(
               collection(db, "influnex_orders"),
+              where("tenantId", "==", INFLUNEX_TENANT_ID),
               where("advertiserId", "==", fbUser.uid)
             )
           ).catch(() => null),
           getDocs(
             query(
               collection(db, "influnex_orders"),
+              where("tenantId", "==", INFLUNEX_TENANT_ID),
               where("creatorId", "==", fbUser.uid)
             )
           ).catch(() => null),
