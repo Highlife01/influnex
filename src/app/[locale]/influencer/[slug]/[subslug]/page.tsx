@@ -45,9 +45,10 @@ export async function generateMetadata({
   const { items } = await searchLiveCreators({
     citySlug: city.slug,
     categorySlug: category.slugTr,
+    authenticOnly: true,
   });
 
-  const descriptionText = `${city.nameTr} bölgesindeki onaylı ${category.nameTr.toLowerCase()} influencer ve UGC içerik üreticilerini inceleyin. Gerçek etkileşim verileri ve %15 şeffaf komisyon modeliyle reklam iş birliği başlatın.`;
+  const descriptionText = `${city.nameTr} bölgesindeki ${category.nameTr.toLowerCase()} yayıncılarını inceleyin. Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`;
 
   const gate = evaluateIndexQualityGate({
     path: `/tr/influencer/${city.slug}/${category.slugTr}`,
@@ -107,6 +108,7 @@ export default async function CityAndCategoryCombinationPage({
     citySlug: city.slug,
     categorySlug: category?.slugTr,
     platform: platformKey,
+    authenticOnly: true,
   });
 
   const heading = `${city.nameTr} ${subTitle} Influencer ve İçerik Üreticileri`;
@@ -259,7 +261,7 @@ export default async function CityAndCategoryCombinationPage({
               },
               {
                 question: `${city.nameTr} ${subTitle} reklam fiyatları ne kadar?`,
-                answer: `Fiyatlar üreticinin takipçi etkileşimine, video formatına (Reels, TikTok, YouTube, UGC) ve kullanım haklarına göre belirlenir. Tamamlanan işlerde %15 hizmet komisyonu uygulanır.`,
+                answer: `Fiyatı yayıncı belirler. Marka bu paket bedelini öder, üzerine ek fatura gelmez. İş tamamlanınca yayıncı bedelin %85'ini alır.`,
               },
             ])
           ),

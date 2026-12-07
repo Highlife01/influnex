@@ -1,6 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
   type RealCreatorServiceItem,
@@ -19,6 +20,7 @@ interface AdminPackagesSectionProps {
   setNewPkgPlatform: (v: RealCreatorServiceItem["platform"]) => void;
   newPkgPriceTl: number;
   setNewPkgPriceTl: (v: number) => void;
+  packageError: string;
   onAddPackage: (e: React.FormEvent) => void;
   onDeletePackage: (id: string) => void;
 }
@@ -154,33 +156,45 @@ export function AdminPackagesSection(props: AdminPackagesSectionProps) {
               </select>
             </div>
             <div>
-              <label className="block font-bold text-slate-700">
+              <label
+                htmlFor="admin-pkg-price"
+                className="block font-bold text-slate-700"
+              >
                 Paket Fiyatı (TL)
               </label>
-              <input
-                type="number"
-                min={500}
-                step={250}
+              <TlAmountInput
+                id="admin-pkg-price"
+                name="pkgPrice"
+                required
+                placeholder="Örn: 2500 veya 2.500"
                 value={props.newPkgPriceTl}
-                onChange={(e) => props.setNewPkgPriceTl(Number(e.target.value))}
+                onChange={props.setNewPkgPriceTl}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
               />
             </div>
           </div>
           <div className="rounded-xl bg-emerald-50 p-3 text-emerald-950">
             <div className="flex justify-between">
-              <span>Platform Hizmet Payı (%15):</span>
+              <span>Markanın ödeyeceği paket:</span>
               <strong>
-                {(props.newPkgPriceTl * 0.15).toLocaleString("tr-TR")} TL
+                {props.newPkgPriceTl.toLocaleString("tr-TR")} TL
               </strong>
             </div>
             <div className="mt-1 flex justify-between text-sm font-black text-emerald-800">
-              <span>Üreticiye Ödenecek (%85):</span>
+              <span>Yayıncıya kalacak:</span>
               <span>
                 {(props.newPkgPriceTl * 0.85).toLocaleString("tr-TR")} TL
               </span>
             </div>
           </div>
+          {props.packageError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-2.5 font-semibold text-red-700"
+            >
+              {props.packageError}
+            </p>
+          ) : null}
           <button
             type="submit"
             className="w-full rounded-xl bg-emerald-600 py-2.5 font-bold text-white hover:bg-emerald-700"

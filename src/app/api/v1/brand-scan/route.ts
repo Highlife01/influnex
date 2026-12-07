@@ -65,6 +65,7 @@ export async function POST(req: Request) {
       categorySlug,
       sortBy: "RECOMMENDED",
       limit: 6,
+      authenticOnly: true,
     });
     const creators: MatchedCreatorPublic[] = live.items.map((c) => ({
       username: c.username,

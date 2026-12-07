@@ -61,8 +61,8 @@ export default async function CampaignsPage({
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">
             {locale === "tr"
-              ? "Kampanya oluşturmak ve teklif vermek tamamen ücretsizdir. %15 platform komisyonu yalnızca tamamlanan siparişin vergi hariç brüt tutarı üzerinden hesaplanır."
-              : "Creating campaigns and submitting proposals is 100% free. The 15% platform fee applies only to completed orders based on the tax-exclusive gross amount."}
+              ? "Kampanya açmak ve teklif vermek ücretsizdir. Marka bütçede gördüğü tutarı ayırır. İş tamamlanınca yayıncı bu bedelin %85'ini alır."
+              : "Posting a campaign and sending a proposal are free. The brand sets aside the budget shown. The creator keeps 85% when the job is done."}
           </p>
         </div>
         <Link
@@ -126,20 +126,8 @@ export default async function CampaignsPage({
                     <div className="border-t border-slate-200 pt-1.5">
                       <dt className="inline font-semibold">
                         {locale === "tr"
-                          ? "%15 Platform Komisyonu: "
-                          : "15% Platform Fee: "}
-                      </dt>
-                      <dd className="inline font-bold text-indigo-800">
-                        {formatMinorUnits(
-                          breakdown.platformCommissionMinorUnits
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="inline font-semibold">
-                        {locale === "tr"
-                          ? "%85 Üretici Brüt Payı (Vergi/Stopaj Öncesi): "
-                          : "85% Creator Gross Payout (Pre-Tax): "}
+                          ? "Yayıncının kazancı: "
+                          : "Creator earnings: "}
                       </dt>
                       <dd className="inline font-bold text-emerald-800">
                         {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}

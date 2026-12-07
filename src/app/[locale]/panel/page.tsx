@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, getDocs, query, where } from "firebase/firestore";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   calculateCommissionBreakdown,
@@ -63,7 +64,7 @@ const ORDER_LIFECYCLE_STEPS = [
   {
     code: "COMPLETED",
     label: "9. Tamamlandı & %85 Hakediş",
-    detail: "%15 platform hizmet bedeli ayrıldı, %85 üretici hakedişi ödeme sırasına alındı.",
+    detail: "Markanın ödediği bedelin %85'i yayıncının hakedişi olarak ödeme sırasına alındı.",
   },
   {
     code: "PAYOUT_COMPLETED",
@@ -315,7 +316,7 @@ export default function UserDashboardPanelPage() {
           Canlı Hakediş Hesaplayıcı
         </span>
         <h2 className="mt-1 text-lg font-bold text-slate-900">
-          %15 Platform Hizmet Bedeli ve %85 Üretici Hakediş Hesaplama
+          Markanın Ödediği ve Yayıncının Kazandığı
         </h2>
         <div className="mt-4 max-w-xs">
           <label
@@ -324,31 +325,23 @@ export default function UserDashboardPanelPage() {
           >
             Hizmet Paketi Tutarı (TL)
           </label>
-          <input
+          <TlAmountInput
             id="calc-gross-tl"
-            type="number"
-            min={0}
-            step={250}
+            placeholder="Örn: 3500"
             value={calcAmountTl}
-            onChange={(e) => setCalcAmountTl(Number(e.target.value))}
+            onChange={setCalcAmountTl}
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
           />
         </div>
-        <dl className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 text-xs sm:grid-cols-2">
           <div>
-            <dt className="text-slate-500">Toplam Hizmet Bedeli</dt>
+            <dt className="text-slate-500">Markanın ödediği</dt>
             <dd className="mt-0.5 text-base font-extrabold text-slate-900">
               {formatMinorUnits(breakdown.grossAmountMinorUnits)}
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">%15 Platform Hizmet Komisyonu</dt>
-            <dd className="mt-0.5 text-base font-bold text-indigo-700">
-              {formatMinorUnits(breakdown.platformCommissionMinorUnits)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">%85 Üretici Net Hakedişi</dt>
+            <dt className="text-slate-500">Yayıncının kazancı</dt>
             <dd className="mt-0.5 text-base font-bold text-emerald-700">
               {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
             </dd>

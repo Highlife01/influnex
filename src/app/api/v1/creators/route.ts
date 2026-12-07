@@ -32,6 +32,7 @@ export async function GET(req: Request) {
     minPriceMinorUnits: minPrice,
     maxPriceMinorUnits: maxPrice,
     sortBy,
+    authenticOnly: true,
   });
 
   return NextResponse.json({

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { recommendCreatorsFromNaturalLanguage } from "@/lib/ai/recommendationEngine";
+import { searchLiveCreators } from "@/lib/data/liveStore";
 import { AiRecommendationQuerySchema } from "@/lib/validators/schemas";
 
 export async function POST(req: Request) {
@@ -16,9 +17,14 @@ export async function POST(req: Request) {
       );
     }
 
+    const live = await searchLiveCreators({
+      authenticOnly: true,
+      limit: 1000,
+    });
     const response = recommendCreatorsFromNaturalLanguage(
       parsed.data.query,
-      parsed.data.maxResults
+      parsed.data.maxResults,
+      live.items
     );
     return NextResponse.json(response, { status: 200 });
   } catch (err) {

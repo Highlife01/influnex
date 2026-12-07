@@ -19,7 +19,7 @@ export async function generateMetadata({
     description:
       locale === "tr"
         ? "Influencer reklamı nasıl verilir, fiyatlar nasıl hesaplanır, UGC içerik üreticileriyle nasıl çalışılır ve Ticaret Bakanlığı reklam mevzuatı rehberleri."
-        : "Editorial guides on influencer marketing, transparent 15% commission pricing, UGC creators, and ad disclosure compliance.",
+        : "Guides on influencer marketing, creator earnings, brand pricing, UGC collaborations, and ad disclosure.",
     alternates: buildHreflangAlternates("/tr/blog", "/en/blog", locale),
   };
 }

@@ -55,6 +55,8 @@ export interface CreatorSearchFilters {
   sortBy?: CreatorSortOption;
   limit?: number;
   offset?: number;
+  /** Public homepage: Firestore profiles only. Skips the bundled showcase catalog. */
+  authenticOnly?: boolean;
 }
 
 const VERIFIED_CREATORS: PublicCreatorProfile[] = [

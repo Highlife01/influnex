@@ -138,6 +138,8 @@ export class OrderStateMachineEngine {
 
   public createOrder(input: {
     id?: string;
+    /** Optional externally allocated unique order code (e.g. Firestore atomic counter). */
+    orderCode?: string;
     sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL";
     campaignId?: string;
     proposalId?: string;
@@ -164,7 +166,7 @@ export class OrderStateMachineEngine {
       "TRY"
     );
     const now = new Date().toISOString();
-    const orderCode = this.generateOrderCode(2026);
+    const orderCode = input.orderCode || this.generateOrderCode(2026);
     const id = input.id || `ord_${this.sequenceCounter}`;
 
     const order: OrderRecord = {
@@ -220,9 +222,13 @@ export class OrderStateMachineEngine {
     return this.orders.get(orderId);
   }
 
-  /** Restores an order loaded from Firestore into the in-memory state machine after a cold start. */
-  public hydrateOrder(order: OrderRecord): void {
-    if (!this.orders.has(order.id)) {
+  /**
+   * Restores an order loaded from Firestore into the in-memory state machine.
+   * With `force`, replaces any stale in-memory copy (Cloud Run may serve consecutive
+   * requests of one order from different instances; Firestore is the source of truth).
+   */
+  public hydrateOrder(order: OrderRecord, force = false): void {
+    if (force || !this.orders.has(order.id)) {
       this.orders.set(order.id, order);
       if (order.bankTransactionRef) {
         this.usedBankTransactionRefs.set(

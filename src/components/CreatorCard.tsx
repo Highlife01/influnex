@@ -107,7 +107,9 @@ export function CreatorCard({
               {locale === "tr" ? "Etkileşim" : "Engagement"}
             </dt>
             <dd className="mt-0.5 text-sm font-bold text-emerald-700">
-              %{creator.averageEngagementRate}
+              {creator.averageEngagementRate > 0
+                ? `%${creator.averageEngagementRate}`
+                : "—"}
             </dd>
           </div>
           <div>
@@ -115,7 +117,9 @@ export function CreatorCard({
               {locale === "tr" ? "Teslim" : "Delivery"}
             </dt>
             <dd className="mt-0.5 text-sm font-bold text-slate-900">
-              {creator.averageDeliveryDays} {locale === "tr" ? "Gün" : "Days"}
+              {creator.averageDeliveryDays > 0
+                ? `${creator.averageDeliveryDays} ${locale === "tr" ? "Gün" : "Days"}`
+                : "—"}
             </dd>
           </div>
         </dl>
@@ -127,7 +131,11 @@ export function CreatorCard({
             {locale === "tr" ? "Başlangıç Fiyatı" : "Starting at"}
           </span>
           <span className="text-base font-extrabold text-slate-900">
-            {formatMinorUnits(creator.startingPriceMinorUnits, "TRY", locale)}
+            {creator.startingPriceMinorUnits > 0
+              ? formatMinorUnits(creator.startingPriceMinorUnits, "TRY", locale)
+              : locale === "tr"
+                ? "Fiyat eklenmedi"
+                : "Price not set"}
           </span>
         </div>
 

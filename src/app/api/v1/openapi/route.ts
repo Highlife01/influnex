@@ -8,7 +8,7 @@ export async function GET() {
       title: "InfluNex Global Influencer & UGC Marketplace API",
       version: "1.0.0",
       description:
-        "API-first REST interface for InfluNex (15% commission on completed orders, 85% creator payout, zero subscriptions). Ready for future CLI, MCP, and Firmanex integrations.",
+        "API for InfluNex. Creators keep 85% of the agreed package price. Brands pay that price, with no subscription or extra fee.",
     },
     servers: [{ url: `${SITE_BASE_URL}/api/v1` }],
     paths: {
@@ -56,7 +56,7 @@ export async function GET() {
         post: {
           operationId: "create_order",
           summary:
-            "Create an order with immutable 15% commission / 85% payout snapshot",
+            "Create an order. The brand pays the package price and the creator payout snapshot is 85%.",
         },
       },
       "/orders/{id}": {

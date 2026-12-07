@@ -62,7 +62,7 @@ export async function generateMetadata({
     description:
       locale === "tr"
         ? "Markanız için doğru Instagram, TikTok, YouTube influencer'ını ve UGC içerik üreticisini bulun. Ücretsiz katılın, kolayca iş birliği yapın."
-        : "Find verified Instagram, TikTok, YouTube influencers and UGC creators. Free membership, 15% commission only on completed collaborations.",
+        : "Find Instagram, TikTok, YouTube influencers and UGC creators. Creators keep 85% of each job. Brands pay the listed price, with nothing added on top.",
     alternates,
   };
 }
@@ -75,9 +75,9 @@ const HOME_FAQS = {
         "InfluNex, markalarla influencer ve UGC içerik üreticilerini bir araya getiren bir iş birliği platformudur. Profilleri ve paket fiyatlarını inceleyebilir, ücretsiz kampanya ilanı açabilir ve güvenli iş birliği başlatabilirsiniz.",
     },
     {
-      question: "Üyelik ücretli mi? Komisyon oranı nedir?",
+      question: "Üyelik ücretli mi? Kazanç nasıl paylaşılır?",
       answer:
-        "Hayır, hem markalar hem de içerik üreticileri için üyelik ve ilan açmak tamamen ücretsizdir. Yalnızca başarıyla tamamlanan iş birliklerinde hizmet bedelinin %15'i platform komisyonu olarak alınır, %85'i içerik üreticisine ödenir.",
+        "Üyelik ve ilan açmak ücretsizdir. Yayıncı paket fiyatını kendisi belirler ve iş tamamlanınca bu bedelin %85'ini alır. Reklamveren ekranda gördüğü fiyatı öder; üzerine üyelik, ilan veya ek fatura eklenmez.",
     },
     {
       question: "Ödemeler nasıl güvenceye alınıyor?",
@@ -97,9 +97,9 @@ const HOME_FAQS = {
         "InfluNex connects brands with verified influencers and UGC content creators. You can compare profiles and service packages, post a campaign brief for free, and collaborate securely.",
     },
     {
-      question: "Is membership free? How does commission work?",
+      question: "Is membership free? Who gets paid what?",
       answer:
-        "Membership, profile creation, and campaign posting are 100% free. A 15% platform fee applies only when a collaboration is completed, leaving 85% to the creator.",
+        "Membership and campaign posting are free. Creators set their package price and keep 85% when the job is done. Brands pay the price they see, with no extra invoice on top.",
     },
     {
       question: "How are payments and deliverables protected?",
@@ -127,8 +127,14 @@ export default async function HomePage({
     await searchLiveCreators({
       sortBy: "RECOMMENDED",
       limit: 6,
+      authenticOnly: true,
     });
-  const openCampaigns = await getLiveOpenCampaigns();
+  const openCampaigns = await getLiveOpenCampaigns({
+    includeSeedFallback: false,
+  });
+  const spotlight =
+    featuredCreators.find((creator) => creator.isInfluencerLeader) ??
+    featuredCreators[0];
 
   const orgJsonLd = buildOrganizationAndWebsiteJsonLd(locale);
   const faqJsonLd = buildFaqJsonLd(HOME_FAQS[locale]);
@@ -310,46 +316,47 @@ export default async function HomePage({
                   ))}
                 </div>
 
-                {/* Featured Creator Spotlight: Gül Koç */}
-                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src="/creators/guldkoc.jpg"
-                      alt="Gül Koç (@guldkoc)"
-                      width={48}
-                      height={48}
-                      className="h-12 w-12 rounded-xl object-cover ring-2 ring-emerald-500"
-                    />
-                    <div>
-                      <span className="text-[11px] font-bold text-emerald-800">
-                        {locale === "tr"
-                          ? "👑 Öne Çıkan Üretici • Adana"
-                          : "👑 Featured Creator • Adana"}
-                      </span>
-                      <p className="text-sm font-bold text-slate-900">
-                        Gül Koç{" "}
-                        <span className="text-xs font-normal text-slate-500">
-                          (@guldkoc)
+                {spotlight ? (
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={spotlight.avatarUrl}
+                        alt={`${spotlight.displayName} (@${spotlight.username})`}
+                        width={48}
+                        height={48}
+                        className="h-12 w-12 rounded-xl object-cover ring-2 ring-emerald-500"
+                      />
+                      <div>
+                        <span className="text-[11px] font-bold text-emerald-800">
+                          {locale === "tr"
+                            ? `Öne Çıkan Üretici • ${spotlight.cityNameTr}`
+                            : `Featured Creator • ${spotlight.cityNameTr}`}
                         </span>
-                      </p>
-                      <p className="text-[11px] text-slate-600">
-                        {locale === "tr"
-                          ? "Güzellik, Moda & UGC • 10,4 B Takipçi"
-                          : "Beauty, Fashion & UGC • 10.4K Followers"}
-                      </p>
+                        <p className="text-sm font-bold text-slate-900">
+                          {spotlight.displayName}{" "}
+                          <span className="text-xs font-normal text-slate-500">
+                            (@{spotlight.username})
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          {locale === "tr"
+                            ? spotlight.headlineTr
+                            : spotlight.headlineEn}
+                        </p>
+                      </div>
                     </div>
+                    <Link
+                      href={
+                        locale === "tr"
+                          ? `/tr/influencer/${spotlight.username}`
+                          : `/en/creators/${spotlight.username}`
+                      }
+                      className="shrink-0 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                    >
+                      {locale === "tr" ? "Profili Gör" : "View Profile"}
+                    </Link>
                   </div>
-                  <Link
-                    href={
-                      locale === "tr"
-                        ? "/tr/influencer/guldkoc"
-                        : "/en/creators/guldkoc"
-                    }
-                    className="shrink-0 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
-                  >
-                    {locale === "tr" ? "Profili Gör" : "View Profile"}
-                  </Link>
-                </div>
+                ) : null}
               </div>
             </div>
           </div>
@@ -531,11 +538,34 @@ export default async function HomePage({
           </Link>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {featuredCreators.map((creator) => (
-            <CreatorCard key={creator.id} creator={creator} locale={locale} />
-          ))}
-        </div>
+        {featuredCreators.length > 0 ? (
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {featuredCreators.map((creator) => (
+              <CreatorCard key={creator.id} creator={creator} locale={locale} />
+            ))}
+          </div>
+        ) : (
+          <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6">
+            <h3 className="text-sm font-bold text-slate-900">
+              {locale === "tr"
+                ? "Henüz yayında içerik üreticisi profili yok"
+                : "No published creator profiles yet"}
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              {locale === "tr"
+                ? "Anasayfa yalnızca kayıt olup profilini yayınlayan gerçek üyeleri gösterir. Örnek katalog burada listelenmez."
+                : "The homepage lists only members who published a real profile. The sample catalog is not shown here."}
+            </p>
+            <Link
+              href={`${signupHref}?role=CREATOR`}
+              className="mt-4 inline-flex rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              {locale === "tr"
+                ? "Ücretsiz profilini yayınla"
+                : "Publish your free profile"}
+            </Link>
+          </div>
+        )}
 
         <div className="mt-10">
           <AiNaturalLanguageSearchBox locale={locale} />
@@ -567,9 +597,8 @@ export default async function HomePage({
                 Kazancın %85&apos;i Üreticide Kalır
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Üyelik, profil açma veya başvuru için hiçbir sabit ücret
-                ödemezsiniz. Yalnızca tamamlanan işlerde %15 hizmet komisyonu
-                uygulanır.
+                Paket fiyatını sen belirlersin. Üyelik ve başvuru ücretsizdir.
+                İş tamamlanınca bu bedelin %85&apos;i sana kalır.
               </p>
             </article>
 
@@ -581,8 +610,9 @@ export default async function HomePage({
                 Ödeme Güvencesi
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Marka ödemeyi yapmadan çekim başlamaz. İçerik teslim edilip
-                onaylandığında ödeme sorunsuz şekilde üreticiye aktarılır.
+                Marka, gördüğü paket fiyatını öder; üzerine ek fatura çıkmaz.
+                Ödeme çekimden önce güvenceye alınır, onaydan sonra yayıncıya
+                aktarılır.
               </p>
             </article>
 
@@ -752,8 +782,8 @@ export default async function HomePage({
                     <div className="flex items-center justify-between text-slate-600">
                       <span>
                         {locale === "tr"
-                          ? "Üreticiye Ödenecek (%85):"
-                          : "Creator Payout (85%):"}
+                          ? "Yayıncının kazancı:"
+                          : "Creator earnings:"}
                       </span>
                       <strong className="text-emerald-700">
                         {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}

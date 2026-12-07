@@ -1,6 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import type { RealCampaignItem } from "./dashboardTypes";
 
@@ -18,6 +19,7 @@ interface AdminCampaignsSectionProps {
   setNewCmpPlatform: (v: RealCampaignItem["platform"]) => void;
   newCmpBudgetTl: number;
   setNewCmpBudgetTl: (v: number) => void;
+  campaignError: string;
   onAddCampaign: (e: React.FormEvent) => void;
   onToggleCampaignStatus: (id: string) => void;
   onDeleteCampaign: (id: string) => void;
@@ -96,13 +98,12 @@ export function AdminCampaignsSection(props: AdminCampaignsSectionProps) {
           <option value="YOUTUBE">YouTube</option>
           <option value="UGC">UGC Video</option>
         </select>
-        <input
-          type="number"
-          min={1000}
-          step={500}
-          value={props.newCmpBudgetTl}
-          onChange={(e) => props.setNewCmpBudgetTl(Number(e.target.value))}
+        <TlAmountInput
+          required
+          ariaLabel="Bütçe (TL)"
           placeholder="Bütçe (TL)"
+          value={props.newCmpBudgetTl}
+          onChange={props.setNewCmpBudgetTl}
           className="rounded-xl border border-slate-300 bg-white px-3 py-2"
         />
         <button
@@ -112,6 +113,15 @@ export function AdminCampaignsSection(props: AdminCampaignsSectionProps) {
           + Kampanyayı Yayınla
         </button>
       </form>
+
+      {props.campaignError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700"
+        >
+          {props.campaignError}
+        </p>
+      ) : null}
 
       {props.adminCampaigns.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-xs text-slate-600">

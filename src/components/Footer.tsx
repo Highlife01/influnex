@@ -45,7 +45,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
                 {locale === "tr" ? "%0 Üyelik Ücreti" : "No membership fee"}
               </span>
               <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium">
-                {locale === "tr" ? "%15 Sabit Komisyon" : "15% commission"}
+                {locale === "tr" ? "Marka ek ücret ödemez" : "Brands pay no extras"}
               </span>
               <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium">
                 {locale === "tr" ? "%85 Üretici Payı" : "85% creator share"}

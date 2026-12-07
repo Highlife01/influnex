@@ -5,7 +5,7 @@ export async function GET() {
     name: "InfluNex — Influencer & UGC Pazaryeri",
     short_name: "InfluNex",
     description:
-      "Markalar ve içerik üreticileri burada buluşuyor. Ücretsiz katılın, yalnızca tamamlanan iş birliklerinden %15 komisyon ödeyin.",
+      "Markalar ve yayıncılar burada buluşuyor. Yayıncı işin %85'ini alır, reklamveren gördüğü paket fiyatını öder.",
     start_url: "/tr",
     display: "standalone",
     background_color: "#ffffff",

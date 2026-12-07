@@ -9,13 +9,11 @@ export async function GET() {
 
 InfluNex is a digital marketplace connecting brands and advertisers with verified Instagram, TikTok, YouTube influencers and UGC content creators.
 
-## Business & Commission Model
-- Advertiser Membership: 100% Free
-- Creator Membership & Listing: 100% Free
-- Campaign Publishing & Proposal Submission: 100% Free
-- Platform Commission: 15% (1500 BPS) charged only on completed collaborations
-- Creator Net Payout: 85% (8500 BPS) before applicable statutory taxes
-- No subscriptions, no premium tiers, no tokens, no paid ranking boosts.
+## How Money Works
+- Creators set their own package price and keep 85% when a collaboration is completed.
+- Brands pay the package price they see. Membership, briefs, and proposals are free, and nothing is added on top of that price.
+- There are no subscriptions, tokens, or paid ranking boosts.
+- The commercial terms, including the platform share included in the package price, are published at ${SITE_BASE_URL}/tr/hukuki/komisyon-politikasi
 
 ## Metric Verification Methodology
 Every creator profile explicitly attributes follower and engagement statistics to one of three sources:
@@ -31,7 +29,7 @@ Every creator profile explicitly attributes follower and engagement statistics t
 - UGC Content Creators: ${SITE_BASE_URL}/tr/ugc
 - Open Campaigns: ${SITE_BASE_URL}/tr/kampanyalar
 - Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama
-- Transparent Pricing & 15% Commission Calculator: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
+- Creator and Brand Pricing: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
 - Editorial Blog & Guides: ${SITE_BASE_URL}/tr/blog
 - Sitemap Index: ${SITE_BASE_URL}/sitemap.xml
 - OpenAPI 3.1 Specification: ${SITE_BASE_URL}/api/v1/openapi

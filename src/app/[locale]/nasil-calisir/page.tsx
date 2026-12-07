@@ -17,8 +17,8 @@ export async function generateMetadata({
         : "How InfluNex Works — Brand & Creator Guide",
     description:
       locale === "tr"
-        ? "1.000+ onaylı influencer ve UGC içerik üreticisini keşfedin, AI destekli brief hazırlayın ve 15 durumlu sipariş/bloke güvencesiyle çalışın."
-        : "Explore 1,000+ verified influencers and UGC creators, prepare an AI campaign brief, and collaborate with 15-state order protection.",
+        ? "Yayıncı paket fiyatını belirler ve işin %85'ini alır. Reklamveren gördüğü fiyatı öder, brief açmak ücretsizdir."
+        : "Creators set the package price and keep 85%. Brands pay the listed price, and posting a brief is free.",
     alternates: buildHreflangAlternates(
       "/tr/nasil-calisir",
       "/en/how-it-works",
@@ -43,8 +43,8 @@ export default async function HowItWorksPage({
       </h1>
       <p className="mt-3 text-base text-slate-600">
         {isTurkish
-          ? "Markalar ve içerik üreticileri için aboneliksiz, %15 şeffaf komisyonlu ve 15 durumlu sipariş güvenceli iş birliği akışı."
-          : "Subscription-free collaboration workflow with a transparent 15% commission and 15-state order protection."}
+          ? "Yayıncı kendi fiyatını koyar ve tamamlanan işin %85'ini alır. Reklamveren bu fiyatı öder; üyelik, ilan veya ek fatura yoktur."
+          : "Creators set their price and keep 85% of a completed job. Brands pay that price, with no membership, listing fee, or extra invoice."}
       </p>
 
       <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -56,8 +56,8 @@ export default async function HowItWorksPage({
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             {isTurkish
-              ? "1.000+ içerik üreticisi profilini ve 12 standart hizmet paketini şehir, kategori, etkileşim oranı (ER) ve bütçeye göre karşılaştırın."
-              : "Compare 1,000+ creator profiles and 12 service formats by city, category, engagement rate, and budget."}
+              ? "Yayındaki profilleri ve paket fiyatlarını şehir, kategori ve bütçeye göre karşılaştırın. Listede yalnızca gerçek üyeler yer alır."
+              : "Compare published profiles and package prices by city, category, and budget. The list shows real members only."}
           </p>
         </div>
 

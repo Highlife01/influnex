@@ -104,39 +104,37 @@ function normalizeCreatorRecord(
     Array.isArray(raw.categorySlugs) && raw.categorySlugs.length > 0
       ? raw.categorySlugs.map((s) => String(s))
       : ["moda"];
-  const followers = Number(raw.totalFollowers ?? raw.followers ?? 1000);
+  const followers = Number(raw.totalFollowers ?? raw.followers ?? 0);
   const engagement = Number(
-    raw.averageEngagementRate ?? raw.engagementRate ?? 4.5
+    raw.averageEngagementRate ?? raw.engagementRate ?? 0
   );
   const startingPriceMinorUnits =
     typeof raw.startingPriceMinorUnits === "number"
       ? raw.startingPriceMinorUnits
-      : Math.max(10_000, Number(raw.startingPriceTl ?? 2000) * 100);
+      : typeof raw.startingPriceTl === "number"
+        ? Math.round(Number(raw.startingPriceTl) * 100)
+        : 0;
   const verificationBadges =
     raw.verificationBadges && typeof raw.verificationBadges === "object"
       ? {
           emailVerified: Boolean(
-            (raw.verificationBadges as Record<string, unknown>).emailVerified ??
-              true
+            (raw.verificationBadges as Record<string, unknown>).emailVerified
           ),
           phoneVerified: Boolean(
-            (raw.verificationBadges as Record<string, unknown>).phoneVerified ??
-              false
+            (raw.verificationBadges as Record<string, unknown>).phoneVerified
           ),
           identityVerified: Boolean(
-            (raw.verificationBadges as Record<string, unknown>)
-              .identityVerified ?? false
+            (raw.verificationBadges as Record<string, unknown>).identityVerified
           ),
           socialVerified: Boolean(
-            (raw.verificationBadges as Record<string, unknown>)
-              .socialVerified ?? Boolean(raw.socialProfileUrl)
+            (raw.verificationBadges as Record<string, unknown>).socialVerified
           ),
         }
       : {
-          emailVerified: true,
+          emailVerified: false,
           phoneVerified: false,
           identityVerified: false,
-          socialVerified: Boolean(raw.socialProfileUrl),
+          socialVerified: false,
         };
 
   const profile: PublicCreatorProfile = {
@@ -192,12 +190,13 @@ function normalizeCreatorRecord(
     primaryPlatform,
     totalFollowers: followers,
     averageEngagementRate: engagement,
-    averageViews: Number(raw.averageViews ?? Math.round(followers * 0.45)),
+    averageViews: Number(raw.averageViews ?? 0),
     metricVerificationSource:
       raw.metricVerificationSource === "API_VERIFIED" ||
+      raw.metricVerificationSource === "ADMIN_VERIFIED" ||
       raw.metricVerificationSource === "USER_DECLARED"
         ? raw.metricVerificationSource
-        : "ADMIN_VERIFIED",
+        : "USER_DECLARED",
     audienceSummaryTr: String(
       raw.audienceSummaryTr || `%70+ 18-35 yaş ${cityNameTr} ve Türkiye kitlesi`
     ),
@@ -206,20 +205,20 @@ function normalizeCreatorRecord(
     ),
     startingPriceMinorUnits,
     currency: "TRY",
-    averageDeliveryDays: Number(raw.averageDeliveryDays ?? 4),
+    averageDeliveryDays: Number(raw.averageDeliveryDays ?? 0),
     completedOrdersCount: Number(raw.completedOrdersCount ?? 0),
     verifiedReviewCount: Number(
       raw.verifiedReviewCount ?? raw.reviewsCount ?? 0
     ),
     averageRating:
-      typeof raw.averageRating === "number" ? raw.averageRating : 4.9,
+      typeof raw.averageRating === "number" ? raw.averageRating : null,
     offersUgc:
       typeof raw.offersUgc === "boolean"
         ? raw.offersUgc
         : platforms.includes("UGC"),
     verificationBadges,
     status: normalizeStatus(raw.status),
-    qualityScore: Number(raw.qualityScore ?? 90),
+    qualityScore: Number(raw.qualityScore ?? 50),
     portfolio: Array.isArray(raw.portfolio)
       ? (raw.portfolio as CreatorPortfolioItem[])
       : [],
@@ -451,7 +450,7 @@ function filterAndSortCreators(
           ? 14
           : 0;
     const engagementScore = Math.min(c.averageEngagementRate * 4, 25);
-    const ratingScore = (c.averageRating ?? 4.0) * 5;
+    const ratingScore = (c.averageRating ?? 0) * 5;
     return (
       c.qualityScore * 0.5 +
       leaderBonus +
@@ -527,9 +526,27 @@ async function getMergedCreators(): Promise<{
   };
 }
 
+function isShowcaseSeedWebsite(website: unknown): boolean {
+  const site = String(website || "").toLowerCase();
+  return site.includes("example.com") || site.includes(".example.");
+}
+
 export async function searchLiveCreators(
   filters: CreatorSearchFilters = {}
 ): Promise<{ items: PublicCreatorProfile[]; total: number }> {
+  if (filters.authenticOnly) {
+    const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
+      "influnex_publicCreatorProfiles"
+    );
+    if (!rawDocs) return { items: [], total: 0 };
+    const creators = rawDocs
+      .map((raw) => normalizeCreatorRecord(raw))
+      .filter((creator): creator is PublicCreatorProfile => {
+        return creator !== null && !creator.id.startsWith("cr_gen_");
+      });
+    return filterAndSortCreators(creators, filters);
+  }
+
   const { creators } = await getMergedCreators();
 
   let matchingServiceCreatorIds: Set<string> | undefined;
@@ -639,19 +656,29 @@ export async function getLiveServicesByTypeSlug(
   return Array.from(byId.values());
 }
 
-export async function getLiveOpenCampaigns(): Promise<CampaignRecord[]> {
+export async function getLiveOpenCampaigns(options?: {
+  includeSeedFallback?: boolean;
+}): Promise<CampaignRecord[]> {
   const rawDocs =
     await fetchFirestoreDocs<Record<string, unknown>>("influnex_campaigns");
   // When Firestore is reachable, show ONLY authentic Firestore campaigns (never .example.com seed data)
   if (rawDocs !== null) {
     return rawDocs
       .map(normalizeCampaignRecord)
-      .filter((c): c is CampaignRecord => Boolean(c && c.status === "OPEN"))
+      .filter(
+        (c): c is CampaignRecord =>
+          Boolean(
+            c &&
+              c.status === "OPEN" &&
+              !isShowcaseSeedWebsite(c.brandWebsite)
+          )
+      )
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
   }
+  if (options?.includeSeedFallback === false) return [];
   return marketplaceStore.getOpenCampaigns();
 }
 

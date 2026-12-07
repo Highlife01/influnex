@@ -134,20 +134,26 @@ export function PlatformStatisticsSection({
               {locale === "tr" ? "Kayıtlı İçerik Üreticisi" : "Verified Creators"}
             </span>
             <p className="mt-1 text-3xl font-extrabold text-white">
-              {approvedCreatorCount.toLocaleString("tr-TR")}+
+              {approvedCreatorCount.toLocaleString(
+                locale === "tr" ? "tr-TR" : "en-US"
+              )}
             </p>
             <p className="mt-1 text-xs text-slate-300">
-              {locale === "tr" ? "81 il ve 25 kategoride" : "Across 25 categories"}
+              {locale === "tr"
+                ? "Yayındaki gerçek profiller"
+                : "Live published profiles"}
             </p>
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
             <span className="text-xs text-amber-300">
-              {locale === "tr" ? "Platform Hizmet Komisyonu" : "Platform Fee"}
+              {locale === "tr" ? "Markaya Ek Fatura" : "Extra Brand Invoice"}
             </span>
-            <p className="mt-1 text-3xl font-extrabold text-white">%15</p>
+            <p className="mt-1 text-3xl font-extrabold text-white">0 TL</p>
             <p className="mt-1 text-xs text-slate-300">
-              {locale === "tr" ? "Sadece iş tamamlandığında" : "Only when completed"}
+              {locale === "tr"
+                ? "Paket fiyatının üstüne çıkmaz"
+                : "Nothing above the package price"}
             </p>
           </div>
         </div>
@@ -273,23 +279,14 @@ export function PlatformStatisticsSection({
 
               <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-4">
                 <div className="flex items-center justify-between text-xs text-slate-300">
-                  <span>{locale === "tr" ? "Toplam Tutar:" : "Total:"}</span>
+                  <span>
+                    {locale === "tr"
+                      ? "Markaların ödediği:"
+                      : "Brands pay:"}
+                  </span>
                   <strong>
                     {formatMinorUnits(monthlyBreakdown.grossAmountMinorUnits)}
                   </strong>
-                </div>
-                <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400">
-                  <span>
-                    {locale === "tr"
-                      ? "Platform Hizmet Bedeli (%15):"
-                      : "Platform Fee (15%):"}
-                  </span>
-                  <span>
-                    -{" "}
-                    {formatMinorUnits(
-                      monthlyBreakdown.platformCommissionMinorUnits
-                    )}
-                  </span>
                 </div>
                 <div className="mt-4 flex items-baseline justify-between border-t border-white/10 pt-3">
                   <span className="text-sm font-bold text-emerald-300">

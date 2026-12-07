@@ -28,8 +28,8 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
             : "Connect. Collaborate. Earn.",
         description:
           locale === "tr"
-            ? "Markaları doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileriyle buluşturan, ücretsiz üyelikli ve yalnızca tamamlanan iş birliklerinden %15 komisyonla çalışan dijital reklam pazaryeri."
-            : "Global influencer and UGC creator marketplace with free membership and a transparent 15% commission on completed collaborations.",
+            ? "Markaları Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileriyle buluşturan pazaryeri. Yayıncı tamamlanan işin %85'ini alır, reklamveren gördüğü paket fiyatını öder."
+            : "Marketplace connecting brands with Instagram, TikTok, YouTube influencers and UGC creators. Creators keep 85% of each completed job. Brands pay the listed package price.",
       },
       {
         "@type": "WebSite",

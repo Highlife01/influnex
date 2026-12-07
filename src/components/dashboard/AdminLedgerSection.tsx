@@ -1,6 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
   type RealLedgerOrder,
@@ -22,6 +23,7 @@ interface AdminLedgerSectionProps {
   setNewOrdGrossTl: (v: number) => void;
   newOrdBankRef: string;
   setNewOrdBankRef: (v: string) => void;
+  orderError: string;
   onCreateOrder: (e: React.FormEvent) => void;
   onAdvanceOrderState: (orderCode: string) => void;
   onDeleteOrder: (orderCode: string) => void;
@@ -92,14 +94,12 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
           placeholder="Hizmet Paketi"
           className="rounded-xl border border-slate-300 bg-white px-3 py-2"
         />
-        <input
-          type="number"
-          min={500}
-          step={250}
+        <TlAmountInput
           required
-          value={props.newOrdGrossTl}
-          onChange={(e) => props.setNewOrdGrossTl(Number(e.target.value))}
+          ariaLabel="Brüt Tutar (TL)"
           placeholder="Brüt Tutar (TL)"
+          value={props.newOrdGrossTl}
+          onChange={props.setNewOrdGrossTl}
           className="rounded-xl border border-slate-300 bg-white px-3 py-2"
         />
         <input
@@ -118,6 +118,15 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
         </button>
       </form>
 
+      {props.orderError ? (
+        <p
+          role="alert"
+          className="mt-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700"
+        >
+          {props.orderError}
+        </p>
+      ) : null}
+
       {props.filteredLedgerOrders.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-xs text-slate-600">
           <strong className="block text-sm font-black text-slate-900">
@@ -135,9 +144,8 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
               <tr className="border-b border-slate-200 uppercase text-slate-500">
                 <th className="py-2.5">Sipariş Kodu</th>
                 <th className="py-2.5">Marka & Influencer</th>
-                <th className="py-2.5">Brüt Tutar</th>
-                <th className="py-2.5">%15 Komisyon</th>
-                <th className="py-2.5">%85 Üretici Payı</th>
+                <th className="py-2.5">Markanın ödediği</th>
+                <th className="py-2.5">Yayıncının kazancı</th>
                 <th className="py-2.5">Banka Referansı</th>
                 <th className="py-2.5">Durum</th>
                 <th className="py-2.5">İşlem</th>
@@ -172,9 +180,6 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
                     </td>
                     <td className="py-3 font-bold text-slate-900">
                       {formatMinorUnits(b.grossAmountMinorUnits)}
-                    </td>
-                    <td className="py-3 font-bold text-indigo-700">
-                      {formatMinorUnits(b.platformCommissionMinorUnits)}
                     </td>
                     <td className="py-3 font-extrabold text-emerald-700">
                       {formatMinorUnits(b.creatorNetPayoutMinorUnits)}

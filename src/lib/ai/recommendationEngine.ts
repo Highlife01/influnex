@@ -157,15 +157,17 @@ export function parseNaturalLanguageSearchIntent(
 
 export function recommendCreatorsFromNaturalLanguage(
   rawQuery: string,
-  maxResults = 6
+  maxResults = 6,
+  sourceCreators?: PublicCreatorProfile[]
 ): AiRecommendationResponse {
   const sanitizedQuery = sanitizeForAiPrompt(rawQuery, 500);
   const parsedIntent = parseNaturalLanguageSearchIntent(sanitizedQuery);
 
-  // Query real approved creators from the isolated store across the full 1,000-profile catalog
-  const { items: allApproved } = marketplaceStore.searchCreators({
-    limit: 1000,
-  });
+  const allApproved =
+    sourceCreators ??
+    marketplaceStore.searchCreators({
+      limit: 1000,
+    }).items;
 
   const scored: CreatorRecommendationItem[] = [];
 
@@ -311,6 +313,6 @@ export function generateAiCampaignDraft(input: {
       "3. Çağrı (25-40 sn): Takipçileri profildeki/hikâyedeki bağlantıyı incelemeye davet edin.",
     ].join("\n"),
     disclosureDraft: `#reklam #işbirliği @${safeBrand.toLowerCase().replace(/[^a-z0-9]/g, "")} ile ücretli ortaklık. (Ticaret Bakanlığı 1 Temmuz 2026 Dijital Reklamcılık Rehberine uygundur)`,
-    budgetBreakdownSummary: `Toplam Kampanya Bütçesi: ${formattedBudget} (Sipariş tamamlandığında %15 InfluNex platform komisyonu ve %85 influencer hakedişi olarak muhasebeleştirilir; reklamverenden ek hizmet bedeli alınmaz).`,
+    budgetBreakdownSummary: `Kampanya bütçesi: ${formattedBudget}. Marka bu tutarı öder, üzerine ek fatura gelmez. İş tamamlanınca yayıncı bedelin %85'ini alır.`,
   };
 }

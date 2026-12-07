@@ -55,8 +55,8 @@ export async function generateMetadata({
           : `${p.displayName} (@${p.username}) — ${p.cityNameTr} Creator Profile`,
       description:
         locale === "tr"
-          ? `${p.displayName} doğrulanmış influencer profili: ${p.headlineTr}. Toplam hizmet başlangıç bedeli: ${formatMinorUnits(p.startingPriceMinorUnits)} (%15 platform komisyonu, %85 üretici payı).`
-          : `${p.displayName} verified creator profile: ${p.headlineEn}. Starting package from ${formatMinorUnits(p.startingPriceMinorUnits)} (15% platform fee, 85% creator payout).`,
+          ? `${p.displayName} influencer profili: ${p.headlineTr}. Paket başlangıcı ${formatMinorUnits(p.startingPriceMinorUnits)}. Marka bu fiyatı öder, yayıncı iş bitince %85'ini alır.`
+          : `${p.displayName} creator profile: ${p.headlineEn}. Packages from ${formatMinorUnits(p.startingPriceMinorUnits)}. The brand pays this price and the creator keeps 85%.`,
       alternates: buildHreflangAlternates(
         `/tr/influencer/${p.username}`,
         `/en/creators/${p.username}`,
@@ -72,7 +72,10 @@ export async function generateMetadata({
 
   if (resolved.kind === "CITY") {
     const c = resolved.city;
-    const { items } = await searchLiveCreators({ citySlug: c.slug });
+    const { items } = await searchLiveCreators({
+      citySlug: c.slug,
+      authenticOnly: true,
+    });
     const gate = evaluateIndexQualityGate({
       path: `${basePath}/${c.slug}`,
       approvedCreatorCount: items.length,
@@ -104,6 +107,7 @@ export async function generateMetadata({
     const cat = resolved.category;
     const { items } = await searchLiveCreators({
       categorySlug: cat.slugTr,
+      authenticOnly: true,
     });
     const gate = evaluateIndexQualityGate({
       path: `${basePath}/${cat.slugTr}`,
@@ -134,6 +138,7 @@ export async function generateMetadata({
     const label = PLATFORM_LABELS[resolved.platform];
     const { items } = await searchLiveCreators({
       platform: resolved.platform,
+      authenticOnly: true,
     });
     const gate = evaluateIndexQualityGate({
       path: `${basePath}/${resolved.slug}`,
@@ -605,7 +610,7 @@ export default async function DynamicSlugPage({
   // CASE B: PROGRAMMATIC LISTING PAGE (City, Category, Platform, or Country)
   let heading = "";
   let description = "";
-  const initialRes = await searchLiveCreators();
+  const initialRes = await searchLiveCreators({ authenticOnly: true });
   let creators = initialRes.items;
   let totalMatches = initialRes.total;
 
@@ -621,6 +626,7 @@ export default async function DynamicSlugPage({
     const res = await searchLiveCreators({
       citySlug: resolved.city.slug,
       limit: 24,
+      authenticOnly: true,
     });
     creators = res.items;
     totalMatches = res.total;
@@ -638,6 +644,7 @@ export default async function DynamicSlugPage({
     const res = await searchLiveCreators({
       categorySlug: resolved.category.slugTr,
       limit: 24,
+      authenticOnly: true,
     });
     creators = res.items;
     totalMatches = res.total;
@@ -655,6 +662,7 @@ export default async function DynamicSlugPage({
     const res = await searchLiveCreators({
       platform: resolved.platform,
       limit: 24,
+      authenticOnly: true,
     });
     creators = res.items;
     totalMatches = res.total;
@@ -667,7 +675,7 @@ export default async function DynamicSlugPage({
       locale === "tr"
         ? "Türkiye'nin 7 coğrafi bölgesindeki 81 il ve 25 uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri."
         : "Verified Instagram, TikTok, YouTube influencers and UGC creators across 81 Turkish provinces and 25 industry categories.";
-    const res = await searchLiveCreators({ limit: 12 });
+    const res = await searchLiveCreators({ limit: 12, authenticOnly: true });
     creators = res.items;
     totalMatches = res.total;
   }
@@ -702,8 +710,8 @@ export default async function DynamicSlugPage({
                 : `How is creator pricing calculated in ${resolved.city.nameEn}?`,
             answer:
               locale === "tr"
-                ? `${resolved.city.nameTr} ilindeki içerik üreticileri Instagram Reels, Story, TikTok, YouTube ve UGC video paket fiyatlarını kendi belirler. Üyelik ücretsizdir; yalnızca tamamlanan iş birliklerinde %15 hizmet komisyonu uygulanır ve %85 üreticiye ödenir.`
-                : `Creators set their own package rates across Instagram, TikTok, YouTube, and UGC deliverables. Membership is free, with a flat 15% commission on completed orders and 85% gross payout to creators.`,
+                ? `${resolved.city.nameTr} ilindeki yayıncılar Reels, Story, TikTok, YouTube ve UGC paket fiyatını kendileri belirler. Marka bu fiyatı öder. İş tamamlanınca yayıncı bedelin %85'ini alır.`
+                : `Creators in ${resolved.city.nameEn} set their own Reels, Story, TikTok, YouTube, and UGC prices. The brand pays that price. The creator keeps 85% when the job is done.`,
           },
         ]
       : resolved.kind === "CATEGORY"
@@ -737,8 +745,8 @@ export default async function DynamicSlugPage({
                   : "Does InfluNex charge membership or listing fees?",
               answer:
                 locale === "tr"
-                  ? "Hayır. Türkiye'nin 81 ilinden tüm içerik üreticileri ve markalar ücretsiz katılır; yalnızca tamamlanan işlerde %15 komisyon uygulanır."
-                  : "No. Joining and listing profiles or briefs is completely free; a 15% platform fee applies only when an order is completed.",
+                  ? "Hayır. Yayıncı ve reklamveren ücretsiz katılır. Yayıncı belirlediği paket bedelinin %85'ini alır. Reklamveren gördüğü fiyatın üstüne ek ücret ödemez."
+                  : "No. Creators and brands join for free. Creators keep 85% of the package they set. Brands pay the listed price with nothing added on top.",
             },
           ];
 

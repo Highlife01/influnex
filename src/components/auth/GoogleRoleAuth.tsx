@@ -164,8 +164,11 @@ async function ensureStarterCreatorProfile(params: {
           : [primaryPlatform],
       primaryPlatform,
       totalFollowers: 0,
-      averageEngagementRate: 4.5,
-      startingPriceMinorUnits: 200_000,
+      averageEngagementRate: 0,
+      startingPriceMinorUnits: 0,
+      averageDeliveryDays: 0,
+      averageRating: null,
+      metricVerificationSource: "USER_DECLARED",
       headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
       bioTr: `${params.displayName.trim() || username} — ${cityNameTr} merkezli ${catNameTr} içerik üreticisi.`,
       ...(cleanHandle
@@ -409,32 +412,81 @@ export function GoogleRoleAuth({
         return;
       }
 
-      const credential = await createUserWithEmailAndPassword(
-        auth,
-        normalizedEmail,
-        password
-      );
+      let credential;
+      try {
+        credential = await createUserWithEmailAndPassword(
+          auth,
+          normalizedEmail,
+          password
+        );
+      } catch (createError) {
+        const createCode =
+          typeof createError === "object" &&
+          createError !== null &&
+          "code" in createError
+            ? String(createError.code)
+            : "";
+        // Auth user can exist while the screen still showed an error (profile
+        // write failed after createUser). Same password means the account is
+        // theirs — finish onboarding instead of dead-ending.
+        if (createCode !== "auth/email-already-in-use") throw createError;
+        try {
+          credential = await signInWithEmailAndPassword(
+            auth,
+            normalizedEmail,
+            password
+          );
+        } catch {
+          setErrorMessage(
+            "Bu e-posta ile hesap zaten açılmış. Şifreniz buysa Giriş Yap'ı kullanın. Değilse giriş ekranındaki 'Şifremi unuttum' ile yeni şifre belirleyin."
+          );
+          return;
+        }
+      }
+
       await updateProfile(credential.user, {
         displayName: displayName.trim(),
       }).catch(() => undefined);
+      await credential.user.getIdToken(true).catch(() => undefined);
 
       const now = new Date().toISOString();
-      await setDoc(doc(db, "influnex_users", credential.user.uid), {
+      const userRef = doc(db, "influnex_users", credential.user.uid);
+      const existingUser = await getDoc(userRef).catch(() => null);
+      const storedRole = existingUser?.data()?.role;
+      const panelRole =
+        storedRole === "CREATOR" || storedRole === "ADVERTISER"
+          ? storedRole
+          : role;
+      const userPayload = {
         uid: credential.user.uid,
         tenantId: INFLUNEX_TENANT_ID,
-        role,
+        role: panelRole,
         email: normalizedEmail,
         displayName: displayName.trim(),
         socialHandle: socialHandle.trim(),
         citySlug,
         primaryCategory,
-        creatorMode: role === "CREATOR" ? creatorMode : null,
-        birthYear: role === "CREATOR" ? Number(birthYear) : null,
-        createdAt: now,
+        creatorMode: panelRole === "CREATOR" ? creatorMode : null,
+        birthYear: panelRole === "CREATOR" ? Number(birthYear) : null,
+        ...(existingUser?.exists() ? {} : { createdAt: now }),
         updatedAt: now,
-      });
+      };
 
-      if (role === "CREATOR") {
+      let profileWriteError: unknown = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          if (attempt > 0) {
+            await credential.user.getIdToken(true);
+          }
+          await setDoc(userRef, userPayload, { merge: true });
+          profileWriteError = null;
+          break;
+        } catch (writeError) {
+          profileWriteError = writeError;
+        }
+      }
+
+      if (panelRole === "CREATOR") {
         await ensureStarterCreatorProfile({
           uid: credential.user.uid,
           displayName: displayName.trim(),
@@ -448,31 +500,55 @@ export function GoogleRoleAuth({
 
       void sendEmailVerification(credential.user).catch(() => undefined);
 
-      // Fire automatic personalized welcome email via server API (idempotent, non-blocking)
+      // Server write survives a client Firestore rules hiccup. Welcome mail is
+      // idempotent, so a second call will not send a duplicate.
       try {
         const idToken = await credential.user.getIdToken();
-        void fetch("/api/auth/welcome", {
+        const onboardBody = JSON.stringify({
+          role: panelRole,
+          displayName: displayName.trim(),
+          socialHandle: socialHandle.trim(),
+          citySlug,
+          primaryCategory,
+          creatorMode: panelRole === "CREATOR" ? creatorMode : undefined,
+          birthYear: panelRole === "CREATOR" ? Number(birthYear) : undefined,
+          locale: locale === "en" ? "en" : "tr",
+        });
+        const profileResponse = await fetch("/api/auth/profile", {
           method: "POST",
-          keepalive: true,
           headers: {
             Authorization: `Bearer ${idToken}`,
             "Content-Type": "application/json",
             "x-influnex-locale": locale,
           },
-          body: JSON.stringify({
-            role,
-            displayName: displayName.trim(),
-            citySlug,
-            primaryCategory,
-            locale: locale === "en" ? "en" : "tr",
-          }),
-        }).catch(() => undefined);
+          body: onboardBody,
+        }).catch(() => null);
+
+        if (!profileResponse?.ok) {
+          void fetch("/api/auth/welcome", {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              "Content-Type": "application/json",
+              "x-influnex-locale": locale,
+            },
+            body: onboardBody,
+          }).catch(() => undefined);
+        }
       } catch {
-        // never block signup navigation
+        // Account already exists in Auth. Do not block the panel redirect.
+      }
+
+      if (profileWriteError) {
+        console.warn(
+          "[SIGNUP_CLIENT_PROFILE_WRITE_FAILED]",
+          profileWriteError
+        );
       }
 
       const destination =
-        role === "CREATOR"
+        panelRole === "CREATOR"
           ? `/${locale}/yayinci/panel`
           : `/${locale}/reklamveren/panel`;
       router.replace(destination);

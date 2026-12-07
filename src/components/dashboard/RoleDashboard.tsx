@@ -49,6 +49,12 @@ import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
+  isIncompleteThousandsDraft,
+  MIN_CAMPAIGN_BUDGET_TL,
+  parseTlAmountInput,
+  tlAmountError,
+} from "@/lib/finance/tlAmountInput";
+import {
   getInfluNexAuth,
   getInfluNexFirestore,
   getInfluNexGoogleProvider,
@@ -156,6 +162,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   );
   const [newOrdGrossTl, setNewOrdGrossTl] = useState<number>(3500);
   const [newOrdBankRef, setNewOrdBankRef] = useState("");
+  const [orderError, setOrderError] = useState("");
 
   const [newCmpBrand, setNewCmpBrand] = useState("");
   const [newCmpTitle, setNewCmpTitle] = useState("");
@@ -164,6 +171,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [newCmpPlatform, setNewCmpPlatform] =
     useState<RealCampaignItem["platform"]>("INSTAGRAM");
   const [newCmpBudgetTl, setNewCmpBudgetTl] = useState<number>(5000);
+  const [campaignError, setCampaignError] = useState("");
 
   const [seoRegionFilter, setSeoRegionFilter] = useState<string>("ALL");
 
@@ -714,7 +722,23 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (!newPkgTitle.trim()) return;
     setPackageError("");
 
-    const priceTl = Math.max(100, Number(newPkgPriceTl) || 100);
+    const typedPrice = String(
+      new FormData(e.currentTarget as HTMLFormElement).get("pkgPrice") ?? ""
+    );
+    if (isIncompleteThousandsDraft(typedPrice)) {
+      setPackageError(
+        "2.500 yazıyorsanız noktadan sonra üç rakam girin. Noktasız 2500 de olur."
+      );
+      return;
+    }
+    const priceTl = Math.round(
+      typedPrice.trim() ? parseTlAmountInput(typedPrice) : newPkgPriceTl
+    );
+    const priceError = tlAmountError(priceTl, "Paket fiyatı");
+    if (priceError) {
+      setPackageError(priceError);
+      return;
+    }
     const resolvedCreatorName = verifiedAdmin
       ? newPkgCreator.trim() || "Gül Koç"
       : ownCreatorProfile.displayName.trim() ||
@@ -972,6 +996,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (!newOrdBrand.trim() || !newOrdCreator.trim() || !newOrdBankRef.trim()) {
       return;
     }
+    const grossError = tlAmountError(newOrdGrossTl, "Brüt tutar");
+    setOrderError(grossError ?? "");
+    if (grossError) return;
     if (
       ledgerOrders.some(
         (o) =>
@@ -1065,6 +1092,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleAddAdminCampaign(e: React.FormEvent) {
     e.preventDefault();
     if (!newCmpBrand.trim() || !newCmpTitle.trim()) return;
+    const budgetError = tlAmountError(
+      newCmpBudgetTl,
+      "Kampanya bütçesi",
+      MIN_CAMPAIGN_BUDGET_TL
+    );
+    setCampaignError(budgetError ?? "");
+    if (budgetError) return;
     const item: RealCampaignItem = {
       id: `cmp_${Date.now()}`,
       brandName: newCmpBrand.trim(),
@@ -1222,6 +1256,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       setAdvStatusError(
         "Lütfen tanıtılacak ürün ve kampanya hedefini en az 15 karakter olarak açıklayın."
       );
+      return;
+    }
+    const budgetError = tlAmountError(
+      advBudgetTl,
+      "Kampanya bütçesi",
+      MIN_CAMPAIGN_BUDGET_TL
+    );
+    if (budgetError) {
+      setAdvStatusError(budgetError);
       return;
     }
 
@@ -1489,6 +1532,29 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       setProposalError("Lütfen başvurulacak kampanyayı seçin.");
       return;
     }
+    const typedProposalPrice = String(
+      new FormData(e.currentTarget as HTMLFormElement).get("proposalPrice") ??
+        ""
+    );
+    if (isIncompleteThousandsDraft(typedProposalPrice)) {
+      setProposalError(
+        "2.500 yazıyorsanız noktadan sonra üç rakam girin. Noktasız 2500 de olur."
+      );
+      return;
+    }
+    const proposalAmountTl = Math.round(
+      typedProposalPrice.trim()
+        ? parseTlAmountInput(typedProposalPrice)
+        : proposalPriceTl
+    );
+    const proposalPriceError = tlAmountError(
+      proposalAmountTl,
+      "Teklif fiyatı"
+    );
+    if (proposalPriceError) {
+      setProposalError(proposalPriceError);
+      return;
+    }
     if (proposalPitch.trim().length < 20) {
       setProposalError("Markaya mesajınız en az 20 karakter olmalıdır.");
       return;
@@ -1510,7 +1576,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             ownCreatorProfile.displayName.trim() ||
             user.displayName ||
             cleanHandle,
-          priceMinorUnits: Math.max(10_000, Math.round(proposalPriceTl * 100)),
+          priceMinorUnits: Math.round(proposalAmountTl * 100),
           deliveryDays: Math.max(1, Math.min(60, Number(proposalDays) || 3)),
           pitchMessage: proposalPitch.trim(),
         }),
@@ -1534,7 +1600,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           creatorUsername: cleanHandle,
           creatorDisplayName:
             ownCreatorProfile.displayName.trim() || cleanHandle,
-          priceTl: proposalPriceTl,
+          priceTl: proposalAmountTl,
           deliveryDays: proposalDays,
           pitchMessage: proposalPitch.trim(),
           status: "PENDING",
@@ -1558,6 +1624,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (!advBrandName.trim() || !advWebsite.trim() || !advBriefDesc.trim()) {
       return;
     }
+    const budgetError = tlAmountError(
+      advBudgetTl,
+      "Kampanya bütçesi",
+      MIN_CAMPAIGN_BUDGET_TL
+    );
+    setAdvStatusError(budgetError ?? "");
+    if (budgetError) return;
     try {
       const res = await fetch("/api/v1/campaigns/ai-draft", {
         method: "POST",
@@ -2345,16 +2418,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                         </button>
 
                         <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                          <span className="text-[11px] font-semibold text-indigo-300">
-                            %15 Platform Geliri
+                          <span className="text-[11px] font-semibold text-emerald-300">
+                            Yayıncılara Kalan
                           </span>
-                          <p className="mt-1 text-xl font-black text-indigo-300">
+                          <p className="mt-1 text-xl font-black text-emerald-300">
                             {formatMinorUnits(
-                              totalLedgerBreakdown.platformCommissionMinorUnits
+                              totalLedgerBreakdown.creatorNetPayoutMinorUnits
                             )}
                           </p>
                           <span className="text-[11px] text-slate-300">
-                            Net Hizmet Bedeli
+                            Tamamlanan işlerden
                           </span>
                         </div>
 
@@ -2668,6 +2741,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     setNewOrdGrossTl={setNewOrdGrossTl}
                     newOrdBankRef={newOrdBankRef}
                     setNewOrdBankRef={setNewOrdBankRef}
+                    orderError={orderError}
                     onCreateOrder={handleCreateAdminOrder}
                     onAdvanceOrderState={handleAdvanceOrderState}
                     onDeleteOrder={handleDeleteOrder}
@@ -2689,6 +2763,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     setNewCmpPlatform={setNewCmpPlatform}
                     newCmpBudgetTl={newCmpBudgetTl}
                     setNewCmpBudgetTl={setNewCmpBudgetTl}
+                    campaignError={campaignError}
                     onAddCampaign={handleAddAdminCampaign}
                     onToggleCampaignStatus={handleToggleCampaignStatus}
                     onDeleteCampaign={handleDeleteCampaign}
@@ -2708,6 +2783,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     setNewPkgPlatform={setNewPkgPlatform}
                     newPkgPriceTl={newPkgPriceTl}
                     setNewPkgPriceTl={setNewPkgPriceTl}
+                    packageError={packageError}
                     onAddPackage={handleAddCreatorPackage}
                     onDeletePackage={handleDeleteServicePackage}
                   />

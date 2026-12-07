@@ -6,12 +6,42 @@ import {
 } from "@/lib/firebase/admin";
 import { resolveAccountRole } from "@/lib/auth/roles";
 import { sendWelcomeEmailViaSmtp } from "@/lib/email/welcomeEmail";
+import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 
 export const runtime = "nodejs";
 
 const profileSchema = z.object({
   role: z.enum(["ADVERTISER", "CREATOR"]),
+  displayName: z.string().trim().max(100).optional(),
+  socialHandle: z.string().trim().max(80).optional(),
+  citySlug: z.string().trim().max(80).optional(),
+  primaryCategory: z.string().trim().max(80).optional(),
+  creatorMode: z
+    .enum(["INFLUENCER_AND_UGC", "INFLUENCER_ONLY", "UGC_ONLY"])
+    .optional(),
+  birthYear: z.number().int().min(1930).max(2026).optional(),
 });
+
+function slugifyHandle(raw: string, fallbackUid: string): string {
+  const trMap: Record<string, string> = {
+    ç: "c",
+    ğ: "g",
+    ı: "i",
+    ö: "o",
+    ş: "s",
+    ü: "u",
+  };
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, "")
+    .replace(/[çğıöşü]/g, (ch) => trMap[ch] || ch)
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (cleaned.length >= 3) return cleaned.slice(0, 40);
+  return `creator-${fallbackUid.slice(0, 8).toLowerCase()}`;
+}
 
 const SUPERADMIN_EMAIL = (
   process.env.SUPERADMIN_EMAIL || "cebrailkara@gmail.com"
@@ -68,9 +98,9 @@ export async function POST(request: Request) {
   }
 
   const email = decodedToken.email?.trim().toLowerCase();
-  if (!email || decodedToken.email_verified !== true) {
+  if (!email) {
     return NextResponse.json(
-      { error: "Doğrulanmış bir Google e-posta adresiyle giriş yapın." },
+      { error: "Hesabınızda bir e-posta adresi bulunamadı." },
       { status: 403 },
     );
   }
@@ -99,6 +129,15 @@ export async function POST(request: Request) {
 
     const isNewUser = !userSnapshot.exists;
     const alreadyWelcomed = Boolean(userSnapshot.get("welcomeEmailSentAt"));
+    const displayName = (
+      parsedBody.data.displayName ||
+      decodedToken.name ||
+      ""
+    ).trim();
+    const citySlug = parsedBody.data.citySlug || "";
+    const primaryCategory = parsedBody.data.primaryCategory || "";
+    const creatorMode =
+      role === "CREATOR" ? parsedBody.data.creatorMode || null : null;
 
     await userRef.set(
       {
@@ -106,8 +145,17 @@ export async function POST(request: Request) {
         tenantId: "influnex",
         role,
         email,
-        displayName: decodedToken.name || "",
+        displayName,
         photoURL: decodedToken.picture || "",
+        ...(parsedBody.data.socialHandle
+          ? { socialHandle: parsedBody.data.socialHandle }
+          : {}),
+        ...(citySlug ? { citySlug } : {}),
+        ...(primaryCategory ? { primaryCategory } : {}),
+        ...(creatorMode ? { creatorMode } : {}),
+        ...(typeof parsedBody.data.birthYear === "number"
+          ? { birthYear: parsedBody.data.birthYear }
+          : {}),
         ...(isNewUser ? { createdAt: now } : {}),
         ...(isNewUser && !isSuperAdmin && !alreadyWelcomed
           ? { welcomeEmailSentAt: now }
@@ -117,6 +165,65 @@ export async function POST(request: Request) {
       { merge: true },
     );
 
+    if (role === "CREATOR") {
+      const profileRef = services.firestore
+        .collection("influnex_publicCreatorProfiles")
+        .doc(decodedToken.uid);
+      const profileSnap = await profileRef.get();
+      if (!profileSnap.exists) {
+        const cityObj = INITIAL_CITIES.find((c) => c.slug === citySlug);
+        const catObj = INITIAL_CATEGORIES.find(
+          (c) => c.slugTr === primaryCategory
+        );
+        const cityNameTr = cityObj?.nameTr || "İstanbul";
+        const catNameTr = catObj?.nameTr || "İçerik";
+        const username = slugifyHandle(
+          parsedBody.data.socialHandle || displayName || email.split("@")[0] || "",
+          decodedToken.uid
+        );
+        const cleanHandle = (parsedBody.data.socialHandle || "")
+          .trim()
+          .replace(/^@/, "");
+        const primaryPlatform =
+          creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
+        await profileRef.set({
+          id: decodedToken.uid,
+          tenantId: INFLUNEX_TENANT_ID,
+          username,
+          displayName: displayName || username,
+          citySlug: cityObj?.slug || "istanbul",
+          cityNameTr,
+          categorySlugs: [catObj?.slugTr || "guzellik"],
+          platforms:
+            creatorMode === "INFLUENCER_AND_UGC"
+              ? ["INSTAGRAM", "UGC"]
+              : [primaryPlatform],
+          primaryPlatform,
+          totalFollowers: 0,
+          averageEngagementRate: 0,
+          startingPriceMinorUnits: 0,
+          averageDeliveryDays: 0,
+          averageRating: null,
+          metricVerificationSource: "USER_DECLARED",
+          headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
+          bioTr: `${displayName || username} — ${cityNameTr} merkezli içerik üreticisi.`,
+          ...(cleanHandle
+            ? { socialProfileUrl: `https://www.instagram.com/${cleanHandle}/` }
+            : {}),
+          offersUgc: creatorMode !== "INFLUENCER_ONLY",
+          verificationBadges: {
+            emailVerified: decodedToken.email_verified === true,
+            phoneVerified: false,
+            identityVerified: false,
+            socialVerified: false,
+          },
+          status: "APPROVED",
+          qualityScore: 50,
+          updatedAt: now,
+        });
+      }
+    }
+
     const locale =
       request.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
 
@@ -124,7 +231,7 @@ export async function POST(request: Request) {
       try {
         const welcomeRes = await sendWelcomeEmailViaSmtp({
           toEmail: email,
-          displayName: decodedToken.name || "",
+          displayName,
           role: role === "CREATOR" ? "CREATOR" : "ADVERTISER",
           locale,
         });

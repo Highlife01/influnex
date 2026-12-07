@@ -35,12 +35,12 @@ export async function generateMetadata({
   return {
     title:
       locale === "tr"
-        ? "1.000+ Influencer Keşfet — Instagram, TikTok, YouTube ve UGC Üreticileri"
-        : "Explore 1,000+ Influencers & UGC Content Creators",
+        ? "Influencer Keşfet — Instagram, TikTok, YouTube ve UGC Üreticileri"
+        : "Explore Influencers & UGC Content Creators",
     description:
       locale === "tr"
-        ? "Türkiye'deki 1.000 onaylı Instagram, TikTok, YouTube influencer'ını ve UGC içerik üreticisini şehir, kategori, bütçe ve etkileşim oranına göre filtreleyin."
-        : "Filter 1,000 verified Instagram, TikTok, YouTube influencers and UGC creators by city, category, budget, and engagement rate.",
+        ? "Kayıt olup profilini yayınlayan Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir, kategori ve bütçeye göre inceleyin."
+        : "Browse Instagram, TikTok, YouTube influencers and UGC creators who published a real profile. Filter by city, category, and budget.",
     alternates,
   };
 }
@@ -82,6 +82,7 @@ export default async function InfluencerDiscoveryPage({
     queryText,
     ugcOnly,
     verifiedOnly,
+    authenticOnly: true,
     sortBy,
     limit: PAGE_SIZE,
     offset,
@@ -92,7 +93,7 @@ export default async function InfluencerDiscoveryPage({
   const collectionJsonLd = buildCollectionPageJsonLd({
     title: "Influencer ve UGC İçerik Üreticileri | InfluNex",
     description:
-      "Şehir, kategori, platform ve bütçeye göre filtrelenebilir 1.000 onaylı influencer listesi.",
+      "Kayıtlı ve yayındaki influencer profillerini şehir, kategori, platform ve bütçeye göre filtreleyin.",
     path: locale === "tr" ? "/tr/influencer" : "/en/creators",
     creators,
     locale,
@@ -259,11 +260,19 @@ export default async function InfluencerDiscoveryPage({
       </div>
 
       {/* Results Grid */}
-      <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {creators.map((creator) => (
-          <CreatorCard key={creator.id} creator={creator} locale={locale} />
-        ))}
-      </div>
+      {creators.length > 0 ? (
+        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {creators.map((creator) => (
+            <CreatorCard key={creator.id} creator={creator} locale={locale} />
+          ))}
+        </div>
+      ) : (
+        <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">
+          {locale === "tr"
+            ? "Bu filtrede yayında gerçek profil yok. Liste yalnızca kayıt olup profilini yayınlayan üyeleri gösterir."
+            : "No published profiles match this filter. The directory lists only members who published a real profile."}
+        </div>
+      )}
 
       {/* Clean SEO-Friendly Pagination Bar across all 1,000 profiles */}
       {totalPages > 1 ? (

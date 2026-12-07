@@ -93,6 +93,15 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
     expect(liveResult.items.some((c) => c.username === "gercek-yayinci")).toBe(
       true
     );
+
+    const homepage = await searchLiveCreators({
+      limit: 24,
+      authenticOnly: true,
+    });
+    expect(homepage.items.some((c) => c.username === "guldkoc")).toBe(false);
+    expect(homepage.items.some((c) => c.id.startsWith("cr_gen_"))).toBe(false);
+    expect(homepage.items.map((c) => c.username)).toEqual(["gercek-yayinci"]);
+    expect(homepage.total).toBe(1);
   });
 
   it("blocks reserved SEO slugs and taken usernames on POST /api/v1/creators/me", async () => {

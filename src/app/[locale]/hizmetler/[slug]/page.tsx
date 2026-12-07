@@ -26,7 +26,7 @@ export async function generateMetadata({
   }
   return {
     title: `${tpl.nameTr} Reklam Hizmeti ve Fiyatları`,
-    description: `${tpl.nameTr}: ${tpl.descriptionTr} Onaylı influencer hizmet paketlerini karşılaştırın ve %15 şeffaf komisyon yapısını inceleyin.`,
+    description: `${tpl.nameTr}: ${tpl.descriptionTr} Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`,
     alternates: {
       canonical: buildCanonicalUrl(`/tr/hizmetler/${tpl.slug}`),
     },
@@ -99,28 +99,18 @@ export default async function ServiceDetailPage({
               </p>
 
               {/* Fixed Unambiguous 3-Column Financial Breakdown (Audit P0 Item 4) */}
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
                 <div>
                   <span className="block text-[11px] font-medium text-slate-500">
-                    Toplam Hizmet Bedeli (Brüt)
+                    Markanın ödediği
                   </span>
                   <strong className="mt-0.5 block text-sm font-extrabold text-slate-900">
                     {formatMinorUnits(breakdown.grossAmountMinorUnits)}
                   </strong>
                 </div>
                 <div>
-                  <span className="block text-[11px] font-medium text-indigo-700">
-                    Platform Komisyonu (%15)
-                  </span>
-                  <strong className="mt-0.5 block text-sm font-bold text-indigo-900">
-                    {formatMinorUnits(
-                      breakdown.platformCommissionMinorUnits
-                    )}
-                  </strong>
-                </div>
-                <div>
                   <span className="block text-[11px] font-medium text-emerald-700">
-                    Üretici Brüt Payı (%85)
+                    Yayıncının kazancı
                   </span>
                   <strong className="mt-0.5 block text-sm font-extrabold text-emerald-800">
                     {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
@@ -130,7 +120,7 @@ export default async function ServiceDetailPage({
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                 <span className="text-[11px] text-slate-500">
-                  Vergi/stopaj öncesi brüt hakediş dökümü
+                  Marka bu fiyatı öder, ek fatura çıkmaz
                 </span>
                 <Link
                   href={`${creatorsBase}/${srv.creatorUsername}`}

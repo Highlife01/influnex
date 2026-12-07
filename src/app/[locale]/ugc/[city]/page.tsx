@@ -23,6 +23,7 @@ export async function generateMetadata({
   const { items } = await searchLiveCreators({
     citySlug: city.slug,
     ugcOnly: true,
+    authenticOnly: true,
   });
   const desc =
     locale === "tr"
@@ -58,6 +59,7 @@ export default async function UgcCityPage({
   const { items: creators } = await searchLiveCreators({
     citySlug: city.slug,
     ugcOnly: true,
+    authenticOnly: true,
   });
 
   return (

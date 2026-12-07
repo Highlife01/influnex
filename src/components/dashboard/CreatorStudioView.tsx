@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Camera, Crown, Globe, Send, Sparkles, Trash2 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
   type RealCampaignItem,
@@ -590,17 +591,18 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   >
                     Paket Fiyatı (TL)
                   </label>
-                  <input
+                  <TlAmountInput
                     id="pkg-price"
-                    type="number"
-                    min={100}
-                    step={250}
+                    name="pkgPrice"
+                    required
+                    placeholder="Örn: 2500 veya 2.500"
                     value={props.newPkgPriceTl}
-                    onChange={(e) =>
-                      props.setNewPkgPriceTl(Number(e.target.value))
-                    }
+                    onChange={props.setNewPkgPriceTl}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
                   />
+                  <span className="mt-1 block text-[11px] text-slate-500">
+                    2500 veya 2.500 yazabilirsiniz.
+                  </span>
                 </div>
               </div>
 
@@ -663,13 +665,13 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
               <div className="rounded-xl bg-emerald-50 p-3 text-emerald-950">
                 <div className="flex justify-between">
-                  <span>Platform Hizmet Bedeli (%15):</span>
+                  <span>Markanın ödeyeceği paket:</span>
                   <strong>
-                    {(props.newPkgPriceTl * 0.15).toLocaleString("tr-TR")} TL
+                    {props.newPkgPriceTl.toLocaleString("tr-TR")} TL
                   </strong>
                 </div>
                 <div className="mt-1 flex justify-between text-sm font-black text-emerald-800">
-                  <span>Senin %85 Net Kazancın:</span>
+                  <span>Sana kalacak kazanç:</span>
                   <span>
                     {(props.newPkgPriceTl * 0.85).toLocaleString("tr-TR")} TL
                   </span>
@@ -805,16 +807,13 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 >
                   Teklif Fiyatınız (TL)
                 </label>
-                <input
+                <TlAmountInput
                   id="prp-price"
-                  type="number"
-                  min={100}
-                  step={250}
+                  name="proposalPrice"
                   required
+                  placeholder="Örn: 2500 veya 2.500"
                   value={props.proposalPriceTl}
-                  onChange={(e) =>
-                    props.setProposalPriceTl(Number(e.target.value))
-                  }
+                  onChange={props.setProposalPriceTl}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
                 />
                 <span className="mt-1 block text-[11px] font-bold text-emerald-700">

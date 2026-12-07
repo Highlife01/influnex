@@ -7,7 +7,6 @@ import {
   ImmutableFinancialLedger,
   tlToKurus,
 } from "@/lib/finance/commission";
-
 describe("InfluNex 15% Commission (1500 BPS) & Accounting Engine", () => {
   it("calculates exact 15% commission and 85% creator payout for 100 TL, 1.000 TL, 5.000 TL, and 10.000 TL", () => {
     // 100 TL -> 15 TL commission, 85 TL payout

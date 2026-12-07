@@ -38,6 +38,7 @@ export default async function UgcDirectoryPage({
   const locale = normalizeLocale(rawLocale);
   const { items: ugcCreators } = await searchLiveCreators({
     ugcOnly: true,
+    authenticOnly: true,
   });
 
   return (

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     template: "%s | InfluNex",
   },
   description:
-    "Markanız için doğrulanmış Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini keşfedin. Ücretsiz katılın, yalnızca tamamlanan iş birliklerinden %15 komisyon ödeyin.",
+    "Markanız için Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini keşfedin. Yayıncı işin %85'ini alır, reklamveren gördüğü paket fiyatını öder.",
   applicationName: "InfluNex",
   manifest: "/manifest.webmanifest",
   icons: {

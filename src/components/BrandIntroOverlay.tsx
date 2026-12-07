@@ -182,8 +182,8 @@ export function BrandIntroOverlay({
               <div className="mt-6 space-y-5">
                 <h2 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
                   {locale === "tr"
-                    ? "81 İlde 1.000+ Onaylı İçerik Üreticisi"
-                    : "1,000+ Verified Creators Across 81 Cities"}
+                    ? "81 İlde Gerçek İçerik Üreticileri"
+                    : "Real Creators Across 81 Cities"}
                 </h2>
                 <div className="mx-auto grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
                   {[

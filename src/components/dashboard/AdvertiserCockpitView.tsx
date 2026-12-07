@@ -11,6 +11,7 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
+import { TlAmountInput } from "@/components/TlAmountInput";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import type {
@@ -147,7 +148,7 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             </span>
             <p className="mt-1 text-2xl font-black text-emerald-300">0 TL</p>
             <span className="text-[11px] text-slate-300">
-              Aidat veya ek komisyon yok
+              Aidat veya ek fatura yok
             </span>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
@@ -199,7 +200,7 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                 <strong className="text-slate-950">
                   {props.selectedServiceDraft.priceTl.toLocaleString("tr-TR")} TL
                 </strong>{" "}
-                (%0 reklamveren ek hizmet bedeli • %85 üretici hakedişi güvenceli)
+                (Ek fatura yok. Yayıncı bu bedelin %85'ini alır.)
               </p>
             </div>
             <button
@@ -310,13 +311,12 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             >
               Kampanya Bütçesi (TL)
             </label>
-            <input
+            <TlAmountInput
               id="adv-budget"
-              type="number"
-              min={500}
               required
+              placeholder="Örn: 5000"
               value={props.advBudgetTl}
-              onChange={(e) => props.setAdvBudgetTl(Number(e.target.value))}
+              onChange={props.setAdvBudgetTl}
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
             />
           </div>
