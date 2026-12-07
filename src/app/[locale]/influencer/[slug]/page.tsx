@@ -55,8 +55,8 @@ export async function generateMetadata({
           : `${p.displayName} (@${p.username}) — ${p.cityNameTr} Creator Profile`,
       description:
         locale === "tr"
-          ? `${p.displayName} influencer profili: ${p.headlineTr}. Paket başlangıcı ${formatMinorUnits(p.startingPriceMinorUnits)}. Marka bu fiyatı öder, yayıncı iş bitince %85'ini alır.`
-          : `${p.displayName} creator profile: ${p.headlineEn}. Packages from ${formatMinorUnits(p.startingPriceMinorUnits)}. The brand pays this price and the creator keeps 85%.`,
+          ? `${p.displayName} influencer profili: ${p.headlineTr}.${p.startingPriceMinorUnits > 0 ? ` Paket başlangıcı ${formatMinorUnits(p.startingPriceMinorUnits)}.` : ""} Marka paket fiyatını öder, yayıncı iş bitince %85'ini alır.`
+          : `${p.displayName} creator profile: ${p.headlineEn}.${p.startingPriceMinorUnits > 0 ? ` Packages from ${formatMinorUnits(p.startingPriceMinorUnits)}.` : ""} The brand pays the package price and the creator keeps 85%.`,
       alternates: buildHreflangAlternates(
         `/tr/influencer/${p.username}`,
         `/en/creators/${p.username}`,

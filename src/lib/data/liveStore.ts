@@ -491,6 +491,37 @@ function filterAndSortCreators(
   };
 }
 
+/**
+ * A creator's starting price is their cheapest active package. The stored
+ * profile field is only refreshed when the profile form is saved, so without
+ * this a newly added package would not show on cards and listings.
+ */
+async function withLivePackageStartingPrices(
+  creators: PublicCreatorProfile[]
+): Promise<PublicCreatorProfile[]> {
+  const rawDocs =
+    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
+  if (!rawDocs) return creators;
+
+  const cheapestByCreatorId = new Map<string, number>();
+  for (const raw of rawDocs) {
+    const service = normalizeServiceRecord(raw);
+    if (!service || !service.isActive || !(service.priceMinorUnits > 0)) continue;
+    const current = cheapestByCreatorId.get(service.creatorId);
+    if (current === undefined || service.priceMinorUnits < current) {
+      cheapestByCreatorId.set(service.creatorId, service.priceMinorUnits);
+    }
+  }
+  if (cheapestByCreatorId.size === 0) return creators;
+
+  return creators.map((creator) => {
+    const cheapest = cheapestByCreatorId.get(creator.id);
+    return cheapest === undefined
+      ? creator
+      : { ...creator, startingPriceMinorUnits: cheapest };
+  });
+}
+
 async function getMergedCreators(): Promise<{
   creators: PublicCreatorProfile[];
   firestoreCreatorIds: Set<string>;
@@ -511,13 +542,15 @@ async function getMergedCreators(): Promise<{
     mergedByUsername.set(creator.username.toLowerCase(), creator);
   }
 
+  const firestoreCreators = await withLivePackageStartingPrices(
+    rawDocs
+      .map((raw) => normalizeCreatorRecord(raw))
+      .filter((creator): creator is PublicCreatorProfile => creator !== null)
+  );
   const firestoreCreatorIds = new Set<string>();
-  for (const raw of rawDocs) {
-    const normalized = normalizeCreatorRecord(raw);
-    if (normalized) {
-      firestoreCreatorIds.add(normalized.id);
-      mergedByUsername.set(normalized.username.toLowerCase(), normalized);
-    }
+  for (const creator of firestoreCreators) {
+    firestoreCreatorIds.add(creator.id);
+    mergedByUsername.set(creator.username.toLowerCase(), creator);
   }
 
   return {
@@ -534,20 +567,22 @@ function isShowcaseSeedWebsite(website: unknown): boolean {
 export async function searchLiveCreators(
   filters: CreatorSearchFilters = {}
 ): Promise<{ items: PublicCreatorProfile[]; total: number }> {
+  let creators: PublicCreatorProfile[];
   if (filters.authenticOnly) {
     const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
       "influnex_publicCreatorProfiles"
     );
     if (!rawDocs) return { items: [], total: 0 };
-    const creators = rawDocs
-      .map((raw) => normalizeCreatorRecord(raw))
-      .filter((creator): creator is PublicCreatorProfile => {
-        return creator !== null && !creator.id.startsWith("cr_gen_");
-      });
-    return filterAndSortCreators(creators, filters);
+    creators = await withLivePackageStartingPrices(
+      rawDocs
+        .map((raw) => normalizeCreatorRecord(raw))
+        .filter((creator): creator is PublicCreatorProfile => {
+          return creator !== null && !creator.id.startsWith("cr_gen_");
+        })
+    );
+  } else {
+    ({ creators } = await getMergedCreators());
   }
-
-  const { creators } = await getMergedCreators();
 
   let matchingServiceCreatorIds: Set<string> | undefined;
   if (filters.serviceTypeSlug) {

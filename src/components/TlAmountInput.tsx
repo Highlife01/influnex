@@ -56,10 +56,15 @@ export function TlAmountInput(props: TlAmountInputProps) {
         }
       }}
       onChange={(event) => {
+        // Typing can start before hydration attaches onFocus.
+        focused.current = true;
         const next = event.target.value.replace(/[^\d.,\s]/g, "");
         setDraft(next);
-        if (isIncompleteThousandsDraft(next)) return;
-        props.onChange(parseTlAmountInput(next));
+        // An unfinished "2.5" reports no amount, so a previous value is never
+        // submitted while the field shows something else.
+        props.onChange(
+          isIncompleteThousandsDraft(next) ? 0 : parseTlAmountInput(next)
+        );
       }}
       className={props.className}
     />

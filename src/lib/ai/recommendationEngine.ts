@@ -210,7 +210,11 @@ export function recommendCreatorsFromNaturalLanguage(
       }
     }
 
-    if (parsedIntent.detectedMaxBudgetMinorUnits !== undefined) {
+    // A profile with no published price is neither a budget match nor a mismatch.
+    if (
+      parsedIntent.detectedMaxBudgetMinorUnits !== undefined &&
+      creator.startingPriceMinorUnits > 0
+    ) {
       if (
         creator.startingPriceMinorUnits <=
         parsedIntent.detectedMaxBudgetMinorUnits

@@ -15,16 +15,15 @@ export function parseTlAmountInput(raw: string): number {
   return digits ? Number(digits) : 0;
 }
 
-/** "2.5" and "2.50" are an unfinished 2.500, not 2 TL. */
+/**
+ * "2.5" and "2.50" are an unfinished 2.500, not 2 TL. A trailing comma part is
+ * kuruş ("3500,50", "3500,") and a dot after four or more digits cannot be a
+ * thousands group ("3500."), so neither counts as unfinished.
+ */
 export function isIncompleteThousandsDraft(raw: string): boolean {
   const cleaned = raw.replace(/[^\d.,]/g, "");
-  if (!cleaned) return false;
-  if (/[.,]$/.test(cleaned)) return true;
-  const dotParts = cleaned.split(".");
-  if (dotParts.length !== 2) return false;
-  const head = dotParts[0] ?? "";
-  const tail = (dotParts[1] ?? "").split(",")[0] ?? "";
-  return head.length <= 3 && tail.length > 0 && tail.length < 3;
+  const wholePart = cleaned.replace(/,\d{0,2}$/, "");
+  return /^\d{1,3}(\.\d{3})*\.\d{0,2}$/.test(wholePart);
 }
 
 export function tlAmountError(

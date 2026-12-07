@@ -104,6 +104,70 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
     expect(homepage.total).toBe(1);
   });
 
+  it("uses a creator's cheapest active package as the starting price on live listings", async () => {
+    const creatorDoc = (id: string, username: string) => ({
+      id,
+      data: () => ({
+        id,
+        tenantId: "influnex",
+        username,
+        displayName: username,
+        citySlug: "adana",
+        cityNameTr: "Adana",
+        categorySlugs: ["moda"],
+        platforms: ["INSTAGRAM"],
+        primaryPlatform: "INSTAGRAM",
+        startingPriceMinorUnits: 0,
+        status: "APPROVED",
+      }),
+    });
+    const serviceDoc = (id: string, priceMinorUnits: number, isActive = true) => ({
+      id,
+      data: () => ({
+        id,
+        tenantId: "influnex",
+        creatorId: "uid_hande",
+        creatorUsername: "hande",
+        titleTr: "Reels paketi",
+        priceMinorUnits,
+        isActive,
+      }),
+    });
+    collectionGetMock.mockImplementation(async (name: string) =>
+      name === "influnex_services"
+        ? {
+            docs: [
+              serviceDoc("srv_a", 350_000),
+              serviceDoc("srv_b", 180_000),
+              serviceDoc("srv_off", 50_000, false),
+            ],
+          }
+        : {
+            docs: [
+              creatorDoc("uid_hande", "hande"),
+              creatorDoc("uid_new", "yeni-uye"),
+            ],
+          }
+    );
+
+    const live = await searchLiveCreators({ authenticOnly: true });
+    const priceOf = (username: string) =>
+      live.items.find((c) => c.username === username)?.startingPriceMinorUnits;
+    expect(priceOf("hande")).toBe(180_000);
+    expect(priceOf("yeni-uye")).toBe(0);
+
+    const priced = await searchLiveCreators({
+      authenticOnly: true,
+      minPriceMinorUnits: 100_000,
+    });
+    expect(priced.items.map((c) => c.username)).toEqual(["hande"]);
+
+    const merged = await searchLiveCreators({ limit: 500 });
+    expect(
+      merged.items.find((c) => c.username === "hande")?.startingPriceMinorUnits
+    ).toBe(180_000);
+  });
+
   it("blocks reserved SEO slugs and taken usernames on POST /api/v1/creators/me", async () => {
     verifyIdTokenMock.mockResolvedValue({
       uid: "creator_uid_1",
@@ -194,6 +258,7 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
       expect.objectContaining({
         username: "omer-gocmen",
         previousUsernames: ["eski-kullanici-adi"],
+        startingPriceMinorUnits: 0,
       }),
       { merge: true }
     );

@@ -124,6 +124,12 @@ describe("Brand Scan: SSRF safety, robots.txt, HTML analysis and API", () => {
     });
     const r = summarizeMarketplace([mk(100_000), mk(300_000), mk(200_000)], 3);
     expect(r.priceRangeMinorUnits).toEqual({ min: 100_000, median: 200_000, max: 300_000 });
+
+    const partlyPriced = summarizeMarketplace([mk(0), mk(250_000), mk(0)], 3);
+    expect(partlyPriced.priceRangeMinorUnits).toEqual({ min: 250_000, median: 250_000, max: 250_000 });
+    const unpriced = summarizeMarketplace([mk(0), mk(0)], 2);
+    expect(unpriced.priceRangeMinorUnits).toBeNull();
+    expect(unpriced.matchedCreatorCount).toBe(2);
   });
 
   it("normalizes URL input to https and rejects blocked targets before any network call", async () => {

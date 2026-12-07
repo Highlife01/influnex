@@ -452,7 +452,18 @@ export function summarizeMarketplace(
       note: "Bu kategoride henüz yeterli onaylı profil yok. Ücretsiz kampanya açarak üreticilerin size teklif vermesini sağlayabilirsiniz.",
     };
   }
-  const prices = creators.map((c) => c.startingPriceMinorUnits).sort((a, b) => a - b);
+  const prices = creators
+    .map((c) => c.startingPriceMinorUnits)
+    .filter((price) => price > 0)
+    .sort((a, b) => a - b);
+  if (prices.length === 0) {
+    return {
+      matchedCreatorCount: total,
+      creators,
+      priceRangeMinorUnits: null,
+      note: "Bu profiller henüz paket fiyatı eklemedi. Ücretsiz kampanya açarak üreticilerin size fiyat teklifi vermesini sağlayabilirsiniz.",
+    };
+  }
   const mid = Math.floor(prices.length / 2);
   const median =
     prices.length % 2 === 0

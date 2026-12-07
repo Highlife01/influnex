@@ -676,13 +676,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           socialUrl: ownCreatorProfile.socialUrl.trim(),
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
-          startingPriceMinorUnits:
-            creatorServices.length > 0
-              ? Math.max(
+          ...(creatorServices.length > 0
+            ? {
+                startingPriceMinorUnits: Math.max(
                   10_000,
                   Math.min(...creatorServices.map((s) => s.priceTl)) * 100
-                )
-              : 200_000,
+                ),
+              }
+            : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as {

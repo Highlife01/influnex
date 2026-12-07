@@ -87,4 +87,18 @@ describe("isIncompleteThousandsDraft", () => {
     expect(isIncompleteThousandsDraft("1800")).toBe(false);
     expect(isIncompleteThousandsDraft("3500,50")).toBe(false);
   });
+
+  it("flags an unfinished later group and ignores a kuruş part after it", () => {
+    expect(isIncompleteThousandsDraft("1.250.5")).toBe(true);
+    expect(isIncompleteThousandsDraft("250.5,7")).toBe(true);
+    expect(isIncompleteThousandsDraft("1.250.000")).toBe(false);
+  });
+
+  it("does not block a stray trailing separator on a complete amount", () => {
+    for (const raw of ["3500,", "3500.", "2.500,", "2.500,5"]) {
+      expect(isIncompleteThousandsDraft(raw)).toBe(false);
+    }
+    expect(parseTlAmountInput("3500.")).toBe(3500);
+    expect(parseTlAmountInput("2.500,")).toBe(2500);
+  });
 });

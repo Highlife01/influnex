@@ -206,7 +206,7 @@ export async function POST(req: Request) {
         input.startingPriceMinorUnits ??
         (typeof existingData.startingPriceMinorUnits === "number"
           ? existingData.startingPriceMinorUnits
-          : 200_000),
+          : 0),
       headlineTr: `${cityNameTr} ${catLabelTr} İçerik Üreticisi`,
       headlineEn: `${cityNameTr} ${input.platform} Content Creator`,
       bioTr:

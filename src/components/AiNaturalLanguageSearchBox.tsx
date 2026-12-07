@@ -158,8 +158,9 @@ export function AiNaturalLanguageSearchBox({
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-900">
-                      Başlangıç:{" "}
-                      {formatMinorUnits(rec.creator.startingPriceMinorUnits)}
+                      {rec.creator.startingPriceMinorUnits > 0
+                        ? `Başlangıç: ${formatMinorUnits(rec.creator.startingPriceMinorUnits)}`
+                        : "Fiyat eklenmedi"}
                     </span>
                     <Link
                       href={creatorProfilePath(locale, rec.creator.username)}
