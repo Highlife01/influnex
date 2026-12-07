@@ -4,7 +4,8 @@ InfluNex Kamuya Açık Influencer & İçerik Üreticisi Keşif Aracı
 - Yalnızca kamuya açık YouTube video/kanal açıklamalarında üreticinin kendisi tarafından
   paylaşılan iş birliği / PR / iletişim e-posta adreslerini (ve varsa Instagram kullanıcı adını) derler.
 - Hiçbir giriş duvarı, CAPTCHA veya korumalı alan aşılmaz.
-- Çıktıyı temiz, mükerrerlerden arındırılmış UTF-8 CSV olarak yazar.
+- Daha önce gönderilmiş veya eldeki listelerde bulunan adresleri hariç tutar (--exclude-*),
+  özel alan adlarının MX kayıtlarını doğrular ve temiz UTF-8 CSV çıktısı üretir.
 """
 
 from __future__ import annotations
@@ -28,6 +29,18 @@ IG_TEXT_RE = re.compile(
     re.IGNORECASE,
 )
 
+COMMON_VALID_DOMAINS = {
+    "gmail.com",
+    "hotmail.com",
+    "outlook.com",
+    "icloud.com",
+    "me.com",
+    "yahoo.com",
+    "yandex.com",
+    "live.com",
+    "windowslive.com",
+}
+
 EXCLUDED_DOMAINS = {
     "youtube.com",
     "google.com",
@@ -45,6 +58,11 @@ EXCLUDED_DOMAINS = {
     "amazon.com",
     "trendyol.com",
     "hepsiburada.com",
+    "n11.com",
+    "sahibinden.com",
+    "spotify.com",
+    "apple.com",
+    "microsoft.com",
 }
 
 EXCLUDED_LOCAL_PREFIXES = (
@@ -58,19 +76,40 @@ EXCLUDED_LOCAL_PREFIXES = (
     "legal",
     "kvkk",
     "copyright",
+    "security",
+    "postmaster",
+    "mailer-daemon",
 )
 
 DEFAULT_QUERIES: list[tuple[str, str]] = [
-    ("Güzellik & Makyaj", "makyaj cilt bakımı rutini vlog işbirliği"),
-    ("Moda & Stil", "kombin alışveriş haul vlog iş birliği"),
-    ("Teknoloji", "teknoloji inceleme kutu açılımı işbirliği"),
-    ("Yemek & Gastronomi", "pratik yemek tarifi mutfak vlog işbirliği"),
-    ("Anne & Bebek", "anne bebek rutin alışveriş vlog işbirliği"),
-    ("Spor & Fitness", "fitness antrenman beslenme vlog işbirliği"),
-    ("Seyahat & Yaşam", "seyahat gezi vlog türkiye işbirliği"),
-    ("UGC & İçerik Üretimi", "ugc içerik üreticisi türkiye nasıl olunur"),
-    ("Oyun & Espor", "oyun inceleme gameplay türkiye sponsorluk"),
-    ("Ev & Dekorasyon", "ev turu dekorasyon düzen vlog işbirliği"),
+    ("Güzellik & Makyaj", "günlük makyaj rutini vlog işbirliği"),
+    ("Güzellik & Makyaj", "cilt bakımı ürünlerim favorilerim vlog"),
+    ("Moda & Stil", "benimle hazırlan kombin önerileri vlog"),
+    ("Moda & Stil", "zara mango pull bear alışveriş haul"),
+    ("Teknoloji", "telefon bilgisayar inceleme kutu açılımı"),
+    ("Teknoloji", "yazılım yapay zeka teknoloji kanalı türkiye"),
+    ("Yemek & Gastronomi", "kolay akşam yemeği tarifi mutfak vlog"),
+    ("Yemek & Gastronomi", "sokak lezzetleri mekan inceleme istanbul izmir"),
+    ("Anne & Bebek", "bebek alışverişi hastane çantası anne vlog"),
+    ("Anne & Bebek", "ek gıda tarifleri anne bebek günlük rutin"),
+    ("Spor & Fitness", "evde antrenman pilates fitness vlog türkiye"),
+    ("Spor & Fitness", "vücut geliştirme beslenme programı vlog"),
+    ("Sağlık & Beslenme", "diyetisyen sağlıklı beslenme tarifleri vlog"),
+    ("Seyahat & Yaşam", "kamp karavan doğa gezi vlog türkiye"),
+    ("Seyahat & Yaşam", "avrupa yurt dışı gezi rehberi vlog"),
+    ("UGC & İçerik Üretimi", "ugc içerik üreticisi türkiye portfolyo"),
+    ("UGC & İçerik Üretimi", "içerik üreticisi olmak youtube ekipmanlarım"),
+    ("Ev & Dekorasyon", "ev turu oda yenileme ikea alışverişi"),
+    ("Ev & Dekorasyon", "temizlik düzen motivasyon günlük vlog"),
+    ("Otomobil & Motor", "araba inceleme test sürüşü otomobil vlog"),
+    ("Otomobil & Motor", "motovlog motosiklet gezi inceleme türkiye"),
+    ("Oyun & Espor", "valorant cs2 oyun inceleme türkiye"),
+    ("Eğitim & Kitap", "kitap önerileri okuma vlog ders çalışma"),
+    ("Eğitim & Kitap", "ingilizce öğrenme yurt dışı eğitim vlog"),
+    ("Finans & Girişim", "borsa yatırım finansal özgürlük türkiye"),
+    ("Evcil Hayvan", "kedi köpek bakımı pet vlog türkiye"),
+    ("Kahve & Lifestyle", "benimle bir gün üniversite hayatı vlog"),
+    ("Fotoğraf & Video", "video kurgu kamera lens inceleme türkiye"),
 ]
 
 
@@ -83,7 +122,7 @@ def is_business_contact_email(email: str) -> bool:
         return False
     if any(local.startswith(prefix) for prefix in EXCLUDED_LOCAL_PREFIXES):
         return False
-    if domain.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")):
+    if domain.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".mp4")):
         return False
     return True
 
@@ -92,7 +131,6 @@ def pick_best_contact_email(description: str) -> str | None:
     if not description:
         return None
 
-    # Prefer lines explicitly mentioning PR / collaboration / contact
     priority_keywords = (
         "iş birliği",
         "işbirliği",
@@ -111,17 +149,16 @@ def pick_best_contact_email(description: str) -> str | None:
         "eposta",
         "menajer",
         "ajans",
+        "collab",
     )
 
-    lines = description.splitlines()
-    for line in lines:
+    for line in description.splitlines():
         lower = line.lower()
         if any(k in lower for k in priority_keywords):
             for match in EMAIL_RE.findall(line):
                 if is_business_contact_email(match):
                     return match.strip().lower()
 
-    # Fallback: any valid public email in description
     for match in EMAIL_RE.findall(description):
         if is_business_contact_email(match):
             return match.strip().lower()
@@ -138,6 +175,53 @@ def extract_instagram_handle(description: str) -> str:
             if handle and len(handle) >= 3 and handle not in reserved:
                 return f"@{handle}"
     return ""
+
+
+def check_domain_mx(domain: str) -> tuple[str, bool]:
+    if domain in COMMON_VALID_DOMAINS:
+        return domain, True
+    try:
+        proc = subprocess.run(
+            ["nslookup", "-type=MX", domain],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=10,
+        )
+        out = proc.stdout.lower()
+        return domain, ("mail exchanger" in out or "mx preference" in out)
+    except Exception:  # noqa: BLE001
+        return domain, False
+
+
+def load_excluded_emails(paths: list[str]) -> set[str]:
+    excluded: set[str] = set()
+    for raw_path in paths:
+        p = Path(raw_path)
+        if not p.exists():
+            continue
+        text = p.read_text(encoding="utf-8-sig", errors="ignore")
+        if p.suffix.lower() == ".jsonl":
+            for line in text.splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    item = json.loads(line)
+                    if item.get("email"):
+                        excluded.add(str(item["email"]).strip().lower())
+                except json.JSONDecodeError:
+                    continue
+        elif p.suffix.lower() == ".csv":
+            with p.open("r", encoding="utf-8-sig", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    em = (row.get("email") or "").strip().lower()
+                    if em:
+                        excluded.add(em)
+        else:
+            for match in EMAIL_RE.findall(text):
+                excluded.add(match.strip().lower())
+    return excluded
 
 
 def search_category(
@@ -161,7 +245,7 @@ def search_category(
         text=True,
         encoding="utf-8",
         errors="ignore",
-        timeout=90,
+        timeout=120,
     )
     results: list[dict[str, object]] = []
     for raw_line in proc.stdout.splitlines():
@@ -220,8 +304,8 @@ def main() -> int:
     parser.add_argument(
         "--per-query",
         type=int,
-        default=12,
-        help="Kategori başına incelenecek maksimum video sayısı",
+        default=15,
+        help="Sorgu başına incelenecek maksimum video sayısı",
     )
     parser.add_argument(
         "--min-followers",
@@ -232,16 +316,31 @@ def main() -> int:
     parser.add_argument(
         "--max-followers",
         type=int,
-        default=1500000,
+        default=2000000,
         help="Maksimum takipçi/abone filtresi (0 = sınırsız)",
     )
     parser.add_argument(
         "--workers",
         type=int,
-        default=4,
+        default=6,
         help="Paralel arama iş parçacığı sayısı",
     )
+    parser.add_argument(
+        "--exclude",
+        nargs="*",
+        default=[],
+        help="Hariç tutulacak mevcut CSV/JSONL/TXT dosyaları",
+    )
+    parser.add_argument(
+        "--skip-mx",
+        action="store_true",
+        help="DNS MX doğrulamasını atla",
+    )
     args = parser.parse_args()
+
+    excluded_emails = load_excluded_emails(args.exclude)
+    if excluded_emails:
+        print(f"Hariç tutulan mevcut adres sayısı: {len(excluded_emails)}", flush=True)
 
     all_rows: list[dict[str, object]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
@@ -253,25 +352,25 @@ def main() -> int:
                 args.per_query,
                 args.min_followers,
                 args.max_followers,
-            ): cat
+            ): (cat, q)
             for cat, q in DEFAULT_QUERIES
         }
         for fut in concurrent.futures.as_completed(futures):
-            cat = futures[fut]
+            cat, q = futures[fut]
             try:
                 rows = fut.result()
-                print(f"[{cat}] {len(rows)} kamuya açık iş birliği e-postası bulundu")
+                print(f"[{cat}] ({q[:28]}...) -> {len(rows)} aday", flush=True)
                 all_rows.extend(rows)
             except Exception as exc:  # noqa: BLE001
-                print(f"[{cat}] uyarı: {exc}", file=sys.stderr)
+                print(f"[{cat}] uyarı: {exc}", file=sys.stderr, flush=True)
 
-    # Deduplicate by normalized email AND by channel source_url so the same creator is never emailed twice
+    # Deduplicate by normalized email AND channel source_url, skipping excluded addresses
     by_email: dict[str, dict[str, object]] = {}
     seen_channels: set[str] = set()
     for row in sorted(all_rows, key=lambda r: int(r["followers"]), reverse=True):
         email = str(row["email"]).lower()
         channel_key = str(row.get("source_url") or row.get("youtube_handle") or "").lower()
-        if email in by_email:
+        if email in excluded_emails or email in by_email:
             continue
         if channel_key and channel_key in seen_channels:
             continue
@@ -284,6 +383,20 @@ def main() -> int:
         key=lambda r: int(r["followers"]),
         reverse=True,
     )
+
+    if not args.skip_mx and deduped:
+        domains = sorted({str(r["email"]).split("@")[1].lower() for r in deduped})
+        valid_domains: set[str] = set()
+        dead_domains: list[str] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+            for dom, ok in pool.map(check_domain_mx, domains):
+                if ok:
+                    valid_domains.add(dom)
+                else:
+                    dead_domains.append(dom)
+        if dead_domains:
+            print(f"MX kaydı olmayan elenen alan adları ({len(dead_domains)}): {dead_domains}", flush=True)
+        deduped = [r for r in deduped if str(r["email"]).split("@")[1].lower() in valid_domains]
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -303,7 +416,7 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(deduped)
 
-    print(f"TOPLAM BENZERSİZ INFLUENCER: {len(deduped)} -> {out_path}")
+    print(f"TOPLAM YENİ & DOĞRULANMIŞ INFLUENCER: {len(deduped)} -> {out_path}", flush=True)
     return 0
 
 
