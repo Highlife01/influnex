@@ -97,6 +97,21 @@ async function assertPublicHost(hostname: string): Promise<void> {
 // Safe fetch
 // ---------------------------------------------------------------------------
 
+/** Decodes by Content-Type / <meta charset> (e.g. windows-1254 Turkish sites), UTF-8 by default. */
+export function decodeBody(buf: Buffer, contentType: string): string {
+  const fromHeader = contentType.match(/charset=([\w-]+)/i)?.[1];
+  let charset = fromHeader?.toLowerCase();
+  if (!charset) {
+    const head = buf.subarray(0, 4096).toString("latin1");
+    charset = head.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1]?.toLowerCase();
+  }
+  try {
+    return new TextDecoder(charset || "utf-8").decode(buf);
+  } catch {
+    return buf.toString("utf-8");
+  }
+}
+
 async function safeFetchText(
   startUrl: string,
   accept: string
@@ -149,7 +164,7 @@ async function safeFetchText(
       }
       reader.cancel().catch(() => undefined);
     }
-    const body = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString("utf-8");
+    const body = decodeBody(Buffer.concat(chunks.map((c) => Buffer.from(c))), contentType);
     return { finalUrl: check.normalizedUrl, status: res.status, contentType, body };
   }
   throw new BrandScanError("TOO_MANY_REDIRECTS", "Çok fazla yönlendirme.");

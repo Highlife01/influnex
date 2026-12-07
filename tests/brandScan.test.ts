@@ -19,6 +19,7 @@ import {
   analyzeBrandHtml,
   BrandScanError,
   buildSuggestions,
+  decodeBody,
   isPrivateOrReservedIp,
   isRootDisallowedByRobots,
   normalizeScanUrlInput,
@@ -96,6 +97,22 @@ describe("Brand Scan: SSRF safety, robots.txt, HTML analysis and API", () => {
     expect(s.detectedCategorySlug).toBeTruthy();
     expect(s.campaignIdeas.length).toBeGreaterThanOrEqual(3);
     expect(s.contentGaps.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("does not misclassify words that merely contain a short keyword (robotu != oto) and prefers the best-matching category", () => {
+    const html = `<html lang="tr"><head><title>Yemek Takımı, Kahve Makinesi, Mutfak, Sofra ve Küçük Ev Aletleri - Karaca</title>
+<meta name="description" content="Yemek takımları, kahve makinesi, mutfak robotu, tencere seti ve küçük ev aletleri"></head><body><h1>Mutfak ve Sofra Ürünleri</h1></body></html>`;
+    const s = buildSuggestions(analyzeBrandHtml(html, "https://www.karaca.com/"));
+    expect(s.detectedCategorySlug).toBe("ev-ve-dekorasyon");
+    expect(s.detectedCategorySlug).not.toBe("otomotiv");
+  });
+
+  it("decodes Turkish legacy charsets (windows-1254) from Content-Type or meta tags", () => {
+    const latin5 = Buffer.from([0x4b, 0xfc, 0xe7, 0xfc, 0x6b, 0x20, 0x45, 0x76]); // "Küçük Ev" in windows-1254
+    expect(decodeBody(latin5, "text/html; charset=windows-1254")).toBe("Küçük Ev");
+    const withMeta = Buffer.concat([Buffer.from('<meta charset="windows-1254">'), latin5]);
+    expect(decodeBody(withMeta, "text/html")).toContain("Küçük Ev");
+    expect(decodeBody(Buffer.from("Küçük", "utf-8"), "text/html; charset=utf-8")).toBe("Küçük");
   });
 
   it("returns an honest empty marketplace state and real price ranges only from provided profiles", () => {

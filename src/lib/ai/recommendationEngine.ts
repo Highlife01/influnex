@@ -78,7 +78,7 @@ export function parseNaturalLanguageSearchIntent(
   }
 
   const categoryAliases: Array<{ keywords: string[]; slug: string }> = [
-    { keywords: ["otomobil", "otomotiv", "araba", "arac", "oto", "car", "automotive"], slug: "otomotiv" },
+    { keywords: ["otomobil", "otomotiv", "araba", "arac", "araclar", "oto", "car", "automotive"], slug: "otomotiv" },
     { keywords: ["moda", "giyim", "kombin", "tekstil", "fashion"], slug: "moda" },
     { keywords: ["guzellik", "cilt", "bakim", "beauty", "skincare"], slug: "guzellik" },
     { keywords: ["kozmetik", "makyaj", "makeup", "cosmetics"], slug: "kozmetik" },
@@ -86,19 +86,34 @@ export function parseNaturalLanguageSearchIntent(
     { keywords: ["yemek", "gastronomi", "restoran", "kafe", "lezzet", "food"], slug: "yemek-ve-gastronomi" },
     { keywords: ["seyahat", "otel", "gezi", "turizm", "travel"], slug: "seyahat" },
     { keywords: ["spor", "fitness", "antrenman"], slug: "spor-ve-fitness" },
-    { keywords: ["eticaret", "e-ticaret", "magaza", "urun"], slug: "e-ticaret" },
+    { keywords: ["saglikli", "vitamin", "takviye", "protein", "supplement", "diyet"], slug: "saglikli-yasam" },
+    { keywords: ["mutfak", "sofra", "tencere", "dekorasyon", "mobilya", "ev", "aletleri", "ev-ve-dekorasyon"], slug: "ev-ve-dekorasyon" },
+    { keywords: ["eticaret", "e-ticaret", "ticaret", "magaza", "urun"], slug: "e-ticaret" },
     { keywords: ["ugc"], slug: "ugc-icerik-uretimi" },
   ];
 
+  // Word-aware matching: short keywords must match a whole word ("oto" must not match "robotu"),
+  // longer keywords may match a word prefix (Turkish suffixes: "otomobiller", "kozmetikleri").
+  // The category with the most distinct matched keywords wins (ties keep list order).
+  const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  const keywordMatches = (kw: string): boolean => {
+    if (kw.includes("-")) return normalized.includes(kw);
+    return tokens.some((t) => t === kw || (kw.length >= 5 && t.startsWith(kw)));
+  };
+
   let detectedCategorySlug: string | undefined;
   let detectedCategoryName: string | undefined;
+  let bestScore = 0;
   for (const alias of categoryAliases) {
-    if (alias.keywords.some((kw) => normalized.includes(kw))) {
+    const score = alias.keywords.filter(keywordMatches).length;
+    if (score > bestScore) {
+      bestScore = score;
       detectedCategorySlug = alias.slug;
-      const cat = INITIAL_CATEGORIES.find((c) => c.slugTr === alias.slug);
-      detectedCategoryName = cat?.nameTr;
-      break;
     }
+  }
+  if (detectedCategorySlug) {
+    const cat = INITIAL_CATEGORIES.find((c) => c.slugTr === detectedCategorySlug);
+    detectedCategoryName = cat?.nameTr;
   }
 
   let detectedPlatform: SupportedPlatform | undefined;
