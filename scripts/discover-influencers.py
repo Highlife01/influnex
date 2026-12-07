@@ -19,8 +19,12 @@ import sys
 from pathlib import Path
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
-IG_RE = re.compile(
-    r"(?:https?://(?:www\.)?instagram\.com/|instagram\s*[:\-]\s*@?)([A-Za-z0-9._]{3,30})",
+IG_URL_RE = re.compile(
+    r"https?://(?:www\.)?instagram\.com/([A-Za-z0-9._]{3,30})",
+    re.IGNORECASE,
+)
+IG_TEXT_RE = re.compile(
+    r"instagram\s*[:\-]\s*@([A-Za-z0-9._]{3,30})",
     re.IGNORECASE,
 )
 
@@ -127,10 +131,12 @@ def pick_best_contact_email(description: str) -> str | None:
 def extract_instagram_handle(description: str) -> str:
     if not description:
         return ""
-    for match in IG_RE.findall(description):
-        handle = match.strip().strip("/").lower()
-        if handle and handle not in {"p", "reel", "reels", "stories", "explore", "tv"}:
-            return f"@{handle}"
+    reserved = {"p", "reel", "reels", "stories", "explore", "tv", "http", "https", "www"}
+    for pattern in (IG_URL_RE, IG_TEXT_RE):
+        for match in pattern.findall(description):
+            handle = match.strip().strip("./").lower()
+            if handle and len(handle) >= 3 and handle not in reserved:
+                return f"@{handle}"
     return ""
 
 
@@ -259,13 +265,19 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001
                 print(f"[{cat}] uyarı: {exc}", file=sys.stderr)
 
-    # Deduplicate by normalized email, keeping highest follower record
+    # Deduplicate by normalized email AND by channel source_url so the same creator is never emailed twice
     by_email: dict[str, dict[str, object]] = {}
-    for row in all_rows:
+    seen_channels: set[str] = set()
+    for row in sorted(all_rows, key=lambda r: int(r["followers"]), reverse=True):
         email = str(row["email"]).lower()
-        existing = by_email.get(email)
-        if not existing or int(row["followers"]) > int(existing["followers"]):
-            by_email[email] = row
+        channel_key = str(row.get("source_url") or row.get("youtube_handle") or "").lower()
+        if email in by_email:
+            continue
+        if channel_key and channel_key in seen_channels:
+            continue
+        by_email[email] = row
+        if channel_key:
+            seen_channels.add(channel_key)
 
     deduped = sorted(
         by_email.values(),
