@@ -4,6 +4,8 @@ InfluNex Kurucu Influencer Davet E-Posta Aracı
 - Kimlik bilgilerini yalnızca .env.local veya ortam değişkenlerinden okur (kodda şifre tutulmaz).
 - Varsayılan olarak --dry-run (gönderimsiz önizleme) çalışır; gerçek gönderim için --send gerekir.
 - JSONL gönderim günlüğü ile aynı adrese mükerrer gönderimi engeller.
+- Uzun listelerde bağlantı yenileme (her 20 mailde bir), --sender rotate (info/admin dengeli dağıtım)
+  ve kota/rate-limit korumasıyla güvenli devam ettirilebilir gönderim sağlar.
 """
 
 from __future__ import annotations
@@ -27,6 +29,17 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_ENV_FILE = ROOT_DIR / ".env.local"
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
+GENERIC_NAMES = {"", "içerik üreticisi", "icerik ureticisi", "creator", "influencer"}
+QUOTA_ERROR_MARKERS = (
+    "quota",
+    "rate limit",
+    "too many",
+    "exceeded",
+    "limit reached",
+    "daily",
+    "hourly",
+    "try again later",
+)
 
 
 def load_env_file(env_path: Path) -> None:
@@ -57,42 +70,67 @@ def build_invitation_email(
     sender_email: str = "info@influnex.com.tr",
     sender_name: str = "InfluNex",
 ) -> EmailMessage:
-    clean_name = name.strip() or "İçerik Üreticisi"
-    clean_platform = platform.strip() or "sosyal medya"
-    clean_category = category.strip() or "dijital içerik"
+    clean_name = name.strip()
+    is_personalized = clean_name.lower() not in GENERIC_NAMES
+    clean_platform = platform.strip()
+    clean_category = category.strip()
     clean_handle = handle.strip()
     handle_suffix = f" ({clean_handle})" if clean_handle else ""
 
-    subject = (
-        f"{clean_name}, markalardan doğrudan iş birliği teklifi almak ister misin? — InfluNex"
-    )
+    if is_personalized:
+        subject = (
+            f"{clean_name}, markalardan doğrudan iş birliği teklifi almak ister misin? — InfluNex"
+        )
+        greeting_plain = f"Merhaba {clean_name},"
+        greeting_html = f"Merhaba <strong>{html.escape(clean_name)}</strong>,"
+        plat_label = clean_platform or "sosyal medya"
+        cat_label = clean_category or "dijital içerik"
+        intro_plain = (
+            f"{plat_label}{handle_suffix} üzerindeki {cat_label} içeriklerini inceledik ve yeni yayına aldığımız "
+            f"InfluNex (https://www.influnex.com.tr) platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik."
+        )
+        intro_html = (
+            f"<strong>{html.escape(plat_label + handle_suffix)}</strong> üzerindeki "
+            f"<strong>{html.escape(cat_label)}</strong> içeriklerini inceledik ve yeni yayına aldığımız "
+            f'<a href="https://www.influnex.com.tr" style="color:#4338ca;font-weight:600;text-decoration:none;">InfluNex</a> '
+            f"platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik."
+        )
+    else:
+        subject = (
+            "Markalardan doğrudan iş birliği teklifi almak ister misiniz? — InfluNex Kurucu Daveti"
+        )
+        greeting_plain = "Merhaba,"
+        greeting_html = "Merhaba,"
+        intro_plain = (
+            "Sosyal medya içeriklerinizi ve dijital çalışmalarınızı inceledik; yeni yayına aldığımız "
+            "InfluNex (https://www.influnex.com.tr) platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik."
+        )
+        intro_html = (
+            "Sosyal medya içeriklerinizi ve dijital çalışmalarınızı inceledik; yeni yayına aldığımız "
+            '<a href="https://www.influnex.com.tr" style="color:#4338ca;font-weight:600;text-decoration:none;">InfluNex</a> '
+            "platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik."
+        )
 
     plain_text = (
-        f"Merhaba {clean_name},\n\n"
-        f"{clean_platform}{handle_suffix} üzerindeki {clean_category} içeriklerini inceledik ve yeni yayına aldığımız "
-        f"InfluNex (https://www.influnex.com.tr) platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik.\n\n"
+        f"{greeting_plain}\n\n"
+        f"{intro_plain}\n\n"
         f"InfluNex yayıncılar için neden farklı?\n"
         f"- Üyelik ve listeleme tamamen ücretsiz (aylık aidat veya abonelik yok)\n"
         f"- %85 net üretici kazancı (yalnızca tamamlanan işlerde %15 platform hizmet bedeli)\n"
         f"- Güvenli ödeme akışı: Marka ödemesi iş başlamadan kayıt altına alınır\n"
-        f"- Tam kontrol sende: Reels, Story, TikTok, YouTube veya UGC paket fiyatını, teslim süreni ve revizyon hakkını kendin belirlersin\n\n"
+        f"- Tam kontrol sizde: Reels, Story, TikTok, YouTube veya UGC paket fiyatını, teslim süresini ve revizyon hakkını kendiniz belirlersiniz\n\n"
         f"Kurucu dönemde profilini oluşturan üreticiler kategori ve şehir vitrinlerinde öncelikli olarak öne çıkıyor.\n"
-        f"Ücretsiz profilini 2 dakikada inceleyip açabilirsin:\n"
+        f"Ücretsiz profilinizi 2 dakikada inceleyip açabilirsiniz:\n"
         f"https://www.influnex.com.tr/tr/kayit?role=CREATOR\n\n"
-        f"Soruların veya iş birliği taleplerin için bu e-postayı doğrudan yanıtlayabilir ya da aşağıdaki adreslerden bize ulaşabilirsin:\n"
+        f"Sorularınız veya iş birliği talepleriniz için bu e-postayı doğrudan yanıtlayabilir ya da aşağıdaki adreslerden bize ulaşabilirsiniz:\n"
         f"- Genel & İş Birliği: info@influnex.com.tr\n"
         f"- Yönetim & Doğrulama: admin@influnex.com.tr\n\n"
-        f"Bu tür iş birliği davetlerini almak istemiyorsan kısaca yanıt vererek belirtmen yeterli, listemizden hemen çıkarırız.\n\n"
+        f"Bu tür iş birliği davetlerini almak istemiyorsanız kısaca yanıt vererek belirtmeniz yeterli, listemizden hemen çıkarırız.\n\n"
         f"Sevgiler,\n"
         f"InfluNex Ekibi\n"
         f"https://www.influnex.com.tr\n"
         f"info@influnex.com.tr | admin@influnex.com.tr\n"
     )
-
-    esc_name = html.escape(clean_name)
-    esc_platform = html.escape(clean_platform)
-    esc_category = html.escape(clean_category)
-    esc_handle_suffix = html.escape(handle_suffix)
 
     html_body = f"""<!doctype html>
 <html lang="tr">
@@ -118,12 +156,8 @@ def build_invitation_email(
             </tr>
             <tr>
               <td style="padding:28px;font-size:15px;line-height:1.65;color:#1e293b;">
-                <p style="margin:0 0 14px;">Merhaba <strong>{esc_name}</strong>,</p>
-                <p style="margin:0 0 16px;">
-                  <strong>{esc_platform}{esc_handle_suffix}</strong> üzerindeki <strong>{esc_category}</strong> içeriklerini inceledik ve yeni yayına aldığımız
-                  <a href="https://www.influnex.com.tr" style="color:#4338ca;font-weight:600;text-decoration:none;">InfluNex</a>
-                  platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik.
-                </p>
+                <p style="margin:0 0 14px;">{greeting_html}</p>
+                <p style="margin:0 0 16px;">{intro_html}</p>
 
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
                   <tr>
@@ -135,7 +169,7 @@ def build_invitation_email(
                         <li><strong>Üyelik ve listeleme tamamen ücretsiz:</strong> Aylık aidat veya abonelik ücreti yok.</li>
                         <li><strong>%85 net üretici kazancı:</strong> Yalnızca tamamlanan işlerde %15 platform hizmet bedeli uygulanır.</li>
                         <li><strong>Güvenli ödeme akışı:</strong> Marka ödemesi iş başlamadan kayıt altına alınır.</li>
-                        <li><strong>Tam kontrol sende:</strong> Reels, Story, TikTok, YouTube veya UGC paket fiyatını, teslim süreni ve revizyon hakkını kendin belirlersin.</li>
+                        <li><strong>Tam kontrol sizde:</strong> Reels, Story, TikTok, YouTube veya UGC paket fiyatını, teslim süresini ve revizyon hakkını kendiniz belirlersiniz.</li>
                       </ul>
                     </td>
                   </tr>
@@ -143,7 +177,7 @@ def build_invitation_email(
 
                 <p style="margin:0 0 22px;">
                   Kurucu dönemde profilini oluşturan üreticiler kategori ve şehir vitrinlerinde öncelikli olarak öne çıkıyor.
-                  Ücretsiz profilini 2 dakikada inceleyip oluşturabilirsin:
+                  Ücretsiz profilinizi 2 dakikada inceleyip oluşturabilirsiniz:
                 </p>
 
                 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
@@ -160,7 +194,7 @@ def build_invitation_email(
                   <tr>
                     <td>
                       <p style="margin:0 0 8px;">
-                        Soruların veya iş birliği taleplerin için bu e-postayı doğrudan yanıtlayabilir ya da bize ulaşabilirsin:
+                        Sorularınız veya iş birliği talepleriniz için bu e-postayı doğrudan yanıtlayabilir ya da bize ulaşabilirsiniz:
                       </p>
                       <p style="margin:0 0 6px;">
                         <strong>Genel &amp; İş Birliği:</strong>
@@ -171,7 +205,7 @@ def build_invitation_email(
                         <a href="mailto:admin@influnex.com.tr" style="color:#4338ca;text-decoration:none;">admin@influnex.com.tr</a>
                       </p>
                       <p style="margin:0 0 14px;font-size:12px;color:#64748b;">
-                        Bu tür iş birliği davetlerini almak istemiyorsan kısaca yanıt vererek belirtmen yeterli; listemizden hemen çıkarırız.
+                        Bu tür iş birliği davetlerini almak istemiyorsanız kısaca yanıt vererek belirtmeniz yeterli; listemizden hemen çıkarırız.
                       </p>
                       <p style="margin:0;color:#0f172a;">
                         Sevgiler,<br />
@@ -208,7 +242,7 @@ def build_invitation_email(
     return msg
 
 
-def get_smtp_credentials(sender_alias: str) -> tuple[str, int, bool, str, str]:
+def get_smtp_credentials(sender_alias: str) -> tuple[str, int, bool, str, str, str]:
     host = os.environ.get("INFLUNEX_SMTP_HOST", "mail.kurumsaleposta.com").strip()
     port = int(os.environ.get("INFLUNEX_SMTP_PORT", "465").strip())
     secure = os.environ.get("INFLUNEX_SMTP_SECURE", "true").strip().lower() != "false"
@@ -216,23 +250,25 @@ def get_smtp_credentials(sender_alias: str) -> tuple[str, int, bool, str, str]:
     if sender_alias == "admin":
         user = os.environ.get("INFLUNEX_SMTP_ADMIN_USER", "admin@influnex.com.tr").strip()
         password = os.environ.get("INFLUNEX_SMTP_ADMIN_PASS", "").strip()
+        display = "InfluNex Ekibi"
     else:
         user = os.environ.get("INFLUNEX_SMTP_USER", "info@influnex.com.tr").strip()
         password = os.environ.get("INFLUNEX_SMTP_PASS", "").strip()
+        display = "InfluNex"
 
     if not user or not password:
         raise RuntimeError(
             "SMTP kimlik bilgileri eksik. .env.local içinde INFLUNEX_SMTP_USER / INFLUNEX_SMTP_PASS tanımlayın."
         )
-    return host, port, secure, user, password
+    return host, port, secure, user, password, display
 
 
 def open_smtp_connection(host: str, port: int, secure: bool, user: str, password: str) -> smtplib.SMTP:
     ctx = ssl.create_default_context()
     if secure and port == 465:
-        conn: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx)
+        conn: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=25, context=ctx)
     else:
-        conn = smtplib.SMTP(host, port, timeout=20)
+        conn = smtplib.SMTP(host, port, timeout=25)
         conn.ehlo()
         conn.starttls(context=ctx)
         conn.ehlo()
@@ -262,21 +298,114 @@ def append_log(log_path: Path | None, record: dict[str, object]) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        fh.flush()
+
+
+def is_quota_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(marker in text for marker in QUOTA_ERROR_MARKERS)
+
+
+class SmtpPool:
+    def __init__(self, aliases: list[str], reconnect_every: int = 20) -> None:
+        self.aliases = list(aliases)
+        self.reconnect_every = max(5, reconnect_every)
+        self.conns: dict[str, smtplib.SMTP] = {}
+        self.counts: dict[str, int] = {a: 0 for a in aliases}
+        self.exhausted: set[str] = set()
+        self.creds = {a: get_smtp_credentials(a) for a in aliases}
+        self._cursor = 0
+
+    def next_available_alias(self) -> str | None:
+        active = [a for a in self.aliases if a not in self.exhausted]
+        if not active:
+            return None
+        alias = active[self._cursor % len(active)]
+        self._cursor += 1
+        return alias
+
+    def get_conn(self, alias: str) -> smtplib.SMTP:
+        if alias in self.conns and self.counts[alias] >= self.reconnect_every:
+            self.close_alias(alias)
+        if alias not in self.conns:
+            host, port, secure, user, password, _ = self.creds[alias]
+            self.conns[alias] = open_smtp_connection(host, port, secure, user, password)
+            self.counts[alias] = 0
+        return self.conns[alias]
+
+    def close_alias(self, alias: str) -> None:
+        conn = self.conns.pop(alias, None)
+        if conn is not None:
+            try:
+                conn.quit()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def close_all(self) -> None:
+        for alias in list(self.conns.keys()):
+            self.close_alias(alias)
+
+    def send_with_failover(self, recipient: dict[str, str]) -> tuple[str, str]:
+        tried: set[str] = set()
+        last_exc: Exception | None = None
+        while True:
+            alias = self.next_available_alias()
+            if alias is None or alias in tried:
+                break
+            tried.add(alias)
+            _, _, _, sender_email, _, sender_name = self.creds[alias]
+            msg = build_invitation_email(
+                recipient_email=recipient["email"],
+                name=recipient["name"],
+                platform=recipient["platform"],
+                category=recipient["category"],
+                handle=recipient["handle"],
+                sender_email=sender_email,
+                sender_name=sender_name,
+            )
+            for attempt in range(2):
+                try:
+                    conn = self.get_conn(alias)
+                    conn.send_message(msg)
+                    self.counts[alias] += 1
+                    return sender_email, str(msg["Message-ID"])
+                except (smtplib.SMTPServerDisconnected, ConnectionResetError, TimeoutError) as exc:
+                    last_exc = exc
+                    self.close_alias(alias)
+                    if attempt == 0:
+                        time.sleep(2.0)
+                        continue
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    self.close_alias(alias)
+                    if is_quota_error(exc):
+                        self.exhausted.add(alias)
+                        print(f"[KOTA UYARISI] {sender_email} geçici limite ulaştı: {exc}", file=sys.stderr, flush=True)
+                    break
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("Aktif SMTP gönderici kalmadı (tüm hesaplar geçici kota sınırında).")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="InfluNex Kurucu Influencer Davet E-Posta Aracı")
     parser.add_argument("--env", default=str(DEFAULT_ENV_FILE), help="Ortam dosyası yolu (.env.local)")
-    parser.add_argument("--sender", choices=["info", "admin"], default="info", help="Gönderici hesap (info veya admin)")
+    parser.add_argument(
+        "--sender",
+        choices=["info", "admin", "rotate"],
+        default="info",
+        help="Gönderici hesap (info, admin veya rotate=info+admin dengeli)",
+    )
     parser.add_argument("--to", help="Tekil alıcı e-posta adresi")
-    parser.add_argument("--name", default="İçerik Üreticisi", help="Tekil alıcı adı")
-    parser.add_argument("--platform", default="Instagram", help="Tekil alıcı platformu")
-    parser.add_argument("--category", default="Dijital İçerik", help="Tekil alıcı kategorisi")
+    parser.add_argument("--name", default="", help="Tekil alıcı adı")
+    parser.add_argument("--platform", default="", help="Tekil alıcı platformu")
+    parser.add_argument("--category", default="", help="Tekil alıcı kategorisi")
     parser.add_argument("--handle", default="", help="Tekil alıcı kullanıcı adı (@...)")
     parser.add_argument("--csv", help="Toplu gönderim CSV yolu (email,name,platform,category,handle)")
     parser.add_argument("--log", help="Gönderim günlüğü JSONL dosya yolu (mükerrer gönderimi engeller)")
-    parser.add_argument("--delay", type=float, default=8.0, help="Toplu gönderimde iki e-posta arası bekleme (sn)")
-    parser.add_argument("--limit", type=int, default=30, help="Tek seferde gönderilecek maksimum e-posta sayısı")
+    parser.add_argument("--delay", type=float, default=6.0, help="Toplu gönderimde iki e-posta arası bekleme (sn)")
+    parser.add_argument("--limit", type=int, default=100, help="Tek seferde gönderilecek maksimum e-posta sayısı")
+    parser.add_argument("--reconnect-every", type=int, default=20, help="Kaç e-postada bir SMTP oturumu yenilensin")
     parser.add_argument("--send", action="store_true", help="Gerçek SMTP gönderimini başlatır (yoksa dry-run)")
     args = parser.parse_args()
 
@@ -307,8 +436,8 @@ def main() -> int:
                     {
                         "email": email,
                         "name": (row.get("name") or "").strip(),
-                        "platform": (row.get("platform") or "Instagram").strip(),
-                        "category": (row.get("category") or "Dijital İçerik").strip(),
+                        "platform": (row.get("platform") or "").strip(),
+                        "category": (row.get("category") or "").strip(),
                         "handle": (row.get("handle") or "").strip(),
                     }
                 )
@@ -327,52 +456,54 @@ def main() -> int:
             print(f"[ATLANDI - GEÇERSİZ E-POSTA] {r['email']}")
             continue
         if norm in already_sent or norm in seen_now:
-            print(f"[ATLANDI - DAHA ÖNCE GÖNDERİLDİ/MÜKERRER] {r['email']}")
             continue
         seen_now.add(norm)
         deduped.append(r)
 
     target_batch = deduped[: max(1, args.limit)]
+    remaining_after = max(0, len(deduped) - len(target_batch))
     if not target_batch:
-        print("Gönderilecek geçerli yeni alıcı bulunamadı.")
+        print("Gönderilecek geçerli yeni alıcı bulunamadı (tümü daha önce gönderilmiş).")
         return 0
 
-    host, port, secure, sender_email, password = get_smtp_credentials(args.sender)
-    sender_name = "InfluNex Yönetim" if args.sender == "admin" else "InfluNex"
+    aliases = ["info", "admin"] if args.sender == "rotate" else [args.sender]
 
     if not args.send:
-        print(f"DRY-RUN MODU ({len(target_batch)} alıcı, gönderici: {sender_email}):")
-        for idx, r in enumerate(target_batch, start=1):
+        first_email = get_smtp_credentials(aliases[0])[3]
+        print(
+            f"DRY-RUN MODU ({len(target_batch)} alıcı, kalan={remaining_after}, mod={args.sender}, ilk gönderici={first_email}):"
+        )
+        for idx, r in enumerate(target_batch[:10], start=1):
             msg = build_invitation_email(
                 recipient_email=r["email"],
                 name=r["name"],
                 platform=r["platform"],
                 category=r["category"],
                 handle=r["handle"],
-                sender_email=sender_email,
-                sender_name=sender_name,
+                sender_email=first_email,
             )
             print(f"  {idx}. TO={r['email']} | SUBJECT={msg['Subject']}")
+        if len(target_batch) > 10:
+            print(f"  ... (+{len(target_batch) - 10} alıcı daha)")
         print("Gerçek gönderim için --send bayrağını ekleyin.")
         return 0
 
+    pool = SmtpPool(aliases=aliases, reconnect_every=args.reconnect_every)
     sent_count = 0
     failed_count = 0
-    with open_smtp_connection(host, port, secure, sender_email, password) as conn:
+    consecutive_errors = 0
+    stopped_by_quota = False
+
+    try:
         for idx, r in enumerate(target_batch, start=1):
-            msg = build_invitation_email(
-                recipient_email=r["email"],
-                name=r["name"],
-                platform=r["platform"],
-                category=r["category"],
-                handle=r["handle"],
-                sender_email=sender_email,
-                sender_name=sender_name,
-            )
             try:
-                conn.send_message(msg)
+                sender_email, msg_id = pool.send_with_failover(r)
                 sent_count += 1
-                print(f"[GÖNDERİLDİ {idx}/{len(target_batch)}] {r['email']} (Message-ID: {msg['Message-ID']})")
+                consecutive_errors = 0
+                print(
+                    f"[GÖNDERİLDİ {idx}/{len(target_batch)}] ({sender_email}) -> {r['email']} ({msg_id})",
+                    flush=True,
+                )
                 append_log(
                     log_path,
                     {
@@ -381,28 +512,46 @@ def main() -> int:
                         "sender": sender_email,
                         "email": r["email"],
                         "name": r["name"],
-                        "messageId": msg["Message-ID"],
+                        "messageId": msg_id,
                     },
                 )
             except Exception as exc:  # noqa: BLE001
                 failed_count += 1
-                print(f"[HATA {idx}/{len(target_batch)}] {r['email']}: {exc}", file=sys.stderr)
+                consecutive_errors += 1
+                print(
+                    f"[HATA {idx}/{len(target_batch)}] {r['email']}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 append_log(
                     log_path,
                     {
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "status": "FAILED",
-                        "sender": sender_email,
                         "email": r["email"],
                         "error": str(exc),
                     },
                 )
+                if pool.next_available_alias() is None or consecutive_errors >= 5:
+                    stopped_by_quota = True
+                    print(
+                        "[DURAKLATILDI] SMTP kota sınırına veya ardışık hata eşiğine ulaşıldı. Kalan alıcılar sent-log.jsonl sayesinde kaldığı yerden güvenle devam ettirilebilir.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    break
 
             if idx < len(target_batch) and args.delay > 0:
                 time.sleep(args.delay)
+    finally:
+        pool.close_all()
 
-    print(f"ÖZET: Gönderilen={sent_count}, Hatalı={failed_count}")
-    return 0 if failed_count == 0 else 2
+    not_attempted = len(target_batch) - sent_count - failed_count + remaining_after
+    print(
+        f"ÖZET: Gönderilen={sent_count}, Hatalı={failed_count}, Kalan={not_attempted}, KotaDurdurdu={stopped_by_quota}",
+        flush=True,
+    )
+    return 0 if failed_count == 0 and not stopped_by_quota else 2
 
 
 if __name__ == "__main__":
