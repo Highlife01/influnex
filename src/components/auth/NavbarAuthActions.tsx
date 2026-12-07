@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { onAuthStateChanged, signOut } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
 import { Crown, LayoutDashboard, LogOut } from "lucide-react";
 import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import {
+  getInfluNexAuth,
+  getInfluNexFirestore,
+} from "@/lib/firebase/client";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import type { SupportedLocale } from "@/lib/types/domain";
@@ -37,14 +41,36 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
         : "ADVERTISER";
 
       if (!superMatch) {
+        let claimResolved = false;
         try {
           const token = await fbUser.getIdTokenResult();
           const claimRole = token.claims.role;
-          if (claimRole === "ADMIN") resolvedRole = "ADMIN";
-          else if (claimRole === "CREATOR") resolvedRole = "CREATOR";
-          else if (claimRole === "ADVERTISER") resolvedRole = "ADVERTISER";
+          if (claimRole === "ADMIN") {
+            resolvedRole = "ADMIN";
+            claimResolved = true;
+          } else if (claimRole === "CREATOR") {
+            resolvedRole = "CREATOR";
+            claimResolved = true;
+          } else if (claimRole === "ADVERTISER") {
+            resolvedRole = "ADVERTISER";
+            claimResolved = true;
+          }
         } catch {
-          // keep default
+          // fall through to Firestore profile lookup
+        }
+
+        if (!claimResolved) {
+          try {
+            const userSnap = await getDoc(
+              doc(getInfluNexFirestore(), "influnex_users", fbUser.uid)
+            );
+            const storedRole = userSnap.data()?.role;
+            if (storedRole === "CREATOR" || storedRole === "ADVERTISER") {
+              resolvedRole = storedRole;
+            }
+          } catch {
+            // keep safe default
+          }
         }
       }
 

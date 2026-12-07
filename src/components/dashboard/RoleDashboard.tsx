@@ -26,19 +26,24 @@ import {
   Crown,
   Database,
   Download,
+  ExternalLink,
   FileCheck2,
   Globe,
   LayoutDashboard,
   Lock,
   LogOut,
   Megaphone,
+  Menu,
   Package,
   PlusCircle,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  UserCheck,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
@@ -52,6 +57,7 @@ import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { AdminCampaignsSection } from "./AdminCampaignsSection";
 import { AdminCreatorsSection } from "./AdminCreatorsSection";
 import { AdminLedgerSection } from "./AdminLedgerSection";
+import { AdminMembersSection } from "./AdminMembersSection";
 import { AdminPackagesSection } from "./AdminPackagesSection";
 import { AdminSeoSection } from "./AdminSeoSection";
 import { AdvertiserCockpitView } from "./AdvertiserCockpitView";
@@ -64,6 +70,7 @@ import {
   type RealCreatorItem,
   type RealCreatorServiceItem,
   type RealLedgerOrder,
+  type RegisteredMemberItem,
   type RoleDashboardProps,
   VERIFIED_REAL_CREATORS,
   VERIFIED_REAL_SERVICES,
@@ -93,6 +100,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [checking, setChecking] = useState(true);
   const [activeViewRole, setActiveViewRole] = useState<WorkspaceRole>(role);
   const [activeTab, setActiveTab] = useState<string>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [syncingWorkspace, setSyncingWorkspace] = useState(false);
+  const [lastSyncLabel, setLastSyncLabel] = useState<string>("");
+  const [registeredMembers, setRegisteredMembers] = useState<
+    RegisteredMemberItem[]
+  >([]);
 
   const [adminCreators, setAdminCreators] = useState<RealCreatorItem[]>(
     VERIFIED_REAL_CREATORS
@@ -208,6 +221,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function syncRemoteWorkspace(activeUser: User) {
+    setSyncingWorkspace(true);
     try {
       const idToken = await activeUser.getIdToken();
       const res = await fetch("/api/v1/admin/workspace", {
@@ -220,6 +234,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         creators?: Partial<RealCreatorItem>[];
         privateEmails?: Record<string, string>;
         services?: Partial<RealCreatorServiceItem & { priceMinorUnits?: number }>[];
+        users?: Record<string, unknown>[];
       };
       setLedgerOrders(normalizeRemoteOrders(payload.orders || []));
       setAdminCampaigns(normalizeRemoteCampaigns(payload.campaigns || []));
@@ -232,8 +247,39 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       if (payload.services && payload.services.length > 0) {
         setCreatorServices(mergeRemoteServices(payload.services));
       }
+      if (Array.isArray(payload.users)) {
+        setRegisteredMembers(
+          payload.users.map((u) => {
+            const rawRole = String(u.role || "ADVERTISER");
+            const safeRole: RegisteredMemberItem["role"] =
+              rawRole === "ADMIN" || rawRole === "CREATOR"
+                ? rawRole
+                : "ADVERTISER";
+            return {
+              uid: String(u.uid || u.id || ""),
+              displayName: String(u.displayName || ""),
+              email: String(u.email || ""),
+              role: safeRole,
+              citySlug: String(u.citySlug || ""),
+              primaryCategory: String(u.primaryCategory || ""),
+              creatorMode: String(u.creatorMode || ""),
+              socialHandle: String(u.socialHandle || ""),
+              createdAt: String(u.createdAt || ""),
+            };
+          })
+        );
+      }
+      setLastSyncLabel(
+        new Date().toLocaleTimeString("tr-TR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        })
+      );
     } catch {
       // keep current state if network request fails
+    } finally {
+      setSyncingWorkspace(false);
     }
   }
 
@@ -1075,6 +1121,114 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
+  async function handlePublishMemberAsCreator(member: RegisteredMemberItem) {
+    const trMap: Record<string, string> = {
+      ç: "c",
+      ğ: "g",
+      ı: "i",
+      ö: "o",
+      ş: "s",
+      ü: "u",
+    };
+    const rawBase =
+      member.socialHandle ||
+      member.displayName ||
+      (member.email.split("@")[0] ?? member.uid);
+    const cleanUsername =
+      rawBase
+        .trim()
+        .toLowerCase()
+        .replace(/^@/, "")
+        .replace(/[çğıöşü]/g, (c) => trMap[c] || c)
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || `creator-${member.uid.slice(0, 8).toLowerCase()}`;
+
+    const cityObj = INITIAL_CITIES.find((c) => c.slug === member.citySlug);
+    const catObj = INITIAL_CATEGORIES.find(
+      (c) => c.slugTr === member.primaryCategory
+    );
+    const cityNameTr = cityObj?.nameTr || "İstanbul";
+    const citySlug = cityObj?.slug || "istanbul";
+    const catSlug = catObj?.slugTr || "guzellik";
+    const catName = catObj?.nameTr || "Güzellik & Kozmetik";
+    const platform: RealCreatorItem["platform"] =
+      member.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
+    const cleanSocial = member.socialHandle.trim().replace(/^@/, "");
+
+    const newItem: RealCreatorItem = {
+      id: member.uid,
+      name: member.displayName || cleanUsername,
+      handle: `@${cleanUsername}`,
+      username: cleanUsername,
+      city: cityNameTr,
+      category: catName,
+      platform,
+      followers: 1000,
+      erPercent: 4.5,
+      isLeader: false,
+      email: member.email,
+      socialUrl: cleanSocial
+        ? `https://www.instagram.com/${cleanSocial}/`
+        : `https://www.instagram.com/${cleanUsername}/`,
+      status: "APPROVED",
+    };
+
+    setAdminCreators((prev) =>
+      prev.some((c) => c.id === newItem.id) ? prev : [newItem, ...prev]
+    );
+
+    await postAdminWorkspace({
+      action: "UPSERT_CREATOR",
+      creator: {
+        id: newItem.id,
+        displayName: newItem.name,
+        username: newItem.username,
+        socialProfileUrl: newItem.socialUrl,
+        citySlug,
+        cityNameTr,
+        categorySlugs: [catSlug],
+        platforms: [platform],
+        primaryPlatform: platform,
+        totalFollowers: 1000,
+        averageEngagementRate: 4.5,
+        startingPriceMinorUnits: 200_000,
+        headlineTr: `${cityNameTr} ${catName} İçerik Üreticisi`,
+        bioTr: `${newItem.name} (@${newItem.username}), ${cityNameTr} merkezli onaylı içerik üreticisi.`,
+        avatarUrl:
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+        offersUgc: member.creatorMode !== "INFLUENCER_ONLY",
+        isInfluencerLeader: false,
+        status: "APPROVED",
+      },
+    });
+    if (member.email) {
+      await postAdminWorkspace({
+        action: "UPSERT_CREATOR_EMAIL",
+        creatorId: newItem.id,
+        privateEmail: member.email,
+      });
+    }
+    pushLog(`${newItem.name} (@${newItem.username}) canlı vitrine alındı.`);
+  }
+
+  async function handleDeleteMember(uid: string) {
+    const target = registeredMembers.find((m) => m.uid === uid);
+    setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
+    await postAdminWorkspace({ action: "DELETE_USER", userId: uid });
+    pushLog(`${target?.displayName || target?.email || uid} üye kaydı silindi.`);
+  }
+
+  async function handleManualRefresh() {
+    if (!user) return;
+    if (verifiedAdmin) {
+      await syncRemoteWorkspace(user);
+      pushLog("Canlı Firestore verileri güncellendi.");
+    } else {
+      await syncUserFirestoreWorkspace(user);
+    }
+  }
+
   const totalLedgerGrossMinor = ledgerOrders.reduce(
     (acc, o) => acc + o.grossTl * 100,
     0
@@ -1231,662 +1385,940 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     );
   }
 
-  return (
-    <main className="min-h-[82vh] bg-slate-100/80 pb-16">
-      {verifiedAdmin ? (
-        <div className="border-b border-slate-800 bg-slate-950 text-white">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1 font-extrabold text-amber-300 ring-1 ring-amber-400/30">
-                <Crown size={14} />
-                Süperadmin: {SUPER_ADMIN_EMAIL}
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 font-bold text-emerald-300">
-                <ShieldCheck size={13} />
-                Canlı Sistem • Firebase Doğrulamalı
-              </span>
-              {activeEmail ? (
-                <span className="rounded-full bg-white/10 px-3 py-1 font-semibold text-slate-200">
-                  Açık Oturum: {activeEmail}
-                </span>
-              ) : null}
-            </div>
+  const adminNavItems = [
+    {
+      id: "overview",
+      label: "Genel Bakış",
+      badge: "",
+      Icon: LayoutDashboard,
+    },
+    {
+      id: "members",
+      label: "Kayıtlı Üyeler",
+      badge: String(registeredMembers.length),
+      Icon: UserCheck,
+    },
+    {
+      id: "verifications",
+      label: "Influencer Vitrini",
+      badge: String(adminCreators.length),
+      Icon: Users,
+    },
+    {
+      id: "ledger",
+      label: "Sipariş & Muhasebe",
+      badge: String(ledgerOrders.length),
+      Icon: CreditCard,
+    },
+    {
+      id: "campaigns",
+      label: "Marka Kampanyaları",
+      badge: String(adminCampaigns.length),
+      Icon: Megaphone,
+    },
+    {
+      id: "packages",
+      label: "Hizmet Paketleri",
+      badge: String(creatorServices.length),
+      Icon: Package,
+    },
+    {
+      id: "seo",
+      label: "81 İl SEO Yönetimi",
+      badge: "81",
+      Icon: Globe,
+    },
+  ];
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400">
-                Panel Görünümü:
-              </span>
-              {(["ADMIN", "CREATOR", "ADVERTISER"] as const).map((r) => (
+  const activeSectionTitle =
+    activeViewRole === "ADMIN"
+      ? adminNavItems.find((n) => n.id === activeTab)?.label || "Genel Bakış"
+      : activeViewRole === "CREATOR"
+        ? activeTab === "packages"
+          ? "Hizmet Paketlerim"
+          : activeTab === "delivery"
+            ? "Siparişlerim & Teslim"
+            : "Yayıncı Özeti & Profilim"
+        : activeTab === "aibrief"
+          ? "Kampanya İlan Taslağı"
+          : "Marka & Kampanya Merkezi";
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-slate-950 text-slate-200">
+      <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+        <Link
+          href={`/${locale}`}
+          className="flex items-center gap-3 focus:outline-none"
+        >
+          <img
+            src="/icon-mark.png?v=2"
+            alt="InfluNex"
+            width={36}
+            height={36}
+            className="size-9 rounded-xl bg-white/10 object-contain p-1"
+          />
+          <div>
+            <p className="text-sm font-black tracking-tight text-white">
+              InfluNex
+            </p>
+            <p className="text-[11px] font-semibold text-emerald-400">
+              {activeViewRole === "ADMIN"
+                ? "Süperadmin Komuta"
+                : activeViewRole === "CREATOR"
+                  ? "Yayıncı Stüdyosu"
+                  : "Marka Kokpiti"}
+            </p>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+          aria-label="Menüyü Kapat"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <nav
+        aria-label="Panel menüsü"
+        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+      >
+        <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+          Yönetim Modülleri
+        </p>
+
+        {activeViewRole === "ADMIN" && verifiedAdmin ? (
+          adminNavItems.map(({ id, label, badge, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                  active
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon size={17} />
+                  {label}
+                </span>
+                {badge ? (
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-white/10 text-slate-300"
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })
+        ) : activeViewRole === "CREATOR" ? (
+          <>
+            {[
+              { id: "overview", label: "Özet & Profilim", badge: "", Icon: LayoutDashboard },
+              {
+                id: "packages",
+                label: "Hizmet Paketlerim",
+                badge: String(creatorServices.length),
+                Icon: PlusCircle,
+              },
+              {
+                id: "delivery",
+                label: "Siparişlerim & Teslim",
+                badge: String(ledgerOrders.length),
+                Icon: FileCheck2,
+              },
+            ].map(({ id, label, badge, Icon }) => {
+              const active = activeTab === id;
+              return (
                 <button
-                  key={r}
+                  key={id}
                   type="button"
                   onClick={() => {
-                    setActiveViewRole(r);
-                    setActiveTab("overview");
+                    setActiveTab(id);
+                    setMobileMenuOpen(false);
                   }}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition ${
-                    activeViewRole === r
-                      ? r === "ADMIN"
-                        ? "bg-amber-400 text-slate-950 shadow-xs"
-                        : r === "CREATOR"
-                          ? "bg-emerald-500 text-slate-950 shadow-xs"
-                          : "bg-indigo-500 text-white shadow-xs"
-                      : "bg-white/10 text-slate-300 hover:bg-white/20"
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-slate-300 hover:bg-white/5 hover:text-white"
                   }`}
                 >
-                  {r === "ADMIN"
-                    ? "👑 Süperadmin"
-                    : r === "CREATOR"
-                      ? "Influencer / Yayıncı (%85)"
-                      : "Marka / Reklamveren"}
+                  <span className="flex items-center gap-3">
+                    <Icon size={17} />
+                    {label}
+                  </span>
+                  {badge ? (
+                    <span className="rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-extrabold">
+                      {badge}
+                    </span>
+                  ) : null}
                 </button>
-              ))}
-            </div>
-          </div>
+              );
+            })}
+            <Link
+              href={`/${locale}/kampanyalar`}
+              className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5 hover:text-white"
+            >
+              <Compass size={17} />
+              Açık Kampanyaları Keşfet
+            </Link>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("overview");
+                setMobileMenuOpen(false);
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                activeTab === "overview"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <LayoutDashboard size={17} />
+              Kampanya &amp; Sipariş Özeti
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("aibrief");
+                setMobileMenuOpen(false);
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
+                activeTab === "aibrief"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <Sparkles size={17} />
+              Kampanya İlan Taslağı
+            </button>
+            <Link
+              href={`/${locale}/influencer`}
+              className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5 hover:text-white"
+            >
+              <Compass size={17} />
+              Influencer &amp; UGC Keşfet
+            </Link>
+          </>
+        )}
 
-          <div className="border-t border-white/10 bg-slate-900/90">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-1.5 px-4 py-2 text-[11px] sm:px-6 lg:px-8">
-              <span className="mr-1 font-extrabold uppercase tracking-wider text-amber-300">
-                Hızlı Erişim:
-              </span>
-              {[
-                { href: `/${locale}`, label: "Ana Sayfa" },
-                { href: `/${locale}/yonetim`, label: "👑 Süperadmin" },
-                { href: `/${locale}/yayinci/panel`, label: "Yayıncı Paneli" },
-                { href: `/${locale}/reklamveren/panel`, label: "Marka Paneli" },
-                { href: `/${locale}/influencer`, label: "Vitrin" },
-                { href: `/${locale}/influencer/turkiye`, label: "81 İl SEO" },
-                { href: `/${locale}/kampanyalar`, label: "Kampanyalar" },
-                { href: `/${locale}/influencer/guldkoc`, label: "@guldkoc ↗" },
-              ].map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="rounded-lg bg-white/10 px-2.5 py-1 font-semibold text-slate-200 hover:bg-white/20"
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </div>
+        <div className="pt-5">
+          <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+            Canlı Site Kısayolları
+          </p>
+          <div className="space-y-1">
+            {[
+              { href: `/${locale}`, label: "Ana Sayfaya Dön" },
+              { href: `/${locale}/influencer`, label: "Influencer Vitrini" },
+              { href: `/${locale}/kampanyalar`, label: "Kampanya Panosu" },
+              { href: `/${locale}/influencer/turkiye`, label: "Türkiye 81 İl SEO" },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                <span>{item.label}</span>
+                <ExternalLink size={13} />
+              </Link>
+            ))}
           </div>
+        </div>
+      </nav>
+
+      <div className="border-t border-white/10 p-4">
+        <div className="rounded-2xl bg-white/5 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              {verifiedAdmin ? <Crown size={12} /> : <ShieldCheck size={12} />}
+              {verifiedAdmin ? "Süperadmin" : activeViewRole}
+            </span>
+            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+              Canlı
+            </span>
+          </div>
+          <p className="mt-1 truncate text-xs font-bold text-white">
+            {user?.displayName || "Doğrulanan Kullanıcı"}
+          </p>
+          <p className="truncate text-[11px] text-slate-400">
+            {activeEmail || "—"}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-red-500/20 hover:text-red-200"
+        >
+          <LogOut size={14} />
+          Oturumu Kapat
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen w-full bg-slate-100 text-slate-900">
+      {/* Desktop Full-Height Fixed Sidebar */}
+      <aside className="hidden w-72 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="w-72 max-w-[85vw] shadow-2xl">{sidebarContent}</div>
+          <button
+            type="button"
+            aria-label="Kapat"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex-1 bg-slate-950/60 backdrop-blur-xs"
+          />
         </div>
       ) : null}
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 pt-6 lg:grid-cols-[270px_1fr] lg:px-8">
-        <aside className="h-fit rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs">
-          <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
-            <img
-              src="/icon-mark.png?v=2"
-              alt="InfluNex"
-              width={44}
-              height={44}
-              className="size-11 rounded-xl object-contain"
-            />
-            <div>
-              <p className="font-black tracking-tight text-slate-950">
-                InfluNex Yönetim
-              </p>
-              <p className="text-[11px] font-bold text-indigo-600">
-                {activeViewRole === "ADMIN"
-                  ? "👑 Süperadmin Komuta Merkezi"
-                  : activeViewRole === "CREATOR"
-                    ? "Influencer & UGC Stüdyosu"
-                    : "Marka & Kampanya Paneli"}
-              </p>
-            </div>
-          </div>
-
-          <nav aria-label="Panel menüsü" className="grid gap-1.5">
-            {activeViewRole === "ADMIN" && verifiedAdmin ? (
-              <>
-                {[
-                  { id: "overview", label: "1. Genel Bakış & Özet", Icon: LayoutDashboard },
-                  { id: "verifications", label: `2. Gerçek Influencerlar (${adminCreators.length})`, Icon: Users },
-                  { id: "ledger", label: `3. Siparişler & Muhasebe (${ledgerOrders.length})`, Icon: CreditCard },
-                  { id: "campaigns", label: `4. Marka Kampanyaları (${adminCampaigns.length})`, Icon: Megaphone },
-                  { id: "packages", label: `5. Hizmet Paketleri (${creatorServices.length})`, Icon: Package },
-                  { id: "seo", label: "6. Türkiye 81 İl SEO Yönetimi", Icon: Globe },
-                ].map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setActiveTab(id)}
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
-                      activeTab === id
-                        ? "bg-indigo-600 text-white shadow-xs"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <Icon size={17} />
-                    {label}
-                  </button>
-                ))}
-              </>
-            ) : activeViewRole === "CREATOR" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("overview")}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold ${
-                    activeTab === "overview"
-                      ? "bg-emerald-600 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <LayoutDashboard size={17} />
-                  Kazanç & Performans Özeti
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("packages")}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold ${
-                    activeTab === "packages"
-                      ? "bg-emerald-600 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <PlusCircle size={17} />
-                  Hizmet Paketlerim ({creatorServices.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("delivery")}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold ${
-                    activeTab === "delivery"
-                      ? "bg-emerald-600 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <FileCheck2 size={17} />
-                  Siparişlerim & Teslim ({ledgerOrders.length})
-                </button>
-                <Link
-                  href={`/${locale}/kampanyalar`}
-                  className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                >
-                  <Compass size={17} />
-                  Açık Kampanyaları Keşfet
-                </Link>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("overview")}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold ${
-                    activeTab === "overview"
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <LayoutDashboard size={17} />
-                  Kampanya & Sipariş Özeti
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("aibrief")}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold ${
-                    activeTab === "aibrief"
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <Sparkles size={17} />
-                  Kampanya İlan Taslağı Hazırla
-                </button>
-                <Link
-                  href={`/${locale}/influencer`}
-                  className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                >
-                  <Compass size={17} />
-                  Influencer & UGC Keşfet
-                </Link>
-              </>
-            )}
-          </nav>
-
-          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase text-amber-900">
-                <Crown size={13} />
-                {verifiedAdmin ? "Süperadmin" : activeViewRole}
-              </span>
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
-                Gerçek Veri Modu
-              </span>
-            </div>
-            <p className="mt-1 truncate text-xs font-extrabold text-slate-900">
-              {user?.displayName || "Doğrulanan Kullanıcı"}
-            </p>
-            <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-600">
-              {activeEmail || "Oturum açılmadı"}
-            </p>
-          </div>
-
-          <div className="mt-3 grid gap-2">
+      {/* Main Full-Width App Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur-xs lg:px-8">
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={handleSignOut}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              onClick={() => setMobileMenuOpen(true)}
+              className="rounded-xl border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 lg:hidden"
+              aria-label="Panel Menüsünü Aç"
             >
-              <LogOut size={15} />
-              Oturumu Kapat
+              <Menu size={18} />
             </button>
+            <div>
+              <h1 className="text-base font-black tracking-tight text-slate-950 sm:text-lg">
+                {activeSectionTitle}
+              </h1>
+              <p className="hidden text-[11px] font-medium text-slate-500 sm:block">
+                InfluNex Canlı Yönetim • influnex-db
+                {lastSyncLabel ? ` • Son eşitleme: ${lastSyncLabel}` : ""}
+              </p>
+            </div>
           </div>
-        </aside>
 
-        <section className="space-y-6">
-          {activeViewRole === "ADMIN" && verifiedAdmin ? (
-            <>
-              <div className="rounded-3xl border border-indigo-200 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950 p-6 text-white shadow-md">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/30">
-                        <Crown size={14} />
-                        Süperadmin: {SUPER_ADMIN_EMAIL}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-                        <Database size={13} />
-                        Canlı Sistem • Veriler Anlık İşlenir
-                      </span>
-                    </div>
-                    <h1 className="mt-2.5 text-2xl font-black tracking-tight sm:text-3xl">
-                      InfluNex Süperadmin Yönetim ve Kontrol Merkezi
-                    </h1>
-                    <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
-                      Buradaki tüm rakamlar yalnızca doğrulanmış gerçek
-                      üreticiler, gerçek oluşturulan siparişler ve aktif marka
-                      kampanyalarından anlık olarak hesaplanır.
-                    </p>
-                  </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {verifiedAdmin ? (
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] font-extrabold">
+                {(["ADMIN", "CREATOR", "ADVERTISER"] as const).map((r) => (
                   <button
+                    key={r}
                     type="button"
-                    onClick={handleExportLedgerCsv}
-                    disabled={ledgerOrders.length === 0}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-400 disabled:opacity-40"
+                    onClick={() => {
+                      setActiveViewRole(r);
+                      setActiveTab("overview");
+                    }}
+                    className={`rounded-lg px-2.5 py-1.5 transition ${
+                      activeViewRole === r
+                        ? r === "ADMIN"
+                          ? "bg-slate-950 text-amber-300 shadow-xs"
+                          : r === "CREATOR"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
                   >
-                    <Download size={15} />
-                    Muhasebe Tablosunu İndir ({ledgerOrders.length} Kayıt)
+                    {r === "ADMIN"
+                      ? "👑 Admin"
+                      : r === "CREATOR"
+                        ? "Yayıncı"
+                        : "Marka"}
                   </button>
-                </div>
-
-                <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-slate-300">
-                      Gerçek İşlem Hacmi
-                    </span>
-                    <p className="mt-1 text-xl font-black text-white">
-                      {formatMinorUnits(
-                        totalLedgerBreakdown.grossAmountMinorUnits
-                      )}
-                    </p>
-                    <span className="text-[11px] text-emerald-300">
-                      {ledgerOrders.length} Gerçek Sipariş
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-indigo-300">
-                      %15 Platform Geliri
-                    </span>
-                    <p className="mt-1 text-xl font-black text-indigo-300">
-                      {formatMinorUnits(
-                        totalLedgerBreakdown.platformCommissionMinorUnits
-                      )}
-                    </p>
-                    <span className="text-[11px] text-slate-300">
-                      Net Hizmet Komisyonu
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-emerald-300">
-                      %85 Üretici Hakedişi
-                    </span>
-                    <p className="mt-1 text-xl font-black text-emerald-400">
-                      {formatMinorUnits(
-                        totalLedgerBreakdown.creatorNetPayoutMinorUnits
-                      )}
-                    </p>
-                    <span className="text-[11px] text-slate-300">
-                      Influencer Payı
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-amber-300">
-                      Doğrulanmış Üretici
-                    </span>
-                    <p className="mt-1 text-xl font-black text-white">
-                      {adminCreators.length}
-                    </p>
-                    <span className="text-[11px] text-amber-300">
-                      Gerçek Kayıtlı Profil
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-cyan-300">
-                      Açık Kampanyalar
-                    </span>
-                    <p className="mt-1 text-xl font-black text-white">
-                      {adminCampaigns.filter((c) => c.status === "OPEN").length}{" "}
-                      İlan
-                    </p>
-                    <span className="text-[11px] text-cyan-300">
-                      Gerçek Marka İlanı
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <span className="text-[11px] font-semibold text-purple-300">
-                      Türkiye İl Kapsamı
-                    </span>
-                    <p className="mt-1 text-xl font-black text-white">
-                      {INITIAL_CITIES.length} İl
-                    </p>
-                    <span className="text-[11px] text-purple-300">
-                      {INITIAL_CATEGORIES.length} Kategori
-                    </span>
-                  </div>
-                </div>
+                ))}
               </div>
+            ) : null}
 
-              {adminNotice ? (
-                <div
-                  role="status"
-                  className="flex items-center justify-between rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950"
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              disabled={syncingWorkspace}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw
+                size={14}
+                className={syncingWorkspace ? "animate-spin text-indigo-600" : ""}
+              />
+              <span className="hidden sm:inline">Yenile</span>
+            </button>
+
+            {verifiedAdmin && activeViewRole === "ADMIN" ? (
+              <button
+                type="button"
+                onClick={handleExportLedgerCsv}
+                disabled={ledgerOrders.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-40"
+              >
+                <Download size={14} />
+                <span className="hidden md:inline">Muhasebe CSV</span>
+              </button>
+            ) : null}
+          </div>
+        </header>
+
+        <main className="w-full flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-[1680px] space-y-6">
+            {adminNotice ? (
+              <div
+                role="status"
+                className="flex items-center justify-between rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950"
+              >
+                <span>✓ {adminNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setAdminNotice("")}
+                  className="text-[11px] font-extrabold text-emerald-700 hover:underline"
                 >
-                  <span>✓ {adminNotice}</span>
-                  <button
-                    type="button"
-                    onClick={() => setAdminNotice("")}
-                    className="text-[11px] font-extrabold text-emerald-700 hover:underline"
-                  >
-                    Kapat
-                  </button>
-                </div>
-              ) : null}
+                  Kapat
+                </button>
+              </div>
+            ) : null}
 
-              {activeTab === "overview" && (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                  <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-7">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                          Gerçek Kanal Dağılımı ({adminCreators.length} Kayıtlı
-                          Üretici)
-                        </span>
-                        <h2 className="mt-0.5 text-lg font-black text-slate-950">
-                          Kayıtlı Influencer Kanal Dağılımı
-                        </h2>
-                      </div>
-                      <TrendingUp className="text-indigo-600" size={20} />
-                    </div>
-
-                    <div className="mt-4 space-y-3.5 text-xs">
-                      {[
-                        {
-                          label: "Instagram (Reels, Hikâye & Post)",
-                          stat: channelBreakdown.INSTAGRAM,
-                          bar: "bg-indigo-600",
-                          text: "text-indigo-600",
-                        },
-                        {
-                          label: "TikTok",
-                          stat: channelBreakdown.TIKTOK,
-                          bar: "bg-emerald-500",
-                          text: "text-emerald-600",
-                        },
-                        {
-                          label: "UGC Video",
-                          stat: channelBreakdown.UGC,
-                          bar: "bg-amber-500",
-                          text: "text-amber-600",
-                        },
-                        {
-                          label: "YouTube",
-                          stat: channelBreakdown.YOUTUBE,
-                          bar: "bg-rose-500",
-                          text: "text-rose-600",
-                        },
-                      ].map((row) => (
-                        <div key={row.label}>
-                          <div className="flex justify-between font-bold text-slate-800">
-                            <span>{row.label}</span>
-                            <span className={row.text}>
-                              {row.stat.count} Üretici (%{row.stat.pct})
+            {activeViewRole === "ADMIN" && verifiedAdmin ? (
+              <>
+                {activeTab === "overview" && (
+                  <>
+                    <div className="rounded-3xl border border-slate-800 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-950 p-6 text-white shadow-md">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/30">
+                              <Crown size={14} />
+                              Süperadmin: {SUPER_ADMIN_EMAIL}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
+                              <Database size={13} />
+                              Canlı Sistem • Gerçek Veriler
                             </span>
                           </div>
-                          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className={`h-full rounded-full ${row.bar} transition-all`}
-                              style={{ width: `${row.stat.pct}%` }}
-                            />
-                          </div>
+                          <h2 className="mt-2.5 text-2xl font-black tracking-tight sm:text-3xl">
+                            InfluNex Komuta Merkezi
+                          </h2>
+                          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-300">
+                            Kayıt olan gerçek üyeler, vitrindeki influencer&apos;lar,
+                            siparişler ve marka kampanyaları tek tam ekran panelde.
+                          </p>
                         </div>
-                      ))}
-                    </div>
-
-                    <div className="mt-6 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-3">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("verifications")}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40"
-                      >
-                        <UserPlus size={15} className="mb-1 text-indigo-600" />+
-                        Gerçek Influencer Ekle
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("ledger")}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/40"
-                      >
-                        <CreditCard
-                          size={15}
-                          className="mb-1 text-emerald-600"
-                        />
-                        + Gerçek Sipariş Kaydet
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("campaigns")}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-amber-300 hover:bg-amber-50/40"
-                      >
-                        <Megaphone size={15} className="mb-1 text-amber-600" />+
-                        Gerçek Kampanya Aç
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-5">
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                      Gerçek İşlem Kayıtları
-                    </span>
-                    <h2 className="mt-0.5 text-lg font-black text-slate-950">
-                      Bu Oturumda Yapılan İşlemler
-                    </h2>
-                    {activityLogs.length === 0 ? (
-                      <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-xs text-slate-500">
-                        Henüz bu oturumda yeni bir işlem kaydı yok. Yeni bir
-                        influencer, sipariş, hizmet paketi veya kampanya
-                        eklediğinizde işlemleriniz gerçek zamanlı olarak burada
-                        listelenir.
                       </div>
-                    ) : (
-                      <ul className="mt-4 space-y-2.5 text-xs">
-                        {activityLogs.map((item, idx) => (
-                          <li
-                            key={`${idx}-${item}`}
-                            className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-slate-700"
+
+                      <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("members")}
+                          className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-left transition hover:bg-emerald-500/20"
+                        >
+                          <span className="text-[11px] font-semibold text-emerald-200">
+                            Kayıtlı Üyeler
+                          </span>
+                          <p className="mt-1 text-2xl font-black text-white">
+                            {registeredMembers.length}
+                          </p>
+                          <span className="text-[11px] text-emerald-300">
+                            {
+                              registeredMembers.filter(
+                                (m) => m.role === "CREATOR"
+                              ).length
+                            }{" "}
+                            Influencer •{" "}
+                            {
+                              registeredMembers.filter(
+                                (m) => m.role === "ADVERTISER"
+                              ).length
+                            }{" "}
+                            Marka
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("verifications")}
+                          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/10"
+                        >
+                          <span className="text-[11px] font-semibold text-amber-300">
+                            Vitrindeki Üretici
+                          </span>
+                          <p className="mt-1 text-2xl font-black text-white">
+                            {adminCreators.length}
+                          </p>
+                          <span className="text-[11px] text-amber-300">
+                            Onaylı Profil
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("ledger")}
+                          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/10"
+                        >
+                          <span className="text-[11px] font-semibold text-slate-300">
+                            Gerçek İşlem Hacmi
+                          </span>
+                          <p className="mt-1 text-xl font-black text-white">
+                            {formatMinorUnits(
+                              totalLedgerBreakdown.grossAmountMinorUnits
+                            )}
+                          </p>
+                          <span className="text-[11px] text-emerald-300">
+                            {ledgerOrders.length} Sipariş
+                          </span>
+                        </button>
+
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                          <span className="text-[11px] font-semibold text-indigo-300">
+                            %15 Platform Geliri
+                          </span>
+                          <p className="mt-1 text-xl font-black text-indigo-300">
+                            {formatMinorUnits(
+                              totalLedgerBreakdown.platformCommissionMinorUnits
+                            )}
+                          </p>
+                          <span className="text-[11px] text-slate-300">
+                            Net Hizmet Bedeli
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("campaigns")}
+                          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/10"
+                        >
+                          <span className="text-[11px] font-semibold text-cyan-300">
+                            Açık Kampanyalar
+                          </span>
+                          <p className="mt-1 text-2xl font-black text-white">
+                            {
+                              adminCampaigns.filter((c) => c.status === "OPEN")
+                                .length
+                            }
+                          </p>
+                          <span className="text-[11px] text-cyan-300">
+                            Aktif Marka İlanı
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("packages")}
+                          className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition hover:bg-white/10"
+                        >
+                          <span className="text-[11px] font-semibold text-purple-300">
+                            Hizmet Paketleri
+                          </span>
+                          <p className="mt-1 text-2xl font-black text-white">
+                            {creatorServices.length}
+                          </p>
+                          <span className="text-[11px] text-purple-300">
+                            {INITIAL_CITIES.length} İl •{" "}
+                            {INITIAL_CATEGORIES.length} Kategori
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                      {/* Latest Real Signups Card */}
+                      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs xl:col-span-6">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                              Son Kayıt Olan Gerçek Üyeler
+                            </span>
+                            <h3 className="mt-0.5 text-lg font-black text-slate-950">
+                              Yeni Üye Akışı ({registeredMembers.length})
+                            </h3>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("members")}
+                            className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
                           >
-                            <CheckCircle2
-                              size={14}
-                              className="mt-0.5 shrink-0 text-emerald-600"
+                            Tümünü Yönet →
+                          </button>
+                        </div>
+
+                        {registeredMembers.length === 0 ? (
+                          <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-xs text-slate-500">
+                            Henüz kayıtlı üye bulunmuyor.
+                          </div>
+                        ) : (
+                          <div className="mt-4 divide-y divide-slate-100">
+                            {registeredMembers.slice(0, 6).map((m) => {
+                              const inShowcase = adminCreators.some(
+                                (c) => c.id === m.uid
+                              );
+                              return (
+                                <div
+                                  key={m.uid}
+                                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs"
+                                >
+                                  <div>
+                                    <p className="font-bold text-slate-950">
+                                      {m.displayName || "İsimsiz Üye"}{" "}
+                                      <span
+                                        className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                          m.role === "CREATOR"
+                                            ? "bg-emerald-100 text-emerald-800"
+                                            : m.role === "ADMIN"
+                                              ? "bg-amber-100 text-amber-900"
+                                              : "bg-indigo-100 text-indigo-800"
+                                        }`}
+                                      >
+                                        {m.role}
+                                      </span>
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">
+                                      {m.email}
+                                      {m.citySlug ? ` • ${m.citySlug}` : ""}
+                                      {m.primaryCategory
+                                        ? ` • ${m.primaryCategory}`
+                                        : ""}
+                                    </p>
+                                  </div>
+                                  {m.role === "CREATOR" && !inShowcase ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handlePublishMemberAsCreator(m)
+                                      }
+                                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                    >
+                                      + Vitrine Al
+                                    </button>
+                                  ) : m.role === "CREATOR" ? (
+                                    <span className="text-[11px] font-bold text-emerald-700">
+                                      ✓ Vitrinde
+                                    </span>
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Channel Distribution & Quick Actions */}
+                      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs xl:col-span-6">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                              Kanal Dağılımı ({adminCreators.length} Üretici)
+                            </span>
+                            <h3 className="mt-0.5 text-lg font-black text-slate-950">
+                              Platform Dağılımı &amp; Hızlı İşlemler
+                            </h3>
+                          </div>
+                          <TrendingUp className="text-indigo-600" size={20} />
+                        </div>
+
+                        <div className="mt-4 space-y-3 text-xs">
+                          {[
+                            {
+                              label: "Instagram",
+                              stat: channelBreakdown.INSTAGRAM,
+                              bar: "bg-indigo-600",
+                              text: "text-indigo-600",
+                            },
+                            {
+                              label: "TikTok",
+                              stat: channelBreakdown.TIKTOK,
+                              bar: "bg-emerald-500",
+                              text: "text-emerald-600",
+                            },
+                            {
+                              label: "UGC Video",
+                              stat: channelBreakdown.UGC,
+                              bar: "bg-amber-500",
+                              text: "text-amber-600",
+                            },
+                            {
+                              label: "YouTube",
+                              stat: channelBreakdown.YOUTUBE,
+                              bar: "bg-rose-500",
+                              text: "text-rose-600",
+                            },
+                          ].map((row) => (
+                            <div key={row.label}>
+                              <div className="flex justify-between font-bold text-slate-800">
+                                <span>{row.label}</span>
+                                <span className={row.text}>
+                                  {row.stat.count} Üretici (%{row.stat.pct})
+                                </span>
+                              </div>
+                              <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className={`h-full rounded-full ${row.bar} transition-all`}
+                                  style={{ width: `${row.stat.pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("members")}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/50"
+                          >
+                            <UserCheck
+                              size={15}
+                              className="mb-1 text-emerald-600"
                             />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              )}
+                            Üyeleri Gör
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("verifications")}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/50"
+                          >
+                            <UserPlus
+                              size={15}
+                              className="mb-1 text-indigo-600"
+                            />
+                            + Influencer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("ledger")}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/50"
+                          >
+                            <CreditCard
+                              size={15}
+                              className="mb-1 text-emerald-600"
+                            />
+                            + Sipariş
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("campaigns")}
+                            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-bold text-slate-800 hover:border-amber-400 hover:bg-amber-50/50"
+                          >
+                            <Megaphone
+                              size={15}
+                              className="mb-1 text-amber-600"
+                            />
+                            + Kampanya
+                          </button>
+                        </div>
+                      </div>
 
-              {(activeTab === "overview" || activeTab === "verifications") && (
-                <AdminCreatorsSection
-                  locale={locale}
-                  adminCreators={adminCreators}
-                  newCrName={newCrName}
-                  setNewCrName={setNewCrName}
-                  newCrHandle={newCrHandle}
-                  setNewCrHandle={setNewCrHandle}
-                  newCrEmail={newCrEmail}
-                  setNewCrEmail={setNewCrEmail}
-                  newCrCity={newCrCity}
-                  setNewCrCity={setNewCrCity}
-                  newCrCategory={newCrCategory}
-                  setNewCrCategory={setNewCrCategory}
-                  newCrPlatform={newCrPlatform}
-                  setNewCrPlatform={setNewCrPlatform}
-                  newCrFollowers={newCrFollowers}
-                  setNewCrFollowers={setNewCrFollowers}
-                  newCrIsLeader={newCrIsLeader}
-                  setNewCrIsLeader={setNewCrIsLeader}
-                  onAddCreator={handleAddAdminCreator}
-                  onUpdateEmail={handleUpdateCreatorEmail}
-                  onSaveEmail={handleSaveCreatorEmail}
-                  onToggleLeader={handleToggleCreatorLeader}
-                  onDeleteCreator={handleDeleteCreator}
-                />
-              )}
+                      {/* Session Audit Log */}
+                      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs xl:col-span-12">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Gerçek Zamanlı Oturum Günlüğü
+                        </span>
+                        {activityLogs.length === 0 ? (
+                          <p className="mt-2 text-xs text-slate-500">
+                            Bu oturumda yaptığınız üye onayları, sipariş ve
+                            kampanya işlemleri burada anlık olarak kayıt altına
+                            alınır.
+                          </p>
+                        ) : (
+                          <ul className="mt-3 grid grid-cols-1 gap-2 text-xs md:grid-cols-2 lg:grid-cols-3">
+                            {activityLogs.map((item, idx) => (
+                              <li
+                                key={`${idx}-${item}`}
+                                className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-slate-700"
+                              >
+                                <CheckCircle2
+                                  size={14}
+                                  className="mt-0.5 shrink-0 text-emerald-600"
+                                />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
 
-              {(activeTab === "overview" || activeTab === "ledger") && (
-                <AdminLedgerSection
-                  ledgerOrders={ledgerOrders}
-                  filteredLedgerOrders={filteredLedgerOrders}
-                  ledgerFilter={ledgerFilter}
-                  setLedgerFilter={setLedgerFilter}
-                  newOrdBrand={newOrdBrand}
-                  setNewOrdBrand={setNewOrdBrand}
-                  newOrdCreator={newOrdCreator}
-                  setNewOrdCreator={setNewOrdCreator}
-                  newOrdService={newOrdService}
-                  setNewOrdService={setNewOrdService}
-                  newOrdGrossTl={newOrdGrossTl}
-                  setNewOrdGrossTl={setNewOrdGrossTl}
-                  newOrdBankRef={newOrdBankRef}
-                  setNewOrdBankRef={setNewOrdBankRef}
-                  onCreateOrder={handleCreateAdminOrder}
-                  onAdvanceOrderState={handleAdvanceOrderState}
-                  onDeleteOrder={handleDeleteOrder}
-                />
-              )}
+                {activeTab === "members" && (
+                  <AdminMembersSection
+                    members={registeredMembers}
+                    adminCreators={adminCreators}
+                    onPublishMemberAsCreator={handlePublishMemberAsCreator}
+                    onDeleteMember={handleDeleteMember}
+                  />
+                )}
 
-              {(activeTab === "overview" || activeTab === "campaigns") && (
-                <AdminCampaignsSection
-                  adminCampaigns={adminCampaigns}
-                  newCmpBrand={newCmpBrand}
-                  setNewCmpBrand={setNewCmpBrand}
-                  newCmpTitle={newCmpTitle}
-                  setNewCmpTitle={setNewCmpTitle}
-                  newCmpCity={newCmpCity}
-                  setNewCmpCity={setNewCmpCity}
-                  newCmpCategory={newCmpCategory}
-                  setNewCmpCategory={setNewCmpCategory}
-                  newCmpPlatform={newCmpPlatform}
-                  setNewCmpPlatform={setNewCmpPlatform}
-                  newCmpBudgetTl={newCmpBudgetTl}
-                  setNewCmpBudgetTl={setNewCmpBudgetTl}
-                  onAddCampaign={handleAddAdminCampaign}
-                  onToggleCampaignStatus={handleToggleCampaignStatus}
-                  onDeleteCampaign={handleDeleteCampaign}
-                />
-              )}
+                {activeTab === "verifications" && (
+                  <AdminCreatorsSection
+                    locale={locale}
+                    adminCreators={adminCreators}
+                    newCrName={newCrName}
+                    setNewCrName={setNewCrName}
+                    newCrHandle={newCrHandle}
+                    setNewCrHandle={setNewCrHandle}
+                    newCrEmail={newCrEmail}
+                    setNewCrEmail={setNewCrEmail}
+                    newCrCity={newCrCity}
+                    setNewCrCity={setNewCrCity}
+                    newCrCategory={newCrCategory}
+                    setNewCrCategory={setNewCrCategory}
+                    newCrPlatform={newCrPlatform}
+                    setNewCrPlatform={setNewCrPlatform}
+                    newCrFollowers={newCrFollowers}
+                    setNewCrFollowers={setNewCrFollowers}
+                    newCrIsLeader={newCrIsLeader}
+                    setNewCrIsLeader={setNewCrIsLeader}
+                    onAddCreator={handleAddAdminCreator}
+                    onUpdateEmail={handleUpdateCreatorEmail}
+                    onSaveEmail={handleSaveCreatorEmail}
+                    onToggleLeader={handleToggleCreatorLeader}
+                    onDeleteCreator={handleDeleteCreator}
+                  />
+                )}
 
-              {activeTab === "packages" && (
-                <AdminPackagesSection
-                  creatorServices={creatorServices}
-                  newPkgCreator={newPkgCreator}
-                  setNewPkgCreator={setNewPkgCreator}
-                  newPkgHandle={newPkgHandle}
-                  setNewPkgHandle={setNewPkgHandle}
-                  newPkgTitle={newPkgTitle}
-                  setNewPkgTitle={setNewPkgTitle}
-                  newPkgPlatform={newPkgPlatform}
-                  setNewPkgPlatform={setNewPkgPlatform}
-                  newPkgPriceTl={newPkgPriceTl}
-                  setNewPkgPriceTl={setNewPkgPriceTl}
-                  onAddPackage={handleAddCreatorPackage}
-                  onDeletePackage={handleDeleteServicePackage}
-                />
-              )}
+                {activeTab === "ledger" && (
+                  <AdminLedgerSection
+                    ledgerOrders={ledgerOrders}
+                    filteredLedgerOrders={filteredLedgerOrders}
+                    ledgerFilter={ledgerFilter}
+                    setLedgerFilter={setLedgerFilter}
+                    newOrdBrand={newOrdBrand}
+                    setNewOrdBrand={setNewOrdBrand}
+                    newOrdCreator={newOrdCreator}
+                    setNewOrdCreator={setNewOrdCreator}
+                    newOrdService={newOrdService}
+                    setNewOrdService={setNewOrdService}
+                    newOrdGrossTl={newOrdGrossTl}
+                    setNewOrdGrossTl={setNewOrdGrossTl}
+                    newOrdBankRef={newOrdBankRef}
+                    setNewOrdBankRef={setNewOrdBankRef}
+                    onCreateOrder={handleCreateAdminOrder}
+                    onAdvanceOrderState={handleAdvanceOrderState}
+                    onDeleteOrder={handleDeleteOrder}
+                  />
+                )}
 
-              {(activeTab === "overview" || activeTab === "seo") && (
-                <AdminSeoSection
-                  locale={locale}
-                  seoRegionFilter={seoRegionFilter}
-                  setSeoRegionFilter={setSeoRegionFilter}
-                />
-              )}
-            </>
-          ) : null}
+                {activeTab === "campaigns" && (
+                  <AdminCampaignsSection
+                    adminCampaigns={adminCampaigns}
+                    newCmpBrand={newCmpBrand}
+                    setNewCmpBrand={setNewCmpBrand}
+                    newCmpTitle={newCmpTitle}
+                    setNewCmpTitle={setNewCmpTitle}
+                    newCmpCity={newCmpCity}
+                    setNewCmpCity={setNewCmpCity}
+                    newCmpCategory={newCmpCategory}
+                    setNewCmpCategory={setNewCmpCategory}
+                    newCmpPlatform={newCmpPlatform}
+                    setNewCmpPlatform={setNewCmpPlatform}
+                    newCmpBudgetTl={newCmpBudgetTl}
+                    setNewCmpBudgetTl={setNewCmpBudgetTl}
+                    onAddCampaign={handleAddAdminCampaign}
+                    onToggleCampaignStatus={handleToggleCampaignStatus}
+                    onDeleteCampaign={handleDeleteCampaign}
+                  />
+                )}
 
-          {activeViewRole === "CREATOR" ? (
-            <CreatorStudioView
-              locale={locale}
-              activeTab={activeTab}
-              isAdminPreview={verifiedAdmin}
-              creatorProfile={ownCreatorProfile}
-              setCreatorProfile={setOwnCreatorProfile}
-              profileSaving={profileSaving}
-              profileNotice={profileNotice}
-              profileError={profileError}
-              onSaveProfile={handleSaveOwnCreatorProfile}
-              ledgerOrders={ledgerOrders}
-              creatorServices={creatorServices}
-              completedCreatorPayoutMinor={completedCreatorPayoutMinor}
-              paidEscrowCreatorMinor={paidEscrowCreatorMinor}
-              newPkgTitle={newPkgTitle}
-              setNewPkgTitle={setNewPkgTitle}
-              newPkgPlatform={newPkgPlatform}
-              setNewPkgPlatform={setNewPkgPlatform}
-              newPkgPriceTl={newPkgPriceTl}
-              setNewPkgPriceTl={setNewPkgPriceTl}
-              newPkgDeliveryDays={newPkgDeliveryDays}
-              setNewPkgDeliveryDays={setNewPkgDeliveryDays}
-              newPkgRevisions={newPkgRevisions}
-              setNewPkgRevisions={setNewPkgRevisions}
-              newPkgUsage={newPkgUsage}
-              setNewPkgUsage={setNewPkgUsage}
-              packageError={packageError}
-              selectedOrderCodeForDelivery={selectedOrderCodeForDelivery}
-              setSelectedOrderCodeForDelivery={setSelectedOrderCodeForDelivery}
-              creatorPublishUrl={creatorPublishUrl}
-              setCreatorPublishUrl={setCreatorPublishUrl}
-              creatorDeliveryMsg={creatorDeliveryMsg}
-              onAddPackage={handleAddCreatorPackage}
-              onDeletePackage={handleDeleteServicePackage}
-              onDeliverySubmit={handleCreatorDeliverySubmit}
-            />
-          ) : null}
+                {activeTab === "packages" && (
+                  <AdminPackagesSection
+                    creatorServices={creatorServices}
+                    newPkgCreator={newPkgCreator}
+                    setNewPkgCreator={setNewPkgCreator}
+                    newPkgHandle={newPkgHandle}
+                    setNewPkgHandle={setNewPkgHandle}
+                    newPkgTitle={newPkgTitle}
+                    setNewPkgTitle={setNewPkgTitle}
+                    newPkgPlatform={newPkgPlatform}
+                    setNewPkgPlatform={setNewPkgPlatform}
+                    newPkgPriceTl={newPkgPriceTl}
+                    setNewPkgPriceTl={setNewPkgPriceTl}
+                    onAddPackage={handleAddCreatorPackage}
+                    onDeletePackage={handleDeleteServicePackage}
+                  />
+                )}
 
-          {activeViewRole === "ADVERTISER" ? (
-            <AdvertiserCockpitView
-              locale={locale}
-              adminCampaigns={adminCampaigns}
-              ledgerOrders={ledgerOrders}
-              paidEscrowGrossMinor={paidEscrowGrossMinor}
-              advBrandName={advBrandName}
-              setAdvBrandName={setAdvBrandName}
-              advWebsite={advWebsite}
-              setAdvWebsite={setAdvWebsite}
-              advBriefDesc={advBriefDesc}
-              setAdvBriefDesc={setAdvBriefDesc}
-              advBudgetTl={advBudgetTl}
-              setAdvBudgetTl={setAdvBudgetTl}
-              advAiResult={advAiResult}
-              onGenerateAiBrief={handleGenerateAdvAiBrief}
-            />
-          ) : null}
-        </section>
+                {activeTab === "seo" && (
+                  <AdminSeoSection
+                    locale={locale}
+                    seoRegionFilter={seoRegionFilter}
+                    setSeoRegionFilter={setSeoRegionFilter}
+                  />
+                )}
+              </>
+            ) : null}
+
+            {activeViewRole === "CREATOR" ? (
+              <CreatorStudioView
+                locale={locale}
+                activeTab={activeTab}
+                isAdminPreview={verifiedAdmin}
+                creatorProfile={ownCreatorProfile}
+                setCreatorProfile={setOwnCreatorProfile}
+                profileSaving={profileSaving}
+                profileNotice={profileNotice}
+                profileError={profileError}
+                onSaveProfile={handleSaveOwnCreatorProfile}
+                ledgerOrders={ledgerOrders}
+                creatorServices={creatorServices}
+                completedCreatorPayoutMinor={completedCreatorPayoutMinor}
+                paidEscrowCreatorMinor={paidEscrowCreatorMinor}
+                newPkgTitle={newPkgTitle}
+                setNewPkgTitle={setNewPkgTitle}
+                newPkgPlatform={newPkgPlatform}
+                setNewPkgPlatform={setNewPkgPlatform}
+                newPkgPriceTl={newPkgPriceTl}
+                setNewPkgPriceTl={setNewPkgPriceTl}
+                newPkgDeliveryDays={newPkgDeliveryDays}
+                setNewPkgDeliveryDays={setNewPkgDeliveryDays}
+                newPkgRevisions={newPkgRevisions}
+                setNewPkgRevisions={setNewPkgRevisions}
+                newPkgUsage={newPkgUsage}
+                setNewPkgUsage={setNewPkgUsage}
+                packageError={packageError}
+                selectedOrderCodeForDelivery={selectedOrderCodeForDelivery}
+                setSelectedOrderCodeForDelivery={setSelectedOrderCodeForDelivery}
+                creatorPublishUrl={creatorPublishUrl}
+                setCreatorPublishUrl={setCreatorPublishUrl}
+                creatorDeliveryMsg={creatorDeliveryMsg}
+                onAddPackage={handleAddCreatorPackage}
+                onDeletePackage={handleDeleteServicePackage}
+                onDeliverySubmit={handleCreatorDeliverySubmit}
+              />
+            ) : null}
+
+            {activeViewRole === "ADVERTISER" ? (
+              <AdvertiserCockpitView
+                locale={locale}
+                adminCampaigns={adminCampaigns}
+                ledgerOrders={ledgerOrders}
+                paidEscrowGrossMinor={paidEscrowGrossMinor}
+                advBrandName={advBrandName}
+                setAdvBrandName={setAdvBrandName}
+                advWebsite={advWebsite}
+                setAdvWebsite={setAdvWebsite}
+                advBriefDesc={advBriefDesc}
+                setAdvBriefDesc={setAdvBriefDesc}
+                advBudgetTl={advBudgetTl}
+                setAdvBudgetTl={setAdvBudgetTl}
+                advAiResult={advAiResult}
+                onGenerateAiBrief={handleGenerateAdvAiBrief}
+              />
+            ) : null}
+          </div>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

@@ -77,6 +77,8 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_publicCreatorProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_privateCreatorProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_services");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_users");
+    expect(Array.isArray(body.users)).toBe(true);
   });
 
   it("allows SuperAdmin to upsert and delete real orders in influnex_orders with tenantId", async () => {

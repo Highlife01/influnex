@@ -13,8 +13,6 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
   const ugcHref = locale === "tr" ? "/tr/ugc" : "/en/ugc-creators";
   const switchLocaleHref = locale === "tr" ? "/en" : "/tr";
   const pricingHref = localizedPath(locale, "pricing");
-  const loginHref = localizedPath(locale, "login");
-  const signupHref = localizedPath(locale, "signup");
   const dashboardHref = localizedPath(locale, "dashboard");
   const linkClass =
     "transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
@@ -64,7 +62,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
 
           <details className="relative lg:hidden">
             <summary className="list-none cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50">
-              Menü
+              {locale === "tr" ? "Menü" : "Menu"}
             </summary>
             <nav
               aria-label="Mobil Menü"

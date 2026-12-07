@@ -66,6 +66,18 @@ export interface RealCampaignItem {
   createdAt: string;
 }
 
+export interface RegisteredMemberItem {
+  uid: string;
+  displayName: string;
+  email: string;
+  role: "ADMIN" | "CREATOR" | "ADVERTISER";
+  citySlug: string;
+  primaryCategory: string;
+  creatorMode: string;
+  socialHandle: string;
+  createdAt: string;
+}
+
 export const VERIFIED_REAL_CREATORS: RealCreatorItem[] = [
   {
     id: "cr_adana_guzellik_guldkoc",

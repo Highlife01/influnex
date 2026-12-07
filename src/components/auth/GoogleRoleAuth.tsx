@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   updateProfile,
@@ -15,11 +16,10 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   Check,
-  Info,
   LoaderCircle,
   ShieldCheck,
   Sparkles,
-  Video,
+  UserPlus,
 } from "lucide-react";
 import {
   getInfluNexAuth,
@@ -48,29 +48,42 @@ const roleOptions: {
   icon: typeof BriefcaseBusiness;
 }[] = [
   {
-    id: "ADVERTISER",
-    title: "Reklamverenim (Marka / İşletme)",
+    id: "CREATOR",
+    title: "Influencer / UGC Üreticisiyim",
     description:
-      "Markam için influencer ve UGC üreticileri keşfedeceğim, brief hazırlayacağım veya kampanya açacağım.",
+      "Ücretsiz profil aç, paket fiyatını belirle ve tamamlanan işlerden %85 net kazanç elde et.",
+    badge: "%85 Net Üretici Payı • Ücretsiz",
+    icon: Sparkles,
+  },
+  {
+    id: "ADVERTISER",
+    title: "Marka / Reklamverenim",
+    description:
+      "Influencer ve UGC üreticilerini keşfet, ücretsiz kampanya ilanı aç ve güvenle çalış.",
     badge: "%0 Üyelik & İlan Ücreti",
     icon: BriefcaseBusiness,
   },
-  {
-    id: "CREATOR",
-    title: "Yayıncı / Influencer & UGC Üreticisiyim",
-    description:
-      "Hizmet paketlerimi tanımlayacağım ve tamamlanan iş birliklerinden vergi öncesi %85 brüt pay kazanacağım.",
-    badge: "%85 Brüt Üretici Payı • 18+ Yaş",
-    icon: Sparkles,
-  },
 ];
 
-const CREATOR_ONBOARDING_STEPS = [
-  { step: 1, label: "Rol & Temel Bilgiler" },
-  { step: 2, label: "Platform & UGC Tercihi" },
-  { step: 3, label: "Kategori & Şehir" },
-  { step: 4, label: "Hesap Paneli" },
-] as const;
+function slugifyHandle(raw: string, fallbackUid: string): string {
+  const trMap: Record<string, string> = {
+    ç: "c",
+    ğ: "g",
+    ı: "i",
+    ö: "o",
+    ş: "s",
+    ü: "u",
+  };
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, "")
+    .replace(/[çğıöşü]/g, (ch) => trMap[ch] || ch)
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (cleaned.length >= 3) return cleaned.slice(0, 40);
+  return `creator-${fallbackUid.slice(0, 8).toLowerCase()}`;
+}
 
 function firebaseErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -83,10 +96,10 @@ function firebaseErrorMessage(error: unknown): string {
       return "Bu adres Firebase Authentication yetkili alan adlarına eklenmemiş.";
     }
     if (code === "auth/operation-not-allowed") {
-      return "Firebase Console'da bu giriş yöntemi etkinleştirilmemiş.";
+      return "Bu giriş yöntemi şu anda aktif değil.";
     }
     if (code === "auth/email-already-in-use") {
-      return "Bu e-posta adresi ile daha önce hesap oluşturulmuş. Giriş yapmayı deneyin.";
+      return "Bu e-posta adresiyle daha önce hesap oluşturulmuş. 'Giriş Yap' sekmesinden giriş yapabilirsiniz.";
     }
     if (code === "auth/weak-password") {
       return "Şifreniz en az 6 karakter uzunluğunda olmalıdır.";
@@ -98,10 +111,72 @@ function firebaseErrorMessage(error: unknown): string {
     ) {
       return "E-posta adresi veya şifre hatalı.";
     }
+    if (code === "auth/too-many-requests") {
+      return "Çok fazla deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.";
+    }
   }
   return error instanceof Error
     ? error.message
-    : "Giriş sırasında beklenmeyen bir hata oluştu.";
+    : "İşlem sırasında beklenmeyen bir hata oluştu.";
+}
+
+async function ensureStarterCreatorProfile(params: {
+  uid: string;
+  displayName: string;
+  email: string;
+  socialHandle: string;
+  citySlug: string;
+  primaryCategory: string;
+  creatorMode: string;
+}) {
+  const db = getInfluNexFirestore();
+  const profileRef = doc(db, "influnex_publicCreatorProfiles", params.uid);
+  const existing = await getDoc(profileRef).catch(() => null);
+  if (existing?.exists()) return;
+
+  const cityObj = INITIAL_CITIES.find((c) => c.slug === params.citySlug);
+  const catObj = INITIAL_CATEGORIES.find(
+    (c) => c.slugTr === params.primaryCategory
+  );
+  const cityNameTr = cityObj?.nameTr || "İstanbul";
+  const catNameTr = catObj?.nameTr || "Güzellik & Kozmetik";
+  const username = slugifyHandle(
+    params.socialHandle || params.displayName || params.email.split("@")[0] || "",
+    params.uid
+  );
+  const primaryPlatform =
+    params.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
+  const cleanHandle = params.socialHandle.trim().replace(/^@/, "");
+
+  await setDoc(
+    profileRef,
+    {
+      id: params.uid,
+      tenantId: INFLUNEX_TENANT_ID,
+      username,
+      displayName: params.displayName.trim() || "Kurucu İçerik Üreticisi",
+      citySlug: cityObj?.slug || "istanbul",
+      cityNameTr,
+      categorySlugs: [catObj?.slugTr || "guzellik"],
+      platforms:
+        params.creatorMode === "INFLUENCER_AND_UGC"
+          ? ["INSTAGRAM", "UGC"]
+          : [primaryPlatform],
+      primaryPlatform,
+      totalFollowers: 0,
+      averageEngagementRate: 4.5,
+      startingPriceMinorUnits: 200_000,
+      headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
+      bioTr: `${params.displayName.trim() || username} — ${cityNameTr} merkezli ${catNameTr} içerik üreticisi.`,
+      ...(cleanHandle
+        ? { socialProfileUrl: `https://www.instagram.com/${cleanHandle}/` }
+        : {}),
+      offersUgc: params.creatorMode !== "INFLUENCER_ONLY",
+      status: "APPROVED",
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  ).catch(() => undefined);
 }
 
 export function GoogleRoleAuth({
@@ -113,27 +188,23 @@ export function GoogleRoleAuth({
   const [role, setRole] = useState<AccountRole>(initialRole);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
 
   const [displayName, setDisplayName] = useState("");
+  const [socialHandle, setSocialHandle] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [citySlug, setCitySlug] = useState("istanbul");
-  const [primaryCategory, setPrimaryCategory] = useState("moda");
+  const [primaryCategory, setPrimaryCategory] = useState("guzellik");
   const [creatorMode, setCreatorMode] = useState<
     "INFLUENCER_AND_UGC" | "INFLUENCER_ONLY" | "UGC_ONLY"
   >("INFLUENCER_AND_UGC");
   const [birthYear, setBirthYear] = useState<number>(1999);
-  const [emailSignupSuccess, setEmailSignupSuccess] = useState(false);
-
-  const completionPercentage =
-    25 +
-    (displayName.trim().length >= 2 ? 25 : 0) +
-    (email.includes("@") ? 25 : 0) +
-    (citySlug && primaryCategory ? 25 : 0);
 
   async function handleGoogleSignIn() {
     setBusy(true);
     setErrorMessage("");
+    setResetNotice("");
 
     try {
       const credential = await signInWithPopup(
@@ -154,30 +225,56 @@ export function GoogleRoleAuth({
         body: JSON.stringify({ role }),
       }).catch(() => null);
 
-      if (response && response.ok) {
-        const result = (await response.json()) as {
-          role?: string;
-          dashboardPath?: string;
-        };
-        await credential.user.getIdToken(true);
-        router.replace(
-          result.dashboardPath ||
-            (isSuperAdmin
-              ? `/${locale}/yonetim`
-              : role === "CREATOR"
-                ? `/${locale}/yayinci/panel`
-                : `/${locale}/reklamveren/panel`)
-        );
-        router.refresh();
-        return;
-      }
-
-      const fallbackDestination = isSuperAdmin
+      let resolvedRole: UserRole = isSuperAdmin ? "ADMIN" : role;
+      let destination = isSuperAdmin
         ? `/${locale}/yonetim`
         : role === "CREATOR"
           ? `/${locale}/yayinci/panel`
           : `/${locale}/reklamveren/panel`;
-      router.replace(fallbackDestination);
+
+      if (response && response.ok) {
+        const result = (await response.json()) as {
+          role?: UserRole;
+          dashboardPath?: string;
+        };
+        if (result.role) resolvedRole = result.role;
+        if (result.dashboardPath) destination = result.dashboardPath;
+        await credential.user.getIdToken(true);
+      } else if (!isSuperAdmin) {
+        // Fallback: guarantee influnex_users doc exists even if server sync hiccups
+        const db = getInfluNexFirestore();
+        const now = new Date().toISOString();
+        await setDoc(
+          doc(db, "influnex_users", credential.user.uid),
+          {
+            uid: credential.user.uid,
+            tenantId: INFLUNEX_TENANT_ID,
+            role,
+            email: userEmail,
+            displayName: credential.user.displayName || "",
+            citySlug,
+            primaryCategory,
+            creatorMode: role === "CREATOR" ? creatorMode : null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          { merge: true }
+        ).catch(() => undefined);
+      }
+
+      if (resolvedRole === "CREATOR") {
+        await ensureStarterCreatorProfile({
+          uid: credential.user.uid,
+          displayName: credential.user.displayName || userEmail.split("@")[0] || "",
+          email: userEmail,
+          socialHandle,
+          citySlug,
+          primaryCategory,
+          creatorMode,
+        });
+      }
+
+      router.replace(destination);
       router.refresh();
     } catch (error) {
       const errorCode =
@@ -196,19 +293,39 @@ export function GoogleRoleAuth({
     }
   }
 
+  async function handlePasswordReset() {
+    setErrorMessage("");
+    setResetNotice("");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !normalizedEmail.includes("@")) {
+      setErrorMessage(
+        "Şifre sıfırlama bağlantısı için önce yukarıya e-posta adresinizi yazın."
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await sendPasswordResetEmail(getInfluNexAuth(), normalizedEmail);
+      setResetNotice(
+        `${normalizedEmail} adresine şifre sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.`
+      );
+    } catch (error) {
+      setErrorMessage(firebaseErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleEmailPasswordAuth(e: React.FormEvent) {
     e.preventDefault();
     setErrorMessage("");
-    setEmailSignupSuccess(false);
+    setResetNotice("");
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // SuperAdmin privileges can never be activated via password form.
     if (isSuperAdminEmail(normalizedEmail)) {
       setErrorMessage(
-        locale === "tr"
-          ? `Süperadmin (${SUPER_ADMIN_EMAIL}) erişimi için yukarıdaki "Google ile devam et" butonunu kullanarak doğrulanmış Google hesabınızla giriş yapmalısınız.`
-          : `SuperAdmin (${SUPER_ADMIN_EMAIL}) access requires verified Google Sign-In using the button above.`
+        `Süperadmin (${SUPER_ADMIN_EMAIL}) erişimi için yukarıdaki "Google ile devam et" butonunu kullanın.`
       );
       return;
     }
@@ -308,6 +425,7 @@ export function GoogleRoleAuth({
         role,
         email: normalizedEmail,
         displayName: displayName.trim(),
+        socialHandle: socialHandle.trim(),
         citySlug,
         primaryCategory,
         creatorMode: role === "CREATOR" ? creatorMode : null,
@@ -316,8 +434,26 @@ export function GoogleRoleAuth({
         updatedAt: now,
       });
 
-      await sendEmailVerification(credential.user).catch(() => undefined);
-      setEmailSignupSuccess(true);
+      if (role === "CREATOR") {
+        await ensureStarterCreatorProfile({
+          uid: credential.user.uid,
+          displayName: displayName.trim(),
+          email: normalizedEmail,
+          socialHandle,
+          citySlug,
+          primaryCategory,
+          creatorMode,
+        });
+      }
+
+      void sendEmailVerification(credential.user).catch(() => undefined);
+
+      const destination =
+        role === "CREATOR"
+          ? `/${locale}/yayinci/panel`
+          : `/${locale}/reklamveren/panel`;
+      router.replace(destination);
+      router.refresh();
     } catch (error) {
       setErrorMessage(firebaseErrorMessage(error));
     } finally {
@@ -327,60 +463,52 @@ export function GoogleRoleAuth({
 
   return (
     <section className="mx-auto w-full max-w-2xl rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-9">
-      <div className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold uppercase tracking-[0.16em] text-indigo-600">
-            {mode === "register" ? "Ücretsiz Hesap Oluştur" : "Hesap Girişi"}
-          </p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
-            <ShieldCheck size={14} />
-            Abonelik Yok • Tamamlanan İşte %15 Komisyon
-          </span>
+      {/* Clear Login / Register Switcher */}
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+          <Link
+            href={`/${locale}/kayit?role=${role}`}
+            className={`rounded-lg px-4 py-2 transition ${
+              mode === "register"
+                ? "bg-white text-slate-950 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Ücretsiz Kayıt Ol
+          </Link>
+          <Link
+            href={`/${locale}/giris`}
+            className={`rounded-lg px-4 py-2 transition ${
+              mode === "login"
+                ? "bg-white text-slate-950 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Giriş Yap
+          </Link>
         </div>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
+
+        <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 sm:inline-flex">
+          <ShieldCheck size={14} />
+          Ücretsiz Üyelik • Aidat Yok
+        </span>
+      </div>
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
           {mode === "register"
-            ? "InfluNex Hesabını Oluştur"
-            : "Tekrar hoş geldin"}
+            ? "1 Dakikada Ücretsiz Katıl"
+            : "Hesabına Giriş Yap"}
         </h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          Üyelik, profil listeleme, kampanya hazırlama ve teklif gönderme
-          tamamen ücretsizdir.
+        <p className="mt-1.5 text-sm leading-6 text-slate-600">
+          {mode === "register"
+            ? "Önce hesap türünü seç, Google ile tek tıkla ya da e-posta ile hemen paneline geç."
+            : "Kayıtlı Google hesabın veya e-posta adresinle doğrudan paneline devam et."}
         </p>
       </div>
 
-      {/* Step Indicator & Profile Completion Meter */}
-      {mode === "register" ? (
-        <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-            <span>Hesap Kurulum Adımları</span>
-            <span className="text-indigo-700">
-              Form Tamamlama Oranı: %{completionPercentage}
-            </span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-indigo-600 transition-all"
-              style={{ width: `${completionPercentage}%` }}
-            />
-          </div>
-          <ol className="mt-3 grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-600 sm:grid-cols-4">
-            {CREATOR_ONBOARDING_STEPS.map((s) => (
-              <li
-                key={s.step}
-                className="flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 shadow-2xs"
-              >
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-950 text-[10px] font-bold text-white">
-                  {s.step}
-                </span>
-                <span className="truncate">{s.label}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
-
       {/* Role Selector Cards */}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
         {roleOptions.map(({ id, title, description, badge, icon: Icon }) => {
           const selected = role === id;
           return (
@@ -391,27 +519,32 @@ export function GoogleRoleAuth({
               aria-pressed={selected}
               className={`flex w-full flex-col justify-between rounded-2xl border p-4 text-left transition ${
                 selected
-                  ? "border-indigo-600 bg-indigo-50/80 ring-1 ring-indigo-600"
+                  ? id === "CREATOR"
+                    ? "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600"
+                    : "border-indigo-600 bg-indigo-50/80 ring-1 ring-indigo-600"
                   : "border-slate-200 hover:border-slate-400"
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-indigo-700 shadow-sm">
-                    <Icon size={19} />
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-indigo-700 shadow-sm">
+                    <Icon size={18} />
                   </span>
                   {selected ? (
-                    <Check className="shrink-0 text-indigo-700" size={19} />
+                    <Check
+                      className={`shrink-0 ${id === "CREATOR" ? "text-emerald-700" : "text-indigo-700"}`}
+                      size={18}
+                    />
                   ) : null}
                 </div>
-                <span className="mt-3 block font-bold text-slate-950">
+                <span className="mt-2.5 block text-sm font-bold text-slate-950">
                   {title}
                 </span>
                 <span className="mt-1 block text-xs leading-5 text-slate-600">
                   {description}
                 </span>
               </div>
-              <span className="mt-3 inline-block w-fit rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-indigo-800 shadow-2xs">
+              <span className="mt-3 inline-block w-fit rounded-md bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 shadow-2xs">
                 {badge}
               </span>
             </button>
@@ -419,56 +552,81 @@ export function GoogleRoleAuth({
         })}
       </div>
 
-      {/* Role Switch & Google Data Transparency Note (Audit Section 2 Fix) */}
-      <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-        <p className="flex items-start gap-2">
-          <Info size={15} className="mt-0.5 shrink-0 text-indigo-600" />
-          <span>
-            <strong>Veri & Rol Şeffaflığı:</strong> Google ile girişte yalnızca
-            doğrulanmış e-posta adresiniz, adınız ve profil fotoğrafınız alınır;
-            sosyal medya şifreniz asla istenmez. Yanlış rol seçerseniz giriş
-            sonrasında bu ekrandan veya panelinizden{" "}
-            <strong>Reklamveren ⇄ İçerik Üreticisi</strong> rolünüzü
-            güncelleyebilirsiniz.
-          </span>
-        </p>
-      </div>
-
       {/* Primary Option 1: One-Click Google OAuth */}
       <button
         type="button"
         onClick={handleGoogleSignIn}
         disabled={busy}
-        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 font-bold text-slate-800 shadow-2xs transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 shadow-2xs transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
       >
         {busy ? (
           <LoaderCircle className="animate-spin" size={19} />
         ) : (
           <GoogleAuthProviderIcon />
         )}
-        {busy ? "Google hesabı doğrulanıyor…" : "Google ile devam et"}
+        {busy
+          ? "Google hesabı doğrulanıyor…"
+          : mode === "register"
+            ? "Google ile Hızlı Kayıt Ol"
+            : "Google ile Giriş Yap"}
         {!busy ? <ArrowRight size={17} /> : null}
       </button>
 
-      {/* Option 2: Direct Firebase Email & Password Sign-In / Registration */}
-      <form
-        onSubmit={handleEmailPasswordAuth}
-        className="mt-6 space-y-4 border-t border-slate-200 pt-6"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            {mode === "login"
-              ? "Veya E-Posta ile Doğrudan Giriş Yap"
-              : "Veya E-Posta ile Hızlı Hesap Oluştur"}
-          </p>
-          {isSuperAdminEmail(email) ? (
-            <span className="rounded-full bg-indigo-950 px-3 py-0.5 text-[11px] font-extrabold text-amber-300">
-              👑 Süperadmin Yetkisi Algılandı ({SUPER_ADMIN_EMAIL})
-            </span>
-          ) : null}
-        </div>
+      <div className="my-5 flex items-center gap-3 text-xs font-semibold text-slate-400">
+        <span className="h-px flex-1 bg-slate-200" />
+        <span>veya e-posta ile devam et</span>
+        <span className="h-px flex-1 bg-slate-200" />
+      </div>
 
+      {/* Option 2: Direct Email & Password */}
+      <form onSubmit={handleEmailPasswordAuth} className="space-y-4">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {mode === "register" ? (
+            <div>
+              <label
+                htmlFor="onboard-name"
+                className="block text-xs font-bold text-slate-700"
+              >
+                {role === "ADVERTISER"
+                  ? "Marka / Şirket Adı"
+                  : "Ad Soyad / Kanal Adı"}
+              </label>
+              <input
+                id="onboard-name"
+                type="text"
+                required={!isSuperAdminEmail(email)}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder={
+                  role === "ADVERTISER"
+                    ? "Örn: Anadolu Kozmetik"
+                    : "Örn: Ayşe Yılmaz"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+          ) : null}
+
+          {mode === "register" && role === "CREATOR" ? (
+            <div>
+              <label
+                htmlFor="onboard-handle"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Instagram / YouTube Kullanıcı Adı{" "}
+                <span className="font-normal text-slate-400">(İsteğe bağlı)</span>
+              </label>
+              <input
+                id="onboard-handle"
+                type="text"
+                value={socialHandle}
+                onChange={(e) => setSocialHandle(e.target.value)}
+                placeholder="Örn: @ayseyilmaz"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+            </div>
+          ) : null}
+
           <div>
             <label
               htmlFor="onboard-email"
@@ -483,17 +641,28 @@ export function GoogleRoleAuth({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ornek@gmail.com"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="onboard-password"
-              className="block text-xs font-bold text-slate-700"
-            >
-              Şifre (En az 6 karakter)
-            </label>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="onboard-password"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Şifre (En az 6 karakter)
+              </label>
+              {mode === "login" ? (
+                <button
+                  type="button"
+                  onClick={handlePasswordReset}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline"
+                >
+                  Şifremi unuttum
+                </button>
+              ) : null}
+            </div>
             <input
               id="onboard-password"
               type="password"
@@ -502,93 +671,63 @@ export function GoogleRoleAuth({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••"
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
             />
           </div>
-
-          {mode === "register" ? (
-            <div>
-              <label
-                htmlFor="onboard-name"
-                className="block text-xs font-bold text-slate-700"
-              >
-                {role === "ADVERTISER"
-                  ? "Marka / Şirket Adı"
-                  : "Ad Soyad / Kullanıcı Adı"}
-              </label>
-              <input
-                id="onboard-name"
-                type="text"
-                required={!isSuperAdminEmail(email)}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={
-                  role === "ADVERTISER"
-                    ? "Örn: Toros Otomotiv"
-                    : "Örn: Emre Toros"
-                }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-              />
-            </div>
-          ) : null}
         </div>
 
         {mode === "register" && !isSuperAdminEmail(email) ? (
-          <>
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="onboard-city"
-                  className="block text-xs font-bold text-slate-700"
-                >
-                  Şehir
-                </label>
-                <select
-                  id="onboard-city"
-                  value={citySlug}
-                  onChange={(e) => setCitySlug(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  {INITIAL_CITIES.map((c) => (
-                    <option key={c.id} value={c.slug}>
-                      {c.nameTr}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="onboard-city"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Şehir
+              </label>
+              <select
+                id="onboard-city"
+                value={citySlug}
+                onChange={(e) => setCitySlug(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+              >
+                {INITIAL_CITIES.map((c) => (
+                  <option key={c.id} value={c.slug}>
+                    {c.nameTr}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div>
-                <label
-                  htmlFor="onboard-category"
-                  className="block text-xs font-bold text-slate-700"
-                >
-                  {role === "ADVERTISER"
-                    ? "Marka Sektörü"
-                    : "Ana İçerik Kategorisi"}
-                </label>
-                <select
-                  id="onboard-category"
-                  value={primaryCategory}
-                  onChange={(e) => setPrimaryCategory(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  {INITIAL_CATEGORIES.map((cat) => (
-                    <option key={cat.id} value={cat.slugTr}>
-                      {cat.nameTr}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label
+                htmlFor="onboard-category"
+                className="block text-xs font-bold text-slate-700"
+              >
+                {role === "ADVERTISER" ? "Sektör" : "Ana Kategori"}
+              </label>
+              <select
+                id="onboard-category"
+                value={primaryCategory}
+                onChange={(e) => setPrimaryCategory(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+              >
+                {INITIAL_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.slugTr}>
+                    {cat.nameTr}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {role === "CREATOR" ? (
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <>
                 <div>
                   <label
                     htmlFor="onboard-creator-mode"
                     className="block text-xs font-bold text-slate-700"
                   >
-                    Üretim Modeli (Influencer & UGC Ayrımı)
+                    Çalışma Şekli
                   </label>
                   <select
                     id="onboard-creator-mode"
@@ -601,16 +740,16 @@ export function GoogleRoleAuth({
                           | "UGC_ONLY"
                       )
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
                   >
                     <option value="INFLUENCER_AND_UGC">
-                      Hem Influencer Paylaşımı Hem UGC Video
+                      Hem Influencer Hem UGC Video
                     </option>
                     <option value="INFLUENCER_ONLY">
-                      Yalnızca Kendi Hesabımda Paylaşım (Influencer)
+                      Yalnızca Kendi Hesabımda Paylaşım
                     </option>
                     <option value="UGC_ONLY">
-                      Yalnızca Marka İçin UGC Reklam Kreatifi (Yayın Şartsız)
+                      Yalnızca Marka İçin UGC Video
                     </option>
                   </select>
                 </div>
@@ -620,67 +759,60 @@ export function GoogleRoleAuth({
                     htmlFor="onboard-birth-year"
                     className="block text-xs font-bold text-slate-700"
                   >
-                    Doğum Yılı (18+ Yaş Sınırı Zorunludur)
+                    Doğum Yılı (18+ Zorunlu)
                   </label>
                   <input
                     id="onboard-birth-year"
                     type="number"
                     min={1940}
-                    max={2026}
+                    max={2008}
                     required
                     value={birthYear}
                     onChange={(e) => setBirthYear(Number(e.target.value))}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   />
                 </div>
-              </div>
+              </>
             ) : null}
-          </>
+          </div>
         ) : null}
 
         <button
           type="submit"
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
+          disabled={busy}
+          className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-xs transition disabled:opacity-60 ${
+            role === "CREATOR" && mode === "register"
+              ? "bg-emerald-600 hover:bg-emerald-700"
+              : "bg-indigo-600 hover:bg-indigo-700"
+          }`}
         >
-          <Video size={17} />
-          {mode === "login"
-            ? "Hesabıma Giriş Yap"
-            : role === "ADVERTISER"
-              ? "Reklamveren Hesabını Tamamla"
-              : "Influencer / UGC Hesabını Tamamla"}
+          {busy ? (
+            <LoaderCircle className="animate-spin" size={18} />
+          ) : (
+            <UserPlus size={18} />
+          )}
+          {busy
+            ? "İşleniyor…"
+            : mode === "login"
+              ? "Hesabıma Giriş Yap"
+              : role === "ADVERTISER"
+                ? "Ücretsiz Marka Hesabı Aç & Panele Geç"
+                : "Ücretsiz Influencer Hesabı Aç & Panele Geç"}
         </button>
       </form>
 
-      {emailSignupSuccess ? (
-        <div
+      {resetNotice ? (
+        <p
           role="status"
-          className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-950"
+          className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900"
         >
-          <strong className="block text-sm font-bold">
-            Hesap Kaydınız Firebase'e İşlendi!
-          </strong>
-          <p className="mt-1">
-            E-posta adresinize doğrulama bağlantısı gönderildi. Profilinizi ve
-            hizmet paketlerinizi hemen oluşturmak için{" "}
-            <Link
-              href={
-                role === "CREATOR"
-                  ? `/${locale}/yayinci/panel`
-                  : `/${locale}/reklamveren/panel`
-              }
-              className="font-bold text-indigo-700 underline"
-            >
-              {role === "CREATOR"
-                ? "Yayıncı Paneline Geç →"
-                : "Reklamveren Paneline Geç →"}
-            </Link>
-          </p>
-        </div>
+          ✓ {resetNotice}
+        </p>
       ) : null}
 
       {errorMessage ? (
         <p
-          className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800"
           role="alert"
         >
           {errorMessage}
@@ -702,7 +834,7 @@ export function GoogleRoleAuth({
         >
           KVKK Aydınlatma Metni
         </Link>{" "}
-        hükümlerini incelediğinizi onaylarsınız.
+        hükümlerini kabul etmiş olursunuz.
       </p>
     </section>
   );
@@ -725,7 +857,7 @@ function GoogleAuthProviderIcon() {
       />
       <path
         fill="#34A853"
-        d="M24 48c6.48 0 11.93-2.13 15.91-5.82l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
+        d="M24 48c6.48 0 11.93-2.13 15.91-5.82l-7.73-6c-2.14 1.44-4.89 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C14.62 42.62 14.62 48 24 48Z"
       />
     </svg>
   );

@@ -243,15 +243,21 @@ export default async function HomePage({
               <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={15} className="text-emerald-600" />
-                  Aylık Abonelik Ücreti Yok
+                  {locale === "tr"
+                    ? "Aylık Abonelik Ücreti Yok"
+                    : "No Monthly Subscription"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 size={15} className="text-emerald-600" />
-                  Güvenli Ödeme ve Net İş Tanımı
+                  {locale === "tr"
+                    ? "Güvenli Ödeme ve Net İş Tanımı"
+                    : "Protected Payouts & Clear Scope"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck size={15} className="text-indigo-600" />
-                  Resmî #reklam Mevzuatına Uygun
+                  {locale === "tr"
+                    ? "Resmî #reklam Mevzuatına Uygun"
+                    : "Official #ad Disclosure Ready"}
                 </span>
               </div>
             </div>
@@ -260,10 +266,14 @@ export default async function HomePage({
             <div className="space-y-4 lg:col-span-5">
               <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="text-base font-bold text-slate-900">
-                  Hangi Kanalda İçerik Arıyorsunuz?
+                  {locale === "tr"
+                    ? "Hangi Kanalda İçerik Arıyorsunuz?"
+                    : "Which Channel Are You Looking For?"}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  İhtiyacınız olan platformu seçerek profilleri hemen listeleyin:
+                  {locale === "tr"
+                    ? "İhtiyacınız olan platformu seçerek profilleri hemen listeleyin:"
+                    : "Pick a channel to explore verified creators immediately:"}
                 </p>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
@@ -281,7 +291,7 @@ export default async function HomePage({
                         {locale === "tr" ? info.nameTr : info.nameEn}
                       </strong>
                       <span className="mt-1 block text-xs text-slate-500 group-hover:text-indigo-600">
-                        Profilleri Gör →
+                        {locale === "tr" ? "Profilleri Gör →" : "View Profiles →"}
                       </span>
                     </Link>
                   ))}
@@ -299,7 +309,9 @@ export default async function HomePage({
                     />
                     <div>
                       <span className="text-[11px] font-bold text-emerald-800">
-                        👑 Öne Çıkan Üretici • Adana
+                        {locale === "tr"
+                          ? "👑 Öne Çıkan Üretici • Adana"
+                          : "👑 Featured Creator • Adana"}
                       </span>
                       <p className="text-sm font-bold text-slate-900">
                         Gül Koç{" "}
@@ -308,18 +320,174 @@ export default async function HomePage({
                         </span>
                       </p>
                       <p className="text-[11px] text-slate-600">
-                        Güzellik, Moda & UGC • 10,4 B Takipçi
+                        {locale === "tr"
+                          ? "Güzellik, Moda & UGC • 10,4 B Takipçi"
+                          : "Beauty, Fashion & UGC • 10.4K Followers"}
                       </p>
                     </div>
                   </div>
                   <Link
-                    href={`/${locale}/influencer/guldkoc`}
+                    href={
+                      locale === "tr"
+                        ? "/tr/influencer/guldkoc"
+                        : "/en/creators/guldkoc"
+                    }
                     className="shrink-0 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800"
                   >
-                    Profili Gör
+                    {locale === "tr" ? "Profili Gör" : "View Profile"}
                   </Link>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 1B. CRYSTAL-CLEAR 30-SECOND DUAL-TRACK EXPLAINER */}
+      <section className="border-b border-slate-200 bg-slate-50/80 py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <span className="inline-block rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800">
+              {locale === "tr" ? "30 Saniyede InfluNex" : "InfluNex in 30 Seconds"}
+            </span>
+            <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+              {locale === "tr"
+                ? "Kimin İçin Nasıl Çalışır? Çok Sade 3 Adım"
+                : "How It Works for Creators & Brands"}
+            </h2>
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xs">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-900">
+                  <Video size={14} />
+                  {locale === "tr"
+                    ? "Influencer & UGC Üreticisi İseniz"
+                    : "If You Are a Creator / Influencer"}
+                </span>
+                <ol className="mt-4 space-y-3 text-sm text-slate-700">
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-black text-white">
+                      1
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "Ücretsiz Profilini Aç (1 dk):"
+                          : "Create Your Free Profile:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Abonelik veya listeleme ücreti yok; şehrini, kategorini ve sosyal medya hesabını ekle."
+                        : "Zero membership fees — add your city, niche, and social channels."}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-black text-white">
+                      2
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "Kendi Paket Fiyatını Belirle:"
+                          : "Set Your Own Package Rates:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Reels, Story, YouTube, TikTok veya UGC çekim fiyatını ve teslim gününü sen seç."
+                        : "Choose your price, delivery days, and revisions for each content format."}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-black text-white">
+                      3
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "Tamamlanan İşten %85 Net Kazan:"
+                          : "Keep 85% Net Payout:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Marka ödemesi çekim öncesi güvenceye alınır; onaylandığında %85 pay hesabına geçer."
+                        : "Payment is secured before production starts and 85% goes to you on approval."}
+                    </span>
+                  </li>
+                </ol>
+              </div>
+              <Link
+                href={`${signupHref}?role=CREATOR`}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-emerald-700"
+              >
+                {locale === "tr"
+                  ? "Ücretsiz Influencer / UGC Hesabı Aç →"
+                  : "Join Free as a Creator →"}
+              </Link>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-3xl border border-indigo-200 bg-white p-6 shadow-2xs">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold text-indigo-900">
+                  <BriefcaseBusiness size={14} />
+                  {locale === "tr"
+                    ? "Marka / İşletme İseniz"
+                    : "If You Are a Brand / Advertiser"}
+                </span>
+                <ol className="mt-4 space-y-3 text-sm text-slate-700">
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-indigo-600 text-xs font-black text-white">
+                      1
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "Üretici Seç veya Ücretsiz İlan Aç:"
+                          : "Browse Creators or Post a Free Brief:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Şehir, kategori ve bütçene göre gerçek profilleri karşılaştır ya da tek tıkla ilan oluştur."
+                        : "Compare creators by city, niche, and budget, or publish an open campaign for free."}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-indigo-600 text-xs font-black text-white">
+                      2
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "Net Şartlar & Ödeme Güvencesi:"
+                          : "Clear Deliverables & Escrow Protection:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Teslim tarihi, revizyon hakkı ve reklam kullanım izni iş başlamadan yazılı netleşir."
+                        : "Delivery date, revisions, and usage rights are locked transparently upfront."}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-indigo-600 text-xs font-black text-white">
+                      3
+                    </span>
+                    <span>
+                      <strong className="text-slate-950">
+                        {locale === "tr"
+                          ? "İçeriği Onayla, Markanı Büyüt:"
+                          : "Approve Content & Scale Results:"}
+                      </strong>{" "}
+                      {locale === "tr"
+                        ? "Hazırlanan videoyu incele, onayla ve sürpriz maliyet olmadan sonuç al."
+                        : "Review drafts, request revisions if needed, and approve with zero hidden fees."}
+                    </span>
+                  </li>
+                </ol>
+              </div>
+              <Link
+                href={`${signupHref}?role=ADVERTISER`}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-indigo-700"
+              >
+                {locale === "tr"
+                  ? "Ücretsiz Marka Hesabı Aç & Keşfet →"
+                  : "Join Free as a Brand →"}
+              </Link>
             </div>
           </div>
         </div>
@@ -330,18 +498,23 @@ export default async function HomePage({
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              Öne Çıkan İçerik Üreticileri
+              {locale === "tr"
+                ? "Öne Çıkan İçerik Üreticileri"
+                : "Featured Content Creators"}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Profilleri, takipçi etkileşimlerini ve başlangıç fiyatlarını
-              karşılaştırın.
+              {locale === "tr"
+                ? "Profilleri, takipçi etkileşimlerini ve başlangıç fiyatlarını karşılaştırın."
+                : "Compare creator profiles, engagement metrics, and starting package rates."}
             </p>
           </div>
           <Link
             href={exploreHref}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:border-indigo-400"
           >
-            Tüm Profilleri Gör ({totalCreatorsCount.toLocaleString("tr-TR")}) →
+            {locale === "tr"
+              ? `Tüm Profilleri Gör (${totalCreatorsCount.toLocaleString("tr-TR")}) →`
+              : `View All Profiles (${totalCreatorsCount.toLocaleString("en-US")}) →`}
           </Link>
         </div>
 

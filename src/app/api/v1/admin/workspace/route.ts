@@ -98,6 +98,7 @@ const WorkspaceMutationSchema = z.object({
     "DELETE_CAMPAIGN",
     "UPSERT_SERVICE",
     "DELETE_SERVICE",
+    "DELETE_USER",
   ]),
   order: OrderInputSchema.optional(),
   orderCode: z.string().min(4).max(60).optional(),
@@ -108,6 +109,7 @@ const WorkspaceMutationSchema = z.object({
   campaignId: z.string().min(3).max(128).optional(),
   service: ServiceInputSchema.optional(),
   serviceId: z.string().min(3).max(128).optional(),
+  userId: z.string().min(3).max(128).optional(),
 });
 
 export async function GET(req: Request) {
@@ -124,12 +126,14 @@ export async function GET(req: Request) {
       creatorsSnap,
       privateCreatorsSnap,
       servicesSnap,
+      usersSnap,
     ] = await Promise.all([
       db.collection("influnex_orders").get(),
       db.collection("influnex_campaigns").get(),
       db.collection("influnex_publicCreatorProfiles").get(),
       db.collection("influnex_privateCreatorProfiles").get(),
       db.collection("influnex_services").get(),
+      db.collection("influnex_users").get(),
     ]);
 
     const privateEmails: Record<string, string> = {};
@@ -140,6 +144,14 @@ export async function GET(req: Request) {
       }
     }
 
+    const users = usersSnap.docs
+      .map((d) => ({ uid: d.id, ...d.data() }))
+      .sort((a, b) => {
+        const aTime = String((a as Record<string, unknown>).createdAt || "");
+        const bTime = String((b as Record<string, unknown>).createdAt || "");
+        return bTime.localeCompare(aTime);
+      });
+
     return NextResponse.json({
       tenantId: INFLUNEX_TENANT_ID,
       orders: ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
@@ -147,6 +159,7 @@ export async function GET(req: Request) {
       creators: creatorsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       privateEmails,
       services: servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      users,
     });
   } catch (error) {
     console.error("[ADMIN_WORKSPACE_GET_FAILED]", error);
@@ -372,6 +385,18 @@ export async function POST(req: Request) {
         metadata: { serviceId: data.serviceId },
       });
       return NextResponse.json({ ok: true, deletedServiceId: data.serviceId });
+    }
+
+    if (data.action === "DELETE_USER" && data.userId) {
+      await db.collection("influnex_users").doc(data.userId).delete();
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "DELETE_USER",
+        metadata: { userId: data.userId },
+      });
+      return NextResponse.json({ ok: true, deletedUserId: data.userId });
     }
 
     return NextResponse.json({ error: "INVALID_PAYLOAD" }, { status: 400 });
