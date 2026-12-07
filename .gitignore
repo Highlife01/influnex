@@ -36,3 +36,6 @@ yarn-error.log*
 Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
+
+# Local outreach lead lists & send logs (PII must never be committed)
+outreach/
