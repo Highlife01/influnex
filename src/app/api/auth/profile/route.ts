@@ -7,6 +7,10 @@ import {
 import { resolveAccountRole, SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
 import { buildInstagramProfileUrlFromInput } from "@/lib/social/creatorSocialLinks";
 import { sendWelcomeEmailViaSmtp } from "@/lib/email/welcomeEmail";
+import {
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 
@@ -21,6 +25,7 @@ const profileSchema = z.object({
   creatorMode: z
     .enum(["INFLUENCER_AND_UGC", "INFLUENCER_ONLY", "UGC_ONLY"])
     .optional(),
+  phone: z.string().trim().max(32).optional().or(z.literal("")),
   birthYear: z.number().int().min(1930).max(2026).optional(),
 });
 
@@ -106,6 +111,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const rawPhone = parsedBody.data.phone?.trim() || "";
+  const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
+  if (rawPhone && !normalizedPhone) {
+    return NextResponse.json(
+      { error: PHONE_VALIDATION_ERROR_TR },
+      { status: 400 },
+    );
+  }
+
   try {
     const userRef = services.firestore
       .collection("influnex_users")
@@ -163,6 +177,7 @@ export async function POST(request: Request) {
         ...(citySlug ? { citySlug } : {}),
         ...(primaryCategory ? { primaryCategory } : {}),
         ...(creatorMode ? { creatorMode } : {}),
+        ...(normalizedPhone ? { phone: normalizedPhone } : {}),
         ...(typeof parsedBody.data.birthYear === "number"
           ? { birthYear: parsedBody.data.birthYear }
           : {}),
@@ -229,6 +244,41 @@ export async function POST(request: Request) {
           qualityScore: 50,
           updatedAt: now,
         });
+      }
+    }
+
+    if (normalizedPhone && !isSuperAdmin) {
+      if (role === "CREATOR") {
+        await services.firestore
+          .collection("influnex_privateCreatorProfiles")
+          .doc(decodedToken.uid)
+          .set(
+            {
+              creatorId: decodedToken.uid,
+              tenantId: INFLUNEX_TENANT_ID,
+              phone: normalizedPhone,
+              privateEmail: email,
+              updatedAt: now,
+            },
+            { merge: true },
+          );
+      } else if (role === "ADVERTISER") {
+        await services.firestore
+          .collection("influnex_advertiserProfiles")
+          .doc(decodedToken.uid)
+          .set(
+            {
+              advertiserId: decodedToken.uid,
+              tenantId: INFLUNEX_TENANT_ID,
+              phone: normalizedPhone,
+              privateEmail: email,
+              ...(displayName
+                ? { brandName: displayName, companyName: displayName }
+                : {}),
+              updatedAt: now,
+            },
+            { merge: true },
+          );
       }
     }
 

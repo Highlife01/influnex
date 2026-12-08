@@ -9,8 +9,10 @@ import {
   CreditCard,
   FileText,
   Megaphone,
+  Phone,
   RotateCcw,
   Send,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
@@ -38,12 +40,19 @@ export interface SelectedServiceOrderDraft {
 interface AdvertiserCockpitViewProps {
   locale: string;
   activeTab: string;
+  isAdminPreview?: boolean;
   adminCampaigns: RealCampaignItem[];
   ledgerOrders: RealLedgerOrder[];
   proposals: RealProposalItem[];
   paidEscrowGrossMinor: number;
   advBrandName: string;
   setAdvBrandName: (v: string) => void;
+  advPhone: string;
+  setAdvPhone: (v: string) => void;
+  advContactSaving: boolean;
+  advContactNotice: string;
+  advContactError: string;
+  onSaveAdvertiserContact: (e: React.FormEvent) => void;
   advWebsite: string;
   setAdvWebsite: (v: string) => void;
   advBriefDesc: string;
@@ -302,6 +311,107 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
           </form>
         </div>
       ) : null}
+
+      {/* Brand Owner Private Phone & Contact Card */}
+      <div className="rounded-3xl border border-indigo-200 bg-white p-6 shadow-2xs">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-700">
+              <ShieldCheck size={14} />
+              Gizli Yetkili İletişim Bilgisi • Yalnızca Süperadmin Görür
+            </span>
+            <h2 className="mt-1 text-lg font-black text-slate-950">
+              Marka Yetkili Telefon Numarası
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Telefon numaranız kamuya açık kampanyalarda veya içerik üreticilerine gösterilmez; yalnızca Süperadmin doğrulama ve destek amacıyla görür.
+            </p>
+          </div>
+          {props.advPhone.trim() ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+              <CheckCircle2 size={14} />
+              Telefon Kayıtlı (Süperadmin Görür)
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+              <Phone size={14} />
+              Telefon Henüz Eklenmedi
+            </span>
+          )}
+        </div>
+
+        <form
+          onSubmit={props.onSaveAdvertiserContact}
+          className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3"
+        >
+          <div>
+            <label
+              htmlFor="adv-contact-brand"
+              className="block font-bold text-slate-700"
+            >
+              Marka / Şirket Adı
+            </label>
+            <input
+              id="adv-contact-brand"
+              type="text"
+              minLength={2}
+              value={props.advBrandName}
+              onChange={(e) => props.setAdvBrandName(e.target.value)}
+              placeholder="Örn: Anadolu Kozmetik"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="adv-contact-phone"
+              className="block font-bold text-slate-700"
+            >
+              Yetkili Telefon Numarası
+            </label>
+            <input
+              id="adv-contact-phone"
+              type="tel"
+              required={!props.isAdminPreview}
+              value={props.advPhone}
+              onChange={(e) => props.setAdvPhone(e.target.value)}
+              placeholder="Örn: 0551 454 94 32"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="submit"
+              disabled={props.advContactSaving || Boolean(props.isAdminPreview)}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              <Phone size={14} />
+              {props.advContactSaving
+                ? "Kaydediliyor..."
+                : "Telefonu Kaydet"}
+            </button>
+          </div>
+        </form>
+
+        {props.advContactNotice ? (
+          <p
+            role="status"
+            className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900"
+          >
+            ✓ {props.advContactNotice}
+          </p>
+        ) : null}
+
+        {props.advContactError ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800"
+          >
+            {props.advContactError}
+          </p>
+        ) : null}
+      </div>
 
       {/* Campaign Builder + Instant Publish */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">

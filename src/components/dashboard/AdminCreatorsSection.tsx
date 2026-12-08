@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, Mail, Trash2 } from "lucide-react";
+import { ExternalLink, Mail, Phone, Trash2 } from "lucide-react";
+import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import {
   buildInviteGmailUrl,
@@ -30,6 +31,8 @@ interface AdminCreatorsSectionProps {
   onAddCreator: (e: React.FormEvent) => void;
   onUpdateEmail: (id: string, email: string) => void;
   onSaveEmail?: (id: string, email: string) => void;
+  onUpdatePhone?: (id: string, phone: string) => void;
+  onSavePhone?: (id: string, phone: string) => void;
   onToggleLeader: (id: string) => void;
   onDeleteCreator: (id: string) => void;
 }
@@ -148,7 +151,7 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
               <th className="px-3 py-2.5">Influencer</th>
               <th className="px-3 py-2.5">Şehir & Kategori</th>
               <th className="px-3 py-2.5">Takipçi & Etkileşim</th>
-              <th className="px-3 py-2.5">Gerçek E-Posta Adresi</th>
+              <th className="px-3 py-2.5">Gizli İletişim (Sadece Süperadmin)</th>
               <th className="px-3 py-2.5">Davet & Rozet İşlemleri</th>
             </tr>
           </thead>
@@ -209,14 +212,39 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                     </span>
                   </td>
                   <td className="px-3 py-3">
-                    <input
-                      type="email"
-                      value={cr.email}
-                      onChange={(e) => props.onUpdateEmail(cr.id, e.target.value)}
-                      onBlur={(e) => props.onSaveEmail?.(cr.id, e.target.value)}
-                      placeholder="Kendi gerçek mailini girin..."
-                      className="w-56 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
-                    />
+                    <div className="space-y-1.5">
+                      <input
+                        type="email"
+                        value={cr.email}
+                        onChange={(e) => props.onUpdateEmail(cr.id, e.target.value)}
+                        onBlur={(e) => props.onSaveEmail?.(cr.id, e.target.value)}
+                        placeholder="Kendi gerçek mailini girin..."
+                        className="w-56 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="tel"
+                          value={cr.phone || ""}
+                          onChange={(e) =>
+                            props.onUpdatePhone?.(cr.id, e.target.value)
+                          }
+                          onBlur={(e) =>
+                            props.onSavePhone?.(cr.id, e.target.value)
+                          }
+                          placeholder="Telefon (Gizli • Süperadmin)..."
+                          className="w-56 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                        {buildTelHref(cr.phone) ? (
+                          <a
+                            href={buildTelHref(cr.phone) || undefined}
+                            title={`Ara: ${formatPhoneDisplay(cr.phone)}`}
+                            className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 p-1.5 text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <Phone size={12} />
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-wrap items-center gap-1.5">

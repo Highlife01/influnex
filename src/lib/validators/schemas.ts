@@ -1,5 +1,27 @@
 import { z } from "zod";
+import {
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "../contact/phone";
 import { CAMPAIGN_TYPES, ORDER_STATUSES } from "../types/domain";
+
+export const OptionalPhoneSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .optional()
+  .refine((val) => !val || normalizePhoneNumber(val) !== null, {
+    message: PHONE_VALIDATION_ERROR_TR,
+  });
+
+export const RequiredPhoneSchema = z
+  .string()
+  .trim()
+  .min(7, PHONE_VALIDATION_ERROR_TR)
+  .max(32, PHONE_VALIDATION_ERROR_TR)
+  .refine((val) => normalizePhoneNumber(val) !== null, {
+    message: PHONE_VALIDATION_ERROR_TR,
+  });
 
 export const SupportedPlatformSchema = z.enum([
   "INSTAGRAM",
@@ -16,6 +38,7 @@ export const UserRegistrationSchema = z.object({
     .min(2, "Ad veya marka adı en az 2 karakter olmalıdır.")
     .max(100),
   role: z.enum(["ADVERTISER", "CREATOR"]),
+  phone: OptionalPhoneSchema,
   birthYear: z.number().int().min(1930).max(2026).optional(),
   acceptedTermsVersion: z.string().min(3),
 }).superRefine((data, ctx) => {

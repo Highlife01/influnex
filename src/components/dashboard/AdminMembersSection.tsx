@@ -5,12 +5,14 @@ import {
   CheckCircle2,
   Download,
   Mail,
+  Phone,
   Search,
   Sparkles,
   Trash2,
   UserCheck,
   Users,
 } from "lucide-react";
+import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import type { RealCreatorItem, RegisteredMemberItem } from "./dashboardTypes";
 
@@ -68,6 +70,8 @@ export function AdminMembersSection({
       return (
         m.displayName.toLowerCase().includes(q) ||
         m.email.toLowerCase().includes(q) ||
+        m.phone.toLowerCase().includes(q) ||
+        formatPhoneDisplay(m.phone).toLowerCase().includes(q) ||
         cityLabel(m.citySlug).toLowerCase().includes(q) ||
         categoryLabel(m.primaryCategory).toLowerCase().includes(q) ||
         m.socialHandle.toLowerCase().includes(q)
@@ -83,11 +87,11 @@ export function AdminMembersSection({
 
   function handleExportCsv() {
     const header =
-      "\uFEFFUID;AdSoyad;Eposta;Rol;Sehir;Kategori;SosyalHesap;KayitTarihi;VitrinDurumu\n";
+      "\uFEFFUID;AdSoyad;Eposta;Telefon;Rol;Sehir;Kategori;SosyalHesap;KayitTarihi;VitrinDurumu\n";
     const rows = filtered
       .map((m) => {
         const inShowcase = creatorIds.has(m.uid) ? "Vitrinde" : "Bekliyor";
-        return `${m.uid};${m.displayName};${m.email};${m.role};${cityLabel(m.citySlug)};${categoryLabel(m.primaryCategory)};${m.socialHandle};${formatDateTr(m.createdAt)};${inShowcase}`;
+        return `${m.uid};${m.displayName};${m.email};${formatPhoneDisplay(m.phone) || m.phone};${m.role};${cityLabel(m.citySlug)};${categoryLabel(m.primaryCategory)};${m.socialHandle};${formatDateTr(m.createdAt)};${inShowcase}`;
       })
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
@@ -170,7 +174,7 @@ export function AdminMembersSection({
                 type="search"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Ad, e-posta, şehir ara..."
+                placeholder="Ad, e-posta, telefon, şehir ara..."
                 className="w-56 rounded-xl border border-slate-300 bg-slate-50 py-2 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
               />
             </div>
@@ -220,6 +224,7 @@ export function AdminMembersSection({
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   <th className="py-3 pr-4">Üye Bilgisi</th>
+                  <th className="py-3 pr-4">Telefon (Gizli)</th>
                   <th className="py-3 pr-4">Rol</th>
                   <th className="py-3 pr-4">Şehir &amp; Kategori</th>
                   <th className="py-3 pr-4">Kayıt Tarihi</th>
@@ -230,6 +235,8 @@ export function AdminMembersSection({
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((m) => {
                   const isPublished = creatorIds.has(m.uid);
+                  const telHref = buildTelHref(m.phone);
+                  const formattedPhone = formatPhoneDisplay(m.phone);
                   return (
                     <tr key={m.uid} className="hover:bg-slate-50/80">
                       <td className="py-3.5 pr-4">
@@ -240,6 +247,21 @@ export function AdminMembersSection({
                           {m.email}
                           {m.socialHandle ? ` • ${m.socialHandle}` : ""}
                         </div>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        {formattedPhone && telHref ? (
+                          <a
+                            href={telHref}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <Phone size={12} />
+                            {formattedPhone}
+                          </a>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Eklenmedi
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 pr-4">
                         <span

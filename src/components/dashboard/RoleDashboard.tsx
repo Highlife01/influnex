@@ -47,6 +47,11 @@ import {
   X,
 } from "lucide-react";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
+import {
+  formatPhoneDisplay,
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
@@ -139,6 +144,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       followers: 0,
       socialUrl: "",
       tiktokUrl: "",
+      phone: "",
       bio: "",
       isPublished: false,
     });
@@ -195,6 +201,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [creatorDeliveryMsg, setCreatorDeliveryMsg] = useState("");
 
   const [advBrandName, setAdvBrandName] = useState("");
+  const [advPhone, setAdvPhone] = useState("");
+  const [advContactSaving, setAdvContactSaving] = useState(false);
+  const [advContactNotice, setAdvContactNotice] = useState("");
+  const [advContactError, setAdvContactError] = useState("");
   const [advWebsite, setAdvWebsite] = useState("");
   const [advBriefDesc, setAdvBriefDesc] = useState("");
   const [advBudgetTl, setAdvBudgetTl] = useState<number>(5000);
@@ -286,6 +296,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         campaigns?: Partial<RealCampaignItem>[];
         creators?: Partial<RealCreatorItem>[];
         privateEmails?: Record<string, string>;
+        privatePhones?: Record<string, string>;
+        advertiserPhones?: Record<string, string>;
         services?: Partial<RealCreatorServiceItem & { priceMinorUnits?: number }>[];
         users?: Record<string, unknown>[];
       };
@@ -294,7 +306,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       setAdminCreators(
         mergeRemoteCreators(
           payload.creators || [],
-          payload.privateEmails || {}
+          payload.privateEmails || {},
+          payload.privatePhones || {}
         )
       );
       if (payload.services && payload.services.length > 0) {
@@ -308,10 +321,18 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               rawRole === "ADMIN" || rawRole === "CREATOR"
                 ? rawRole
                 : "ADVERTISER";
+            const uid = String(u.uid || u.id || "");
+            const rawPhone = String(
+              u.phone ||
+                payload.privatePhones?.[uid] ||
+                payload.advertiserPhones?.[uid] ||
+                ""
+            );
             return {
-              uid: String(u.uid || u.id || ""),
+              uid,
               displayName: String(u.displayName || ""),
               email: String(u.email || ""),
+              phone: rawPhone,
               role: safeRole,
               citySlug: String(u.citySlug || ""),
               primaryCategory: String(u.primaryCategory || ""),
@@ -342,6 +363,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       const [
         profileSnap,
         userSnap,
+        privateCreatorSnap,
+        advProfileSnap,
         ownServicesSnap,
         campaignsSnap,
         advOrdersSnap,
@@ -351,6 +374,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           doc(db, "influnex_publicCreatorProfiles", activeUser.uid)
         ).catch(() => null),
         getDoc(doc(db, "influnex_users", activeUser.uid)).catch(() => null),
+        getDoc(
+          doc(db, "influnex_privateCreatorProfiles", activeUser.uid)
+        ).catch(() => null),
+        getDoc(doc(db, "influnex_advertiserProfiles", activeUser.uid)).catch(
+          () => null
+        ),
         getDocs(
           query(
             collection(db, "influnex_services"),
@@ -383,6 +412,37 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       const userData = userSnap?.exists()
         ? (userSnap.data() as Record<string, unknown>)
         : {};
+      const privateCreatorData = privateCreatorSnap?.exists()
+        ? (privateCreatorSnap.data() as Record<string, unknown>)
+        : {};
+      const advProfileData = advProfileSnap?.exists()
+        ? (advProfileSnap.data() as Record<string, unknown>)
+        : {};
+      const ownPhone = formatPhoneDisplay(
+        String(
+          privateCreatorData.phone ||
+            advProfileData.phone ||
+            userData.phone ||
+            ""
+        )
+      );
+
+      if (role === "ADVERTISER") {
+        const resolvedAdvBrand = String(
+          advProfileData.brandName ||
+            advProfileData.companyName ||
+            userData.displayName ||
+            activeUser.displayName ||
+            ""
+        ).trim();
+        if (resolvedAdvBrand) {
+          setAdvBrandName((prev) => prev || resolvedAdvBrand);
+        }
+        if (ownPhone) {
+          setAdvPhone((prev) => prev || ownPhone);
+        }
+      }
+
       if (profileSnap?.exists()) {
         const p = profileSnap.data() as Record<string, unknown>;
         const firstCatSlug = Array.isArray(p.categorySlugs)
@@ -409,6 +469,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             typeof (p.socialLinks as Record<string, unknown>).TIKTOK === "string"
               ? String((p.socialLinks as Record<string, unknown>).TIKTOK)
               : "",
+          phone: ownPhone,
           bio: String(p.bioTr || ""),
           avatarUrl:
             typeof p.avatarUrl === "string" && p.avatarUrl
@@ -444,6 +505,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: 0,
           socialUrl: "",
           tiktokUrl: "",
+          phone: ownPhone,
           bio: "",
           avatarUrl: activeUser.photoURL || "",
           isPublished: false,
@@ -685,6 +747,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       return;
     }
 
+    const rawPhone = (ownCreatorProfile.phone || "").trim();
+    const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
+    if (!normalizedPhone) {
+      setProfileError(PHONE_VALIDATION_ERROR_TR);
+      return;
+    }
+
     setProfileSaving(true);
     try {
       const citySlug = resolveCitySlugFromName(ownCreatorProfile.city);
@@ -708,6 +777,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
           socialUrl: ownCreatorProfile.socialUrl.trim(),
           tiktokUrl: (ownCreatorProfile.tiktokUrl || "").trim(),
+          phone: normalizedPhone,
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
           ...(creatorServices.length > 0
@@ -735,11 +805,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         ...prev,
         displayName: cleanName,
         username: cleanUsername,
+        phone: formatPhoneDisplay(normalizedPhone),
         avatarUrl: payload.profile?.avatarUrl || prev.avatarUrl,
         isPublished: true,
       }));
       setProfileNotice(
-        `Profiliniz kaydedildi ve /${locale}/influencer/${cleanUsername} adresinde yayına alındı.`
+        `Profiliniz ve gizli telefon bilginiz kaydedildi; /${locale}/influencer/${cleanUsername} adresinde yayına alındı.`
       );
     } catch (err) {
       setProfileError(
@@ -749,6 +820,53 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       );
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function handleSaveAdvertiserContact(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setAdvContactNotice("");
+    setAdvContactError("");
+
+    const normalizedPhone = normalizePhoneNumber(advPhone);
+    if (!normalizedPhone) {
+      setAdvContactError(PHONE_VALIDATION_ERROR_TR);
+      return;
+    }
+
+    setAdvContactSaving(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/advertisers/me", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          brandName: advBrandName.trim(),
+          phone: normalizedPhone,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        phone?: string;
+      };
+      if (!res.ok) {
+        setAdvContactError(
+          payload.error || "Telefon numarası kaydedilirken bir hata oluştu."
+        );
+        return;
+      }
+      setAdvPhone(formatPhoneDisplay(payload.phone || normalizedPhone));
+      setAdvContactNotice(
+        "Yetkili telefon numaranız güvenle kaydedildi (yalnızca Süperadmin görebilir)."
+      );
+    } catch {
+      setAdvContactError("Telefon numarası kaydedilirken bağlantı hatası oluştu.");
+    } finally {
+      setAdvContactSaving(false);
     }
   }
 
@@ -1006,6 +1124,23 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       action: "UPSERT_CREATOR_EMAIL",
       creatorId: id,
       privateEmail: clean,
+    });
+  }
+
+  function handleUpdateCreatorPhone(id: string, phone: string) {
+    setAdminCreators(
+      adminCreators.map((c) => (c.id === id ? { ...c, phone } : c))
+    );
+  }
+
+  async function handleSaveCreatorPhone(id: string, phone: string) {
+    const clean = phone.trim();
+    const normalized = clean ? normalizePhoneNumber(clean) : "";
+    if (clean && !normalized) return;
+    await postAdminWorkspace({
+      action: "UPSERT_CREATOR_PHONE",
+      creatorId: id,
+      privatePhone: normalized,
     });
   }
 
@@ -1946,6 +2081,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       erPercent: 4.5,
       isLeader: false,
       email: member.email,
+      phone: member.phone,
       socialUrl: cleanSocial
         ? `https://www.instagram.com/${cleanSocial}/`
         : `https://www.instagram.com/${cleanUsername}/`,
@@ -1985,6 +2121,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         action: "UPSERT_CREATOR_EMAIL",
         creatorId: newItem.id,
         privateEmail: member.email,
+        ...(member.phone ? { privatePhone: member.phone } : {}),
+      });
+    } else if (member.phone) {
+      await postAdminWorkspace({
+        action: "UPSERT_CREATOR_PHONE",
+        creatorId: newItem.id,
+        privatePhone: member.phone,
       });
     }
     pushLog(`${newItem.name} (@${newItem.username}) canlı vitrine alındı.`);
@@ -2771,6 +2914,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                                     </p>
                                     <p className="text-[11px] text-slate-500">
                                       {m.email}
+                                      {m.phone
+                                        ? ` • ${formatPhoneDisplay(m.phone)}`
+                                        : ""}
                                       {m.citySlug ? ` • ${m.citySlug}` : ""}
                                       {m.primaryCategory
                                         ? ` • ${m.primaryCategory}`
@@ -2969,6 +3115,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     onAddCreator={handleAddAdminCreator}
                     onUpdateEmail={handleUpdateCreatorEmail}
                     onSaveEmail={handleSaveCreatorEmail}
+                    onUpdatePhone={handleUpdateCreatorPhone}
+                    onSavePhone={handleSaveCreatorPhone}
                     onToggleLeader={handleToggleCreatorLeader}
                     onDeleteCreator={handleDeleteCreator}
                   />
@@ -3109,12 +3257,19 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               <AdvertiserCockpitView
                 locale={locale}
                 activeTab={activeTab}
+                isAdminPreview={verifiedAdmin}
                 adminCampaigns={adminCampaigns}
                 ledgerOrders={ledgerOrders}
                 proposals={proposals}
                 paidEscrowGrossMinor={paidEscrowGrossMinor}
                 advBrandName={advBrandName}
                 setAdvBrandName={setAdvBrandName}
+                advPhone={advPhone}
+                setAdvPhone={setAdvPhone}
+                advContactSaving={advContactSaving}
+                advContactNotice={advContactNotice}
+                advContactError={advContactError}
+                onSaveAdvertiserContact={handleSaveAdvertiserContact}
                 advWebsite={advWebsite}
                 setAdvWebsite={setAdvWebsite}
                 advBriefDesc={advBriefDesc}

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import {
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
@@ -38,6 +42,7 @@ const OwnCreatorProfileSchema = z.object({
   followers: z.number().int().min(0).max(100_000_000),
   socialUrl: z.string().trim().max(400).optional().or(z.literal("")),
   tiktokUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  phone: z.string().trim().max(32).optional().or(z.literal("")),
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
   startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
@@ -84,6 +89,14 @@ export async function POST(req: Request) {
     }
 
     const input = parsed.data;
+    const rawPhone = input.phone?.trim() || "";
+    const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
+    if (rawPhone && !normalizedPhone) {
+      return NextResponse.json(
+        { error: PHONE_VALIDATION_ERROR_TR },
+        { status: 400 }
+      );
+    }
     const cleanUsername = input.username;
 
     // 1. Prevent collision with reserved platform / country / city / category SEO slugs
@@ -297,6 +310,36 @@ export async function POST(req: Request) {
 
     enforcePublicProfileDataIsolation(recordToSave);
     await ownRef.set(recordToSave, { merge: true });
+    if (normalizedPhone) {
+      const userEmail = authUser?.email?.trim().toLowerCase() || "";
+      await Promise.all([
+        db
+          .collection("influnex_privateCreatorProfiles")
+          .doc(guard.actorUid)
+          .set(
+            {
+              creatorId: guard.actorUid,
+              tenantId: INFLUNEX_TENANT_ID,
+              phone: normalizedPhone,
+              ...(userEmail ? { privateEmail: userEmail } : {}),
+              updatedAt: now,
+            },
+            { merge: true }
+          ),
+        db
+          .collection("influnex_users")
+          .doc(guard.actorUid)
+          .set(
+            {
+              uid: guard.actorUid,
+              tenantId: INFLUNEX_TENANT_ID,
+              phone: normalizedPhone,
+              updatedAt: now,
+            },
+            { merge: true }
+          ),
+      ]);
+    }
     for (const svcDoc of ownedServiceDocs) {
       const svcData = svcDoc.data();
       if (svcDoc.id && svcData?.creatorUsername !== cleanUsername) {
@@ -326,6 +369,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       profile: recordToSave,
+      ...(normalizedPhone ? { privatePhone: normalizedPhone } : {}),
     });
   } catch (error) {
     return NextResponse.json(

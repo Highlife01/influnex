@@ -42,6 +42,7 @@ export interface RealCreatorItem {
   erPercent: number;
   isLeader: boolean;
   email: string;
+  phone?: string;
   socialUrl: string;
   socialLinks?: {
     INSTAGRAM?: string;
@@ -107,6 +108,7 @@ export interface RegisteredMemberItem {
   uid: string;
   displayName: string;
   email: string;
+  phone: string;
   role: "ADMIN" | "CREATOR" | "ADVERTISER";
   citySlug: string;
   primaryCategory: string;
@@ -337,11 +339,13 @@ export function mergeRemoteCreators(
     socialLinks?: Record<string, string>;
     categorySlugs?: string[];
   })[],
-  privateEmails: Record<string, string> = {}
+  privateEmails: Record<string, string> = {},
+  privatePhones: Record<string, string> = {}
 ): RealCreatorItem[] {
   const merged: RealCreatorItem[] = VERIFIED_REAL_CREATORS.map((c) => ({
     ...c,
     email: privateEmails[c.id] || c.email,
+    phone: privatePhones[c.id] || c.phone || "",
   }));
 
   for (const data of docs) {
@@ -375,6 +379,7 @@ export function mergeRemoteCreators(
         erPercent: Number(data.erPercent ?? data.averageEngagementRate ?? 0),
         isLeader: Boolean(data.isLeader ?? data.isInfluencerLeader),
         email: privateEmails[data.id] || "",
+        phone: privatePhones[data.id] || "",
         socialUrl: data.socialUrl || data.socialProfileUrl || "",
         ...(data.socialLinks ? { socialLinks: data.socialLinks } : {}),
         status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",

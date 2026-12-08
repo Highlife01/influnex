@@ -28,6 +28,10 @@ import {
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
+import {
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "@/lib/contact/phone";
 import { buildInstagramProfileUrlFromInput } from "@/lib/social/creatorSocialLinks";
 import type { UserRole } from "@/lib/types/domain";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
@@ -194,6 +198,7 @@ export function GoogleRoleAuth({
 
   const [displayName, setDisplayName] = useState("");
   const [socialHandle, setSocialHandle] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [citySlug, setCitySlug] = useState("istanbul");
@@ -207,6 +212,14 @@ export function GoogleRoleAuth({
     setBusy(true);
     setErrorMessage("");
     setResetNotice("");
+
+    const rawPhone = phone.trim();
+    const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
+    if (rawPhone && !normalizedPhone) {
+      setErrorMessage(PHONE_VALIDATION_ERROR_TR);
+      setBusy(false);
+      return;
+    }
 
     try {
       const credential = await signInWithPopup(
@@ -224,7 +237,10 @@ export function GoogleRoleAuth({
           "Content-Type": "application/json",
           "x-influnex-locale": locale,
         },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({
+          role,
+          ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+        }),
       }).catch(() => null);
 
       let resolvedRole: UserRole = isSuperAdmin ? "ADMIN" : role;
@@ -254,6 +270,7 @@ export function GoogleRoleAuth({
             role,
             email: userEmail,
             displayName: credential.user.displayName || "",
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
             citySlug,
             primaryCategory,
             creatorMode: role === "CREATOR" ? creatorMode : null,
@@ -397,6 +414,7 @@ export function GoogleRoleAuth({
         email: normalizedEmail,
         displayName,
         role,
+        phone: phone.trim(),
         birthYear: role === "CREATOR" ? Number(birthYear) : undefined,
         acceptedTermsVersion: "v1.1",
       });
@@ -406,6 +424,12 @@ export function GoogleRoleAuth({
           parsed.error.issues[0]?.message ||
             "Lütfen zorunlu alanları kontrol edin."
         );
+        return;
+      }
+
+      const normalizedPhone = normalizePhoneNumber(phone);
+      if (!normalizedPhone) {
+        setErrorMessage(PHONE_VALIDATION_ERROR_TR);
         return;
       }
 
@@ -461,6 +485,7 @@ export function GoogleRoleAuth({
         email: normalizedEmail,
         displayName: displayName.trim(),
         socialHandle: socialHandle.trim(),
+        phone: normalizedPhone,
         citySlug,
         primaryCategory,
         creatorMode: panelRole === "CREATOR" ? creatorMode : null,
@@ -505,6 +530,7 @@ export function GoogleRoleAuth({
           role: panelRole,
           displayName: displayName.trim(),
           socialHandle: socialHandle.trim(),
+          phone: normalizedPhone,
           citySlug,
           primaryCategory,
           creatorMode: panelRole === "CREATOR" ? creatorMode : undefined,
@@ -723,6 +749,32 @@ export function GoogleRoleAuth({
             </div>
           ) : null}
 
+          {mode === "register" && !isSuperAdminEmail(email) ? (
+            <div>
+              <label
+                htmlFor="onboard-phone"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Telefon Numarası{" "}
+                <span className="font-semibold text-emerald-700">
+                  (Gizli • Sadece Süperadmin)
+                </span>
+              </label>
+              <input
+                id="onboard-phone"
+                type="tel"
+                required={!isSuperAdminEmail(email)}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Örn: 0551 454 94 32"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+              />
+              <span className="mt-1 block text-[11px] text-slate-500">
+                Kamuya açık vitrinde paylaşılmaz; yalnızca Süperadmin ekibi görür.
+              </span>
+            </div>
+          ) : null}
+
           <div>
             <label
               htmlFor="onboard-email"
@@ -741,7 +793,11 @@ export function GoogleRoleAuth({
             />
           </div>
 
-          <div>
+          <div
+            className={
+              mode === "register" && role === "CREATOR" ? "sm:col-span-2" : ""
+            }
+          >
             <div className="flex items-center justify-between">
               <label
                 htmlFor="onboard-password"

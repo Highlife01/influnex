@@ -37,6 +37,7 @@ export interface CreatorProfileDraft {
   followers: number;
   socialUrl: string;
   tiktokUrl?: string;
+  phone?: string;
   bio: string;
   avatarUrl?: string;
   isPublished: boolean;
@@ -478,6 +479,32 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 placeholder="https://www.tiktok.com/@kullaniciadin"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
               />
+            </div>
+
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-phone" className="block font-bold text-slate-700">
+                Telefon Numarası{" "}
+                <span className="font-semibold text-emerald-700">
+                  (Gizli • Sadece Süperadmin)
+                </span>
+              </label>
+              <input
+                id="prof-phone"
+                type="tel"
+                required={!props.isAdminPreview}
+                value={props.creatorProfile.phone || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    phone: e.target.value,
+                  })
+                }
+                placeholder="Örn: 0551 454 94 32"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+              <span className="mt-1 block text-[11px] text-slate-500">
+                Kamuya açık vitrinde ve markalara gösterilmez; yalnızca Süperadmin görür.
+              </span>
             </div>
 
             <div className="sm:col-span-3">

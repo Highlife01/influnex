@@ -76,6 +76,7 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_campaigns");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_publicCreatorProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_privateCreatorProfiles");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_advertiserProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_services");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_users");
     expect(Array.isArray(body.users)).toBe(true);

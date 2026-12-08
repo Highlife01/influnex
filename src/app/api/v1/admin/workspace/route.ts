@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  normalizePhoneNumber,
+  PHONE_VALIDATION_ERROR_TR,
+} from "@/lib/contact/phone";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
@@ -103,6 +107,7 @@ const WorkspaceMutationSchema = z.object({
     "DELETE_ORDER",
     "UPSERT_CREATOR",
     "UPSERT_CREATOR_EMAIL",
+    "UPSERT_CREATOR_PHONE",
     "DELETE_CREATOR",
     "UPSERT_CAMPAIGN",
     "DELETE_CAMPAIGN",
@@ -115,6 +120,7 @@ const WorkspaceMutationSchema = z.object({
   creator: CreatorInputSchema.optional(),
   creatorId: z.string().min(3).max(128).optional(),
   privateEmail: z.string().email().max(160).or(z.literal("")).optional(),
+  privatePhone: z.string().trim().max(32).or(z.literal("")).optional(),
   campaign: CampaignInputSchema.optional(),
   campaignId: z.string().min(3).max(128).optional(),
   service: ServiceInputSchema.optional(),
@@ -135,6 +141,7 @@ export async function GET(req: Request) {
       campaignsSnap,
       creatorsSnap,
       privateCreatorsSnap,
+      advertiserProfilesSnap,
       servicesSnap,
       usersSnap,
     ] = await Promise.all([
@@ -142,20 +149,44 @@ export async function GET(req: Request) {
       db.collection("influnex_campaigns").get(),
       db.collection("influnex_publicCreatorProfiles").get(),
       db.collection("influnex_privateCreatorProfiles").get(),
+      db.collection("influnex_advertiserProfiles").get(),
       db.collection("influnex_services").get(),
       db.collection("influnex_users").get(),
     ]);
 
     const privateEmails: Record<string, string> = {};
+    const privatePhones: Record<string, string> = {};
     for (const d of privateCreatorsSnap.docs) {
       const emailVal = d.data()?.privateEmail;
       if (typeof emailVal === "string" && emailVal.trim()) {
         privateEmails[d.id] = emailVal.trim();
       }
+      const phoneVal = d.data()?.phone;
+      if (typeof phoneVal === "string" && phoneVal.trim()) {
+        privatePhones[d.id] = phoneVal.trim();
+      }
+    }
+
+    const advertiserPhones: Record<string, string> = {};
+    for (const d of advertiserProfilesSnap.docs) {
+      const phoneVal = d.data()?.phone;
+      if (typeof phoneVal === "string" && phoneVal.trim()) {
+        advertiserPhones[d.id] = phoneVal.trim();
+      }
     }
 
     const users = usersSnap.docs
-      .map((d) => ({ uid: d.id, ...d.data() }))
+      .map((d) => {
+        const raw = d.data() as Record<string, unknown>;
+        const resolvedPhone = String(
+          raw.phone || privatePhones[d.id] || advertiserPhones[d.id] || ""
+        ).trim();
+        return {
+          uid: d.id,
+          ...raw,
+          ...(resolvedPhone ? { phone: resolvedPhone } : {}),
+        };
+      })
       .sort((a, b) => {
         const aTime = String((a as Record<string, unknown>).createdAt || "");
         const bTime = String((b as Record<string, unknown>).createdAt || "");
@@ -168,6 +199,8 @@ export async function GET(req: Request) {
       campaigns: campaignsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       creators: creatorsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       privateEmails,
+      privatePhones,
+      advertiserPhones,
       services: servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       users,
     });
@@ -307,6 +340,14 @@ export async function POST(req: Request) {
     }
 
     if (data.action === "UPSERT_CREATOR_EMAIL" && data.creatorId) {
+      const rawPhone = (data.privatePhone || "").trim();
+      const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
+      if (rawPhone && !normalizedPhone) {
+        return NextResponse.json(
+          { error: PHONE_VALIDATION_ERROR_TR },
+          { status: 400 }
+        );
+      }
       await db
         .collection("influnex_privateCreatorProfiles")
         .doc(data.creatorId)
@@ -315,6 +356,7 @@ export async function POST(req: Request) {
             creatorId: data.creatorId,
             tenantId: INFLUNEX_TENANT_ID,
             privateEmail: (data.privateEmail || "").trim().toLowerCase(),
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
             updatedBy: guard.actorUid,
             updatedAt: now,
           },
@@ -327,6 +369,39 @@ export async function POST(req: Request) {
         actorRole: guard.actorRole,
         action: "UPSERT_CREATOR_EMAIL",
         metadata: { creatorId: data.creatorId },
+      });
+      return NextResponse.json({ ok: true, creatorId: data.creatorId });
+    }
+
+    if (data.action === "UPSERT_CREATOR_PHONE" && data.creatorId) {
+      const rawPhone = (data.privatePhone || "").trim();
+      const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : "";
+      if (rawPhone && !normalizedPhone) {
+        return NextResponse.json(
+          { error: PHONE_VALIDATION_ERROR_TR },
+          { status: 400 }
+        );
+      }
+      await db
+        .collection("influnex_privateCreatorProfiles")
+        .doc(data.creatorId)
+        .set(
+          {
+            creatorId: data.creatorId,
+            tenantId: INFLUNEX_TENANT_ID,
+            phone: normalizedPhone,
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      invalidateLiveStoreCache();
+      appendApiMutationAuditLog({
+        endpoint: "/api/v1/admin/workspace",
+        actorUid: guard.actorUid,
+        actorRole: guard.actorRole,
+        action: "UPSERT_CREATOR_PHONE",
+        metadata: { creatorId: data.creatorId, hasPhone: Boolean(normalizedPhone) },
       });
       return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }
