@@ -9,8 +9,11 @@ test.describe("InfluNex Unified Multilingual Discovery, Detail & Auth Flows", ()
       "İyi bir iş birliği, doğru buluşmayla başlar."
     );
     await expect(
-      page.getByRole("link", { name: /Influencer Bul/i }).first()
-    ).toBeVisible();
+      page.getByRole("link", { name: /Üreticisi Bul/i }).first()
+    ).toHaveAttribute("href", "/tr/influencer");
+    await expect(
+      page.getByRole("link", { name: /Ücretsiz Profilini Oluştur/i }).first()
+    ).toHaveAttribute("href", "/tr/kayit?role=CREATOR");
   });
 
   test("preserves English locale links across navigation on /en", async ({
@@ -20,23 +23,34 @@ test.describe("InfluNex Unified Multilingual Discovery, Detail & Auth Flows", ()
     await expect(page.locator("h1")).toContainText(
       "Where brands and content creators connect."
     );
-    const exploreLink = page
-      .getByRole("link", { name: /Explore Creators/i })
-      .first();
-    await expect(exploreLink).toHaveAttribute("href", "/en/creators");
+    // The header link is collapsed on mobile, so assert on the destination rather than the label.
+    await expect(page.locator('a[href="/en/creators"]').first()).toBeAttached();
+    await expect(page.locator('a[href="/tr/influencer"]')).toHaveCount(0);
   });
 
-  test("renders creator profile detail with 6-row usage rights and 3-column commission breakdown", async ({
+  test("renders a real creator profile with its package breakdown", async ({
     page,
   }) => {
-    await page.goto("/tr/influencer/mert-demir-tech");
-    await expect(page.locator("h1")).toContainText("Mert Demir Tech");
+    // Profiles come from Firestore only, so this needs a server with database access.
+    test.skip(
+      !process.env.E2E_LIVE_DATA,
+      "Set E2E_LIVE_DATA=1 when the server under test can read Firestore."
+    );
+    await page.goto("/tr/influencer/guldkoc");
+    await expect(page.locator("h1")).toContainText("Gül Koç");
     await expect(
       page.getByText("Toplam Hizmet Bedeli (Brüt)").first()
     ).toBeVisible();
     await expect(
       page.getByText("Üretici Brüt Payı (%85)").first()
     ).toBeVisible();
+  });
+
+  test("does not serve bundled sample profiles as live pages", async ({
+    request,
+  }) => {
+    const res = await request.get("/tr/influencer/mert-demir-tech");
+    expect(res.status()).toBe(404);
   });
 
   test("serves crawlable robots.txt and sitemap.xml for Googlebot", async ({

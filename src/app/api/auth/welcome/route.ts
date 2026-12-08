@@ -7,6 +7,11 @@ import {
   getInfluNexAdminServices,
 } from "@/lib/firebase/admin";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
+import {
+  allowClientRequest,
+  createRateLimiter,
+  getClientRateKeys,
+} from "@/lib/security/rateLimit";
 import type { SupportedLocale } from "@/lib/types/domain";
 
 export const runtime = "nodejs";
@@ -19,6 +24,10 @@ const welcomeRequestSchema = z.object({
   locale: z.enum(["tr", "en"]).optional(),
 });
 
+const WELCOME_WINDOW_MS = 10 * 60_000;
+const MAX_WELCOME_REQUESTS_PER_WINDOW = 5;
+const welcomeLimiter = createRateLimiter();
+
 export async function POST(request: Request) {
   const authorization = request.headers.get("authorization");
   const idToken = authorization?.startsWith("Bearer ")
@@ -27,6 +36,17 @@ export async function POST(request: Request) {
 
   if (!idToken) {
     return NextResponse.json({ error: "AUTH_TOKEN_REQUIRED" }, { status: 401 });
+  }
+  if (
+    !allowClientRequest(
+      welcomeLimiter,
+      "/api/auth/welcome",
+      getClientRateKeys(request),
+      MAX_WELCOME_REQUESTS_PER_WINDOW,
+      WELCOME_WINDOW_MS
+    )
+  ) {
+    return NextResponse.json({ error: "RATE_LIMIT_EXCEEDED" }, { status: 429 });
   }
 
   const parsed = welcomeRequestSchema.safeParse(
@@ -62,6 +82,24 @@ export async function POST(request: Request) {
   // Do not send marketing welcome emails to SuperAdmin login
   if (isSuperAdminEmail(email)) {
     return NextResponse.json({ ok: true, skipped: "SUPERADMIN" });
+  }
+
+  // Anyone can type any address at signup. Mail goes out only once the owner has proven it is theirs.
+  if (decodedToken.email_verified !== true) {
+    return NextResponse.json({
+      ok: true,
+      sent: false,
+      skipped: "EMAIL_NOT_VERIFIED",
+    });
+  }
+  if (
+    !welcomeLimiter.allow(
+      `/api/auth/welcome:uid:${decodedToken.uid}`,
+      MAX_WELCOME_REQUESTS_PER_WINDOW,
+      WELCOME_WINDOW_MS
+    )
+  ) {
+    return NextResponse.json({ error: "RATE_LIMIT_EXCEEDED" }, { status: 429 });
   }
 
   try {

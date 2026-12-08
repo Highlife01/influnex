@@ -16,7 +16,7 @@
 | # | Mantıksal Ad | Fiziksel Koleksiyon Adı (`influnex-db`) | Erişim Politikası | Açıklama |
 |---|---|---|---|---|
 | 1 | `users` | `influnex_users` | Sahibi / Admin | Kullanıcı rolü (`ADVERTISER`, `CREATOR`, `ADMIN`), durum ve doğrulama rozetleri |
-| 2 | `publicCreatorProfiles` | `influnex_publicCreatorProfiles` | Herkese Açık (`APPROVED`) | SEO uyumlu influencer vitrin profili, şehir, kategoriler, onaylı metrikler |
+| 2 | `publicCreatorProfiles` | `influnex_publicCreatorProfiles` | Herkese Açık (`APPROVED`) / Yazma: Backend | SEO uyumlu influencer vitrin profili, şehir, kategoriler, onaylı metrikler. Şehri veya kategorisi olmayan profil listelenmez |
 | 3 | `privateCreatorProfiles` | `influnex_privateCreatorProfiles` | Yalnızca Sahibi / Admin | IBAN, yasal ad-soyad, TCKN/VKN, telefon, doğum tarihi (18+ onayı) |
 | 4 | `advertiserProfiles` | `influnex_advertiserProfiles` | Sahibi / Admin | Reklamveren firma/şahıs bilgileri, vergi dairesi, Firmanex bağlantı ID'si |
 | 5 | `socialAccounts` | `influnex_socialAccounts` | Herkese Açık Okuma | Instagram, TikTok, YouTube, UGC hesapları ve `verificationSource` (`API_VERIFIED`, `ADMIN_VERIFIED`, `USER_DECLARED`) |
@@ -42,6 +42,7 @@
 | 25 | `blogPosts` | `influnex_blogPosts` | Herkese Açık (`PUBLISHED`) | Editoryal blog ve GEO rehber içerikleri |
 | 26 | `redirects` | `influnex_redirects` | Herkese Açık Okuma / Admin Yazma | Kullanıcı adı değişikliklerinde eski URL'den yeni URL'ye 301 yönlendirme tablosu |
 | 27 | `platformSettings` | `influnex_platformSettings` | Yalnızca Admin | Hukuki onay, banka bilgileri ve AI/SEO bayrakları |
-| 28 | `adminAuditLogs` | `influnex_adminAuditLogs` | Yalnızca Admin (Append-Only) | Yönetici işlemlerinin silinemez denetim kayıtları |
+| 28 | `adminAuditLogs` | `influnex_adminAuditLogs` | Yalnızca Admin (Append-Only) | Her başarılı API yazma işleminin silinemez denetim kaydı (`recordApiMutationAudit`) |
+| + | `counters` | `influnex_counters` | Yalnızca Backend | Sipariş kodu sayaçları (`orders_<yıl>`); kod yalnızca bu sayaçtan verilir |
 | + | `consentRecords` | `influnex_consentRecords` | Sahibi / Admin (Append-Only) | KVKK/GDPR ve sözleşme sürümü onay kayıtları |
 | + | `verificationRequests` | `influnex_verificationRequests` | Sahibi / Admin | Kimlik (18+) ve sosyal medya doğrulama talepleri |

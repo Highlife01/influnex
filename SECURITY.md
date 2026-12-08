@@ -21,3 +21,16 @@
    - `Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` ve `Permissions-Policy` `next.config.ts` ve `firebase.json` üzerinde aktiftir.
 6. **Log Gizliliği:**
    - Uygulama ve denetim loglarına hiçbir zaman API anahtarı, TCKN, tam IBAN veya parola yazılmaz (`maskIban`, `redactSensitiveFields`).
+7. **Herkese Açık Profil Yazımı:**
+   - `influnex_publicCreatorProfiles` belgesine istemciden yazılamaz. Kullanıcı adı tekilliği, onay durumu, doğrulama kaynağı, rozetler ve puan kurallarla denetlenemediği için tüm yazımlar `/api/auth/profile` ve `/api/v1/creators/me` üzerinden yapılır.
+   - Başlangıç profili, başka bir yayıncıya veya şehir/kategori sayfasına ait bir kullanıcı adını alamaz; çakışmada hesap kimliği eklenir.
+8. **Kullanıcı Metni ve JSON-LD:**
+   - Sayfalara gömülen JSON-LD yalnızca `<JsonLd>` bileşeniyle (`serializeJsonLd`) yazılır; `<`, `>` ve `&` kaçışlanır. `JSON.stringify` çıktısı doğrudan `<script>` içine konmaz.
+9. **Hız Sınırı (`src/lib/security/rateLimit.ts`):**
+   - Kimlikli yazma uçlarında sınır, doğrulanmış hesaba (uid) göre de uygulanır; adres başlığını değiştirmek bu sınırı aşmaz.
+   - Ziyaretçi adresi Firebase Hosting'in `fastly-client-ip` başlığından, sahteciliği mümkün olmayan uç adresi `x-forwarded-for` zincirinin son halkasından okunur. İkisi de sınırlanır.
+   - Sayaçlar bellek içidir ve Cloud Run örneği başınadır. Örnekler arası paylaşılan bir sınır için Cloud Armor veya ortak bir sayaç deposu gerekir.
+10. **Denetim Kaydı:**
+    - Her başarılı yazma `recordApiMutationAudit` ile `influnex_adminAuditLogs` koleksiyonuna kalıcı olarak yazılır.
+11. **Bağımlılıklar:**
+    - CI, üretim bağımlılıklarında yüksek veya kritik bir açık bulunursa durur (`npm audit --omit=dev --audit-level=high`).

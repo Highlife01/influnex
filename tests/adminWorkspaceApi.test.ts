@@ -20,7 +20,10 @@ vi.mock("@/lib/firebase/admin", () => ({
     firestore: {
       collection: (name: string) => ({
         get: () => getCollectionMock(name),
+        // Nothing is stored in this mock, so lookups find no existing document.
+        where: () => ({ get: async () => ({ empty: true, size: 0, docs: [] }) }),
         doc: (docId: string) => ({
+          get: async () => ({ id: docId, exists: false, data: () => undefined }),
           set: (data: unknown, opts?: unknown) => setDocMock(name, docId, data, opts),
           delete: () => deleteDocMock(name, docId),
         }),
@@ -94,14 +97,14 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(gulOkGet.status).toBe(200);
   });
 
-  it("allows SuperAdmin to upsert and delete real orders in influnex_orders with tenantId", async () => {
+  it("lets SuperAdmin record a real order under a server-issued code and never hard-deletes orders", async () => {
+    const issuedCode = `INF-${new Date().getFullYear()}-000001`;
     verifyIdTokenMock.mockResolvedValue({
       uid: "superadmin_uid",
       email: SUPER_ADMIN_EMAIL,
       email_verified: true,
     });
-    setDocMock.mockResolvedValueOnce(undefined);
-    deleteDocMock.mockResolvedValueOnce(undefined);
+    setDocMock.mockResolvedValue(undefined);
 
     const postRes = await POST(
       new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
@@ -130,13 +133,13 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(postRes.status).toBe(200);
     expect(setDocMock).toHaveBeenCalledWith(
       "influnex_orders",
-      "INF-2026-000001",
+      issuedCode,
       expect.objectContaining({
         tenantId: "influnex",
-        orderCode: "INF-2026-000001",
+        orderCode: issuedCode,
         updatedBy: "superadmin_uid",
       }),
-      { merge: true }
+      undefined
     );
 
     const delRes = await POST(
@@ -153,11 +156,8 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
         }),
       })
     );
-    expect(delRes.status).toBe(200);
-    expect(deleteDocMock).toHaveBeenCalledWith(
-      "influnex_orders",
-      "INF-2026-000001"
-    );
+    expect(delRes.status).toBe(404);
+    expect(deleteDocMock).not.toHaveBeenCalled();
   });
 
   it("persists real creators and campaigns with tenant isolation through /api/v1/admin/workspace", async () => {
@@ -208,7 +208,7 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
         username: "aysekaya",
         updatedBy: "superadmin_uid",
       }),
-      { merge: true }
+      undefined
     );
 
     const campaignRes = await POST(

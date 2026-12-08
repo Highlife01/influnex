@@ -191,6 +191,23 @@ describe("Campaign Proposal Notification Email (admin@influnex.com.tr)", () => {
     });
     collections.set("influnex_users", usersCol);
 
+    // A proposal is signed with the creator's own approved profile.
+    collections.set(
+      "influnex_publicCreatorProfiles",
+      new Map([
+        [
+          "cr_creator_1",
+          {
+            id: "cr_creator_1",
+            tenantId: "influnex",
+            username: "guldkoc",
+            displayName: "Gül Koç",
+            status: "APPROVED",
+          },
+        ],
+      ])
+    );
+
     verifyIdTokenMock.mockResolvedValue({
       uid: "cr_creator_1",
       email: "yayinci@ornek.com",
@@ -276,6 +293,23 @@ describe("Campaign Proposal Notification Email (admin@influnex.com.tr)", () => {
       createdAt: "2026-12-08T11:00:00.000Z",
     });
     collections.set("influnex_campaigns", campaignCol);
+
+    // A proposal is signed with the creator's own approved profile.
+    collections.set(
+      "influnex_publicCreatorProfiles",
+      new Map([
+        [
+          "cr_creator_2",
+          {
+            id: "cr_creator_2",
+            tenantId: "influnex",
+            username: "creator2",
+            displayName: "İçerik Üreticisi 2",
+            status: "APPROVED",
+          },
+        ],
+      ])
+    );
 
     verifyIdTokenMock.mockResolvedValueOnce({
       uid: "cr_creator_2",

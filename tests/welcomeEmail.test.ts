@@ -90,6 +90,7 @@ describe("Automatic Welcome Email System (/api/auth/welcome)", () => {
     verifyIdTokenMock.mockResolvedValue({
       uid: "creator_123",
       email: "yeni@ornek.com",
+      email_verified: true,
       name: "Ayşe Demir",
     });
 

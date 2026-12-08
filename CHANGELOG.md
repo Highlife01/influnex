@@ -1,5 +1,17 @@
 # Changelog (CHANGELOG.md)
 
+## [1.1.0] - 2026-12-09
+
+### Fixed
+- **Sipariş bütünlüğü:** Firestore'a yazılamayan sipariş artık başarılı sayılmıyor (`503`). Durum geçişleri koşullu ve tek işlemde yazılıyor; aynı defter kaydı iki kez yazılamıyor. Sipariş kodu her zaman Firestore sayacından geliyor.
+- **Yetkisiz durum değişikliği:** Yayıncı ödenmemiş siparişi tamamlayamıyor, marka ödenmiş siparişi ödeme aşamasına geri çekemiyor. Aynı teklif iki kez siparişe dönüşemiyor.
+- **Yönetim paneli:** Elle girilen sipariş kaydının kodunu sunucu veriyor ve durum yalnızca sırayla ilerliyor. Sipariş silme iptal kaydına dönüştü. Üye silme Auth hesabını, profili ve paketleri de kaldırıyor. Kampanya düzenlemek sahibini, yayıncı düzenlemek yayıncının kendi verisini değiştirmiyor. Sunucunun reddettiği işlem panelde kaydedilmiş gibi görünmüyor.
+- **Gerçek veri:** Paketle gelen örnek katalog listelenmiyor, profil sayfası olarak açılmıyor ve sipariş edilemiyor. Site haritası, sayfaların kullandığı gerçek profil sayılarını kullanıyor. Uydurma varsayılanlar (etkileşim oranı, fiyat, bütçe, şehir, kategori, kitle özeti, doğrulama rozeti, banka referansı) kaldırıldı.
+- **Güvenlik:** JSON-LD içindeki kullanıcı metni kaçışlanıyor. Herkese açık profil belgesine istemciden yazılamıyor. Hız sınırı doğrulanmış hesaba göre de uygulanıyor. Denetim kaydı Firestore'a yazılıyor. Hoş geldin e-postası yalnızca doğrulanmış adrese gidiyor.
+
+### Changed
+- `zod` 4.6.7 sürümüne yükseltildi; `postcss` ve `@grpc/grpc-js` yamalı sürümlere sabitlendi. CI, üretim bağımlılıklarındaki yüksek açıklarda duruyor ve Playwright testlerini çalıştırıyor.
+
 ## [1.0.0] - 2026-11-25
 
 ### Added

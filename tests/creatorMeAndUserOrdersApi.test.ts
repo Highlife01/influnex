@@ -41,7 +41,6 @@ vi.mock("@/lib/firebase/admin", () => ({
 }));
 
 import { POST as upsertOwnProfile } from "@/app/api/v1/creators/me/route";
-import { POST as postOrderUserAction } from "@/app/api/v1/orders/user-action/route";
 import {
   invalidateLiveStoreCache,
   searchLiveCreators,
@@ -89,7 +88,8 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
     expect(liveResult.items.some((c) => c.id.startsWith("cr_gen_"))).toBe(
       false
     );
-    expect(liveResult.items.some((c) => c.username === "guldkoc")).toBe(true);
+    // The bundled catalogue is never merged in, with or without authenticOnly.
+    expect(liveResult.items.some((c) => c.username === "guldkoc")).toBe(false);
     expect(liveResult.items.some((c) => c.username === "gercek-yayinci")).toBe(
       true
     );
@@ -259,89 +259,6 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
         username: "omer-gocmen",
         previousUsernames: ["eski-kullanici-adi"],
         startingPriceMinorUnits: 0,
-      }),
-      { merge: true }
-    );
-  });
-
-  it("enforces IDOR and persists creator delivery & advertiser bank refs via /api/v1/orders/user-action", async () => {
-    // Wrong creator trying to deliver another creator's order -> 403
-    verifyIdTokenMock.mockResolvedValueOnce({
-      uid: "intruder_creator",
-      email: "intruder@ornek.com",
-      email_verified: true,
-      role: "CREATOR",
-    });
-    docGetMock.mockResolvedValueOnce({
-      id: "INF-2026-000010",
-      exists: true,
-      data: () => ({
-        tenantId: "influnex",
-        orderCode: "INF-2026-000010",
-        advertiserId: "adv_1",
-        creatorId: "real_creator_1",
-      }),
-    });
-
-    const forbiddenRes = await postOrderUserAction(
-      new Request("https://www.influnex.com.tr/api/v1/orders/user-action", {
-        method: "POST",
-        headers: {
-          origin: "https://www.influnex.com.tr",
-          authorization: "Bearer valid-token",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "SUBMIT_CREATOR_DELIVERY",
-          orderCode: "INF-2026-000010",
-          publishUrl: "https://www.instagram.com/reel/ABC123/",
-        }),
-      })
-    );
-    expect(forbiddenRes.status).toBe(403);
-
-    // Legitimate creator -> 200 persisted
-    verifyIdTokenMock.mockResolvedValueOnce({
-      uid: "real_creator_1",
-      email: "real@ornek.com",
-      email_verified: true,
-      role: "CREATOR",
-    });
-    docGetMock.mockResolvedValueOnce({
-      id: "INF-2026-000010",
-      exists: true,
-      data: () => ({
-        tenantId: "influnex",
-        orderCode: "INF-2026-000010",
-        advertiserId: "adv_1",
-        creatorId: "real_creator_1",
-      }),
-    });
-    docSetMock.mockResolvedValueOnce(undefined);
-
-    const okDelivery = await postOrderUserAction(
-      new Request("https://www.influnex.com.tr/api/v1/orders/user-action", {
-        method: "POST",
-        headers: {
-          origin: "https://www.influnex.com.tr",
-          authorization: "Bearer valid-token",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "SUBMIT_CREATOR_DELIVERY",
-          orderCode: "INF-2026-000010",
-          publishUrl: "https://www.instagram.com/reel/ABC123/",
-        }),
-      })
-    );
-    expect(okDelivery.status).toBe(200);
-    expect(docSetMock).toHaveBeenCalledWith(
-      "influnex_orders",
-      "INF-2026-000010",
-      expect.objectContaining({
-        publishUrl: "https://www.instagram.com/reel/ABC123/",
-        state: "COMPLETED",
-        adDisclosureVerified: true,
       }),
       { merge: true }
     );

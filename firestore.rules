@@ -55,23 +55,16 @@ service cloud.firestore {
     }
 
     // 2. Public Creator Profiles (Strictly public-safe fields only; no IBAN, phone, TCKN, email)
+    // Owners never write this document directly. Username uniqueness, approval status,
+    // verification source, badges and ratings cannot be checked by rules, so every owner
+    // write goes through /api/auth/profile and /api/v1/creators/me (Admin SDK).
     match /influnex_publicCreatorProfiles/{creatorId} {
       allow read: if (resource.data.status == "APPROVED" && isInfluNexTenantDoc())
                   || isOwner(creatorId)
                   || isAdmin();
-      allow create, update: if isSignedIn()
+      allow create, update: if isAdmin()
                             && isWritingInfluNexTenant()
-                            && !request.resource.data.keys().hasAny(["iban", "nationalId", "taxId", "phone", "privateEmail", "bankAccountHolder"])
-                            && (
-                              isAdmin() ||
-                              (
-                                isOwner(creatorId) &&
-                                (
-                                  !request.resource.data.keys().hasAny(["verificationBadges"]) ||
-                                  (resource != null && request.resource.data.verificationBadges == resource.data.verificationBadges)
-                                )
-                              )
-                            );
+                            && !request.resource.data.keys().hasAny(["iban", "nationalId", "taxId", "phone", "privateEmail", "bankAccountHolder", "birthDate"]);
       allow delete: if isAdmin();
     }
 

@@ -7,8 +7,9 @@ import {
 } from "@/lib/data/catalog";
 import {
   getLiveIndexableCreatorProfiles,
+  getLiveServicesByTypeSlug,
+  searchLiveCreators,
 } from "@/lib/data/liveStore";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
@@ -40,6 +41,14 @@ export async function GET(
   const { type } = await context.params;
   const entries: SitemapUrlEntry[] = [];
 
+  // Listing pages decide index/noindex from real Firestore profiles, so the
+  // sitemap must count the same profiles. Counting the bundled sample catalogue
+  // would advertise pages that tell crawlers not to index them.
+  const liveCreators =
+    type === "categories.xml" || type === "cities.xml"
+      ? (await searchLiveCreators({ limit: 1000 })).items
+      : [];
+
   if (type === "profiles-1.xml") {
     const approved = await getLiveIndexableCreatorProfiles();
     for (const c of approved) {
@@ -60,9 +69,9 @@ export async function GET(
     }
   } else if (type === "categories.xml") {
     for (const cat of INITIAL_CATEGORIES) {
-      const { total } = marketplaceStore.searchCreators({
-        categorySlug: cat.slugTr,
-      });
+      const total = liveCreators.filter((c) =>
+        c.categorySlugs.includes(cat.slugTr)
+      ).length;
       const gate = evaluateIndexQualityGate({
         path: `/tr/influencer/${cat.slugTr}`,
         approvedCreatorCount: total,
@@ -101,9 +110,10 @@ export async function GET(
 
     // 2. All 81 Turkish Provinces + UGC City Hubs + Qualifying City x Category Combinations
     for (const city of INITIAL_CITIES) {
-      const { total } = marketplaceStore.searchCreators({
-        citySlug: city.slug,
-      });
+      const cityCreators = liveCreators.filter(
+        (c) => c.citySlug === city.slug
+      );
+      const total = cityCreators.length;
       const gate = evaluateIndexQualityGate({
         path: `/tr/influencer/${city.slug}`,
         approvedCreatorCount: total,
@@ -125,10 +135,7 @@ export async function GET(
         });
       }
 
-      const ugcTotal = marketplaceStore.searchCreators({
-        citySlug: city.slug,
-        ugcOnly: true,
-      }).total;
+      const ugcTotal = cityCreators.filter((c) => c.offersUgc).length;
       const ugcGate = evaluateIndexQualityGate({
         path: `/tr/ugc/${city.slug}`,
         approvedCreatorCount: ugcTotal,
@@ -146,10 +153,9 @@ export async function GET(
 
       // City x Category programmatic combinations passing the Index Quality Gate (>= 3 approved creators)
       for (const cat of INITIAL_CATEGORIES) {
-        const comboTotal = marketplaceStore.searchCreators({
-          citySlug: city.slug,
-          categorySlug: cat.slugTr,
-        }).total;
+        const comboTotal = cityCreators.filter((c) =>
+          c.categorySlugs.includes(cat.slugTr)
+        ).length;
         const comboGate = evaluateIndexQualityGate({
           path: `/tr/influencer/${city.slug}/${cat.slugTr}`,
           approvedCreatorCount: comboTotal,
@@ -168,7 +174,7 @@ export async function GET(
     }
   } else if (type === "services.xml") {
     for (const srv of SERVICE_TEMPLATES) {
-      const activeServices = marketplaceStore.getServicesByTypeSlug(srv.slug);
+      const activeServices = await getLiveServicesByTypeSlug(srv.slug);
       if (activeServices.length > 0) {
         entries.push({
           loc: `${SITE_BASE_URL}/tr/hizmetler/${srv.slug}`,

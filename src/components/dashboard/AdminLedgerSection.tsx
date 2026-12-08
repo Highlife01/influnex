@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
@@ -25,11 +26,13 @@ interface AdminLedgerSectionProps {
   setNewOrdBankRef: (v: string) => void;
   orderError: string;
   onCreateOrder: (e: React.FormEvent) => void;
-  onAdvanceOrderState: (orderCode: string) => void;
+  onAdvanceOrderState: (orderCode: string, payoutRef?: string) => void;
   onDeleteOrder: (orderCode: string) => void;
 }
 
 export function AdminLedgerSection(props: AdminLedgerSectionProps) {
+  const [payoutRefs, setPayoutRefs] = useState<Record<string, string>>({});
+
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -155,13 +158,19 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
               {props.filteredLedgerOrders.map((ord) => {
                 const b = safeCommissionBreakdown(ord.grossTl * 100);
                 const statusLabel =
-                  ord.state === "PAYMENT_REVIEW"
-                    ? "Dekont İnceleniyor"
-                    : ord.state === "PAID"
-                      ? "Ödeme Bloke Edildi"
-                      : ord.state === "COMPLETED"
-                        ? "Teslim Onaylandı"
-                        : "%85 Ödeme Yapıldı";
+                  ord.state === "PAYMENT_PENDING"
+                    ? "Ödeme Bekleniyor"
+                    : ord.state === "PAYMENT_REVIEW"
+                      ? "Dekont İnceleniyor"
+                      : ord.state === "PAID"
+                        ? "Ödeme Bloke Edildi"
+                        : ord.state === "COMPLETED"
+                          ? "Teslim Onaylandı"
+                          : "%85 Ödeme Yapıldı";
+                // The payout of a workflow order is recorded with the bank's own transfer reference.
+                const needsPayoutRef =
+                  ord.state === "COMPLETED" && Boolean(ord.isWorkflowOrder);
+                const payoutRef = payoutRefs[ord.orderCode] || "";
                 return (
                   <tr key={ord.orderCode}>
                     <td className="py-3 font-mono font-bold text-indigo-950">
@@ -204,28 +213,52 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
                     </td>
                     <td className="py-3">
                       <div className="flex items-center gap-1.5">
-                        {ord.state !== "PAYOUT_COMPLETED" ? (
-                          <button
-                            type="button"
-                            onClick={() => props.onAdvanceOrderState(ord.orderCode)}
-                            className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
-                          >
-                            {ord.state === "PAYMENT_REVIEW"
-                              ? "Dekontu Onayla"
-                              : ord.state === "PAID"
-                                ? "Teslimi Onayla"
-                                : "%85 Hakedişi Öde"}
-                          </button>
-                        ) : (
+                        {ord.state === "PAYOUT_COMPLETED" ? (
                           <span className="font-bold text-emerald-700">
                             ✓ Ödendi
                           </span>
+                        ) : ord.state === "PAYMENT_PENDING" ? (
+                          <span className="font-semibold text-slate-500">
+                            Marka ödeme bildirimi bekleniyor
+                          </span>
+                        ) : (
+                          <>
+                            {needsPayoutRef ? (
+                              <input
+                                type="text"
+                                value={payoutRef}
+                                onChange={(e) =>
+                                  setPayoutRefs((prev) => ({
+                                    ...prev,
+                                    [ord.orderCode]: e.target.value,
+                                  }))
+                                }
+                                aria-label={`${ord.orderCode} hakediş ödemesi banka işlem referansı`}
+                                placeholder="Hakediş banka ref no"
+                                className="w-40 rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                              />
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={needsPayoutRef && payoutRef.trim().length < 4}
+                              onClick={() =>
+                                props.onAdvanceOrderState(ord.orderCode, payoutRef)
+                              }
+                              className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {ord.state === "PAYMENT_REVIEW"
+                                ? "Dekontu Onayla"
+                                : ord.state === "PAID"
+                                  ? "Teslimi Onayla"
+                                  : "%85 Hakedişi Öde"}
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
                           onClick={() => props.onDeleteOrder(ord.orderCode)}
                           className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
-                          title="Siparişi Sil"
+                          title="Ödenmemiş Siparişi İptal Et"
                         >
                           <Trash2 size={13} />
                         </button>

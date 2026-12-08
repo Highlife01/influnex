@@ -1,22 +1,35 @@
+import {
+  allowClientRequest,
+  createRateLimiter,
+  type ClientRateKeys,
+} from "../security/rateLimit";
+
 const WINDOW_MS = 10 * 60_000;
 const MAX_SCANS_PER_WINDOW = 6;
-const buckets = new Map<string, { count: number; resetAt: number }>();
+/** Every scan fetches a third-party site, so one instance is capped regardless of who asks. */
+const MAX_SCANS_PER_INSTANCE_WINDOW = 120;
+const limiter = createRateLimiter();
 
 export function resetBrandScanRateLimit(): void {
-  buckets.clear();
+  limiter.reset();
 }
 
-/** Returns true when the request is allowed, false when the IP exceeded the window quota. */
-export function allowBrandScan(ipKey: string): boolean {
-  const now = Date.now();
-  if (buckets.size > 5_000) {
-    for (const [k, v] of buckets) if (v.resetAt < now) buckets.delete(k);
+/** Returns true when the request is allowed, false when the caller or the instance exceeded its quota. */
+export function allowBrandScan(keys: ClientRateKeys): boolean {
+  if (
+    !allowClientRequest(
+      limiter,
+      "brand-scan",
+      keys,
+      MAX_SCANS_PER_WINDOW,
+      WINDOW_MS
+    )
+  ) {
+    return false;
   }
-  const cur = buckets.get(ipKey);
-  if (!cur || cur.resetAt < now) {
-    buckets.set(ipKey, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  cur.count += 1;
-  return cur.count <= MAX_SCANS_PER_WINDOW;
+  return limiter.allow(
+    "brand-scan:instance",
+    MAX_SCANS_PER_INSTANCE_WINDOW,
+    WINDOW_MS
+  );
 }

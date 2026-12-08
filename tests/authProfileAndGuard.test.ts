@@ -257,6 +257,7 @@ describe("Auth profile sync and verification guard", () => {
       allowed: true,
       actorUid: "gul_superadmin_uid",
       actorRole: "ADMIN",
+      emailVerified: true,
     });
   });
 });

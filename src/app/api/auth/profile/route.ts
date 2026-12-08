@@ -13,6 +13,7 @@ import {
 } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,12 @@ const profileSchema = z.object({
     .enum(["INFLUENCER_AND_UGC", "INFLUENCER_ONLY", "UGC_ONLY"])
     .optional(),
   phone: z.string().trim().max(32).optional().or(z.literal("")),
-  birthYear: z.number().int().min(1930).max(2026).optional(),
+  birthYear: z
+    .number()
+    .int()
+    .min(1930)
+    .refine((year) => year <= new Date().getFullYear())
+    .optional(),
 });
 
 function slugifyHandle(raw: string, fallbackUid: string): string {
@@ -48,6 +54,43 @@ function slugifyHandle(raw: string, fallbackUid: string): string {
   if (cleaned.length >= 3) return cleaned.slice(0, 40);
   return `creator-${fallbackUid.slice(0, 8).toLowerCase()}`;
 }
+
+type AdminFirestore = ReturnType<typeof getInfluNexAdminServices>["firestore"];
+
+/**
+ * A starter profile must never take over an address that already belongs to a
+ * city/category page or to another creator. When the wanted handle is not
+ * provably free, the account's own id is appended.
+ */
+async function resolveStarterUsername(
+  db: AdminFirestore,
+  wanted: string,
+  uid: string
+): Promise<string> {
+  const unique = `${wanted.slice(0, 32)}-${uid.slice(0, 6).toLowerCase()}`;
+  const reserved = resolveDiscoverySlug(wanted, "tr");
+  if (
+    reserved.kind === "PLATFORM" ||
+    reserved.kind === "COUNTRY" ||
+    reserved.kind === "CITY" ||
+    reserved.kind === "CATEGORY" ||
+    (reserved.kind === "CREATOR_PROFILE" &&
+      !reserved.profile.id.startsWith("cr_gen_"))
+  ) {
+    return unique;
+  }
+  try {
+    const taken = await db
+      .collection("influnex_publicCreatorProfiles")
+      .where("username", "==", wanted)
+      .get();
+    return taken.docs.some((d) => d.id !== uid) ? unique : wanted;
+  } catch {
+    return unique;
+  }
+}
+
+const WELCOME_ELIGIBLE_ACCOUNT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const SUPERADMIN_EMAIL = (
   process.env.SUPERADMIN_EMAIL || SUPER_ADMIN_EMAIL
@@ -156,6 +199,20 @@ export async function POST(request: Request) {
     const storedDisplayName = String(
       userSnapshot.get("displayName") || ""
     ).trim();
+    // Welcome mail goes only to an address its owner has verified. Email/password
+    // accounts verify later, so they are welcomed on the first sync after that,
+    // as long as the account is still recent.
+    const accountCreatedAt = Date.parse(
+      existingUser.metadata?.creationTime || ""
+    );
+    const isRecentAccount = Number.isFinite(accountCreatedAt)
+      ? Date.now() - accountCreatedAt <= WELCOME_ELIGIBLE_ACCOUNT_AGE_MS
+      : isNewUser;
+    const shouldSendWelcome =
+      !isSuperAdmin &&
+      !alreadyWelcomed &&
+      decodedToken.email_verified === true &&
+      isRecentAccount;
     const displayName = (
       parsedBody.data.displayName ||
       storedDisplayName ||
@@ -186,9 +243,7 @@ export async function POST(request: Request) {
           ? { birthYear: parsedBody.data.birthYear }
           : {}),
         ...(isNewUser ? { createdAt: now } : {}),
-        ...(isNewUser && !isSuperAdmin && !alreadyWelcomed
-          ? { welcomeEmailSentAt: now }
-          : {}),
+        ...(shouldSendWelcome ? { welcomeEmailSentAt: now } : {}),
         updatedAt: now,
       },
       { merge: true },
@@ -204,10 +259,18 @@ export async function POST(request: Request) {
         const catObj = INITIAL_CATEGORIES.find(
           (c) => c.slugTr === primaryCategory
         );
-        const cityNameTr = cityObj?.nameTr || "İstanbul";
-        const catNameTr = catObj?.nameTr || "İçerik";
-        const username = slugifyHandle(
-          parsedBody.data.socialHandle || displayName || email.split("@")[0] || "",
+        // City and category are only known when the person chose them at signup.
+        // Without them the profile stays a draft until its owner completes it.
+        const hasPlacement = Boolean(cityObj && catObj);
+        const username = await resolveStarterUsername(
+          services.firestore,
+          slugifyHandle(
+            parsedBody.data.socialHandle ||
+              displayName ||
+              email.split("@")[0] ||
+              "",
+            decodedToken.uid
+          ),
           decodedToken.uid
         );
         const primaryPlatform =
@@ -220,9 +283,9 @@ export async function POST(request: Request) {
           tenantId: INFLUNEX_TENANT_ID,
           username,
           displayName: displayName || username,
-          citySlug: cityObj?.slug || "istanbul",
-          cityNameTr,
-          categorySlugs: [catObj?.slugTr || "guzellik"],
+          citySlug: cityObj?.slug ?? "",
+          cityNameTr: cityObj?.nameTr ?? "",
+          categorySlugs: catObj ? [catObj.slugTr] : [],
           platforms:
             creatorMode === "INFLUENCER_AND_UGC"
               ? ["INSTAGRAM", "UGC"]
@@ -234,8 +297,13 @@ export async function POST(request: Request) {
           averageDeliveryDays: 0,
           averageRating: null,
           metricVerificationSource: "USER_DECLARED",
-          headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
-          bioTr: `${displayName || username} — ${cityNameTr} merkezli içerik üreticisi.`,
+          headlineTr:
+            cityObj && catObj
+              ? `${cityObj.nameTr} ${catObj.nameTr} İçerik Üreticisi`
+              : "İçerik Üreticisi",
+          bioTr: cityObj
+            ? `${displayName || username} — ${cityObj.nameTr} merkezli içerik üreticisi.`
+            : "",
           ...(socialProfileUrl ? { socialProfileUrl } : {}),
           offersUgc: creatorMode !== "INFLUENCER_ONLY",
           verificationBadges: {
@@ -244,7 +312,7 @@ export async function POST(request: Request) {
             identityVerified: false,
             socialVerified: false,
           },
-          status: "APPROVED",
+          status: hasPlacement ? "APPROVED" : "DRAFT",
           qualityScore: 50,
           updatedAt: now,
         });
@@ -289,7 +357,7 @@ export async function POST(request: Request) {
     const locale =
       request.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
 
-    if (isNewUser && !isSuperAdmin && !alreadyWelcomed) {
+    if (shouldSendWelcome) {
       try {
         const welcomeRes = await sendWelcomeEmailViaSmtp({
           toEmail: email,

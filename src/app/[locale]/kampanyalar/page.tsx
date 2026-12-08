@@ -157,12 +157,14 @@ export default async function CampaignsPage({
                         </dd>
                       </div>
                     ) : null}
-                    <div>
-                      <dt className="inline font-semibold">
-                        {locale === "tr" ? "Hedef Kitle: " : "Target Audience: "}
-                      </dt>
-                      <dd className="inline">{cmp.targetAudience}</dd>
-                    </div>
+                    {cmp.targetAudience ? (
+                      <div>
+                        <dt className="inline font-semibold">
+                          {locale === "tr" ? "Hedef Kitle: " : "Target Audience: "}
+                        </dt>
+                        <dd className="inline">{cmp.targetAudience}</dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt className="inline font-semibold">
                         {locale === "tr" ? "Kullanım Hakları: " : "Usage Rights: "}
@@ -185,7 +187,7 @@ export default async function CampaignsPage({
                 <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
                   <span className="text-slate-500">
                     {locale === "tr" ? "Hedef Teslim:" : "Target Delivery:"}{" "}
-                    {cmp.deliveryDeadline}
+                    {cmp.deliveryDeadline || "—"}
                   </span>
                   <Link
                     href={`/${locale}/yayinci/panel?tab=campaigns&campaignId=${encodeURIComponent(cmp.id)}`}

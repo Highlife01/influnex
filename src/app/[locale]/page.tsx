@@ -787,7 +787,7 @@ export default async function HomePage({
                     <div className="mt-2 flex items-center justify-between">
                       <span className="text-slate-500">
                         {locale === "tr" ? "Son Teslim:" : "Deadline:"}{" "}
-                        {cmp.deliveryDeadline}
+                        {cmp.deliveryDeadline || "—"}
                       </span>
                       <Link
                         href={campaignsHref}

@@ -1,7 +1,10 @@
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
-import { OrderStateMachineEngine } from "@/lib/orders/stateMachine";
+import {
+  OrderStateMachineEngine,
+  type TransitionRequest,
+} from "@/lib/orders/stateMachine";
 import type {
   FinancialLedgerEntry,
   OrderEventRecord,
@@ -10,6 +13,25 @@ import type {
 } from "@/lib/types/domain";
 
 export const globalOrderEngine = new OrderStateMachineEngine();
+
+/** Firestore refused or failed a write, so the order change was not saved. */
+export class OrderPersistenceError extends Error {
+  constructor(cause?: unknown) {
+    super(
+      "[ORDER_PERSISTENCE_FAILED] Sipariş kaydedilemedi. Lütfen birkaç dakika sonra tekrar deneyin."
+    );
+    this.name = "OrderPersistenceError";
+    this.cause = cause;
+  }
+}
+
+/** The stored order no longer matches what this request acted on. */
+export class OrderConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OrderConflictError";
+  }
+}
 
 export type AdminLedgerStateBucket =
   | "PAYMENT_PENDING"
@@ -81,26 +103,35 @@ function sanitizeDocId(raw: string): string {
 
 /**
  * Allocates a collision-free sequential order code (`INF-YYYY-XXXXXX`) across
- * Cloud Run instances via Firestore atomic counter transaction.
- * Falls back to in-memory sequence counter when Admin SDK / Firestore is offline.
+ * Cloud Run instances via a Firestore counter transaction.
+ * A Firestore failure is an error: handing out an in-memory code instead would
+ * repeat codes already issued by other instances. The in-memory sequence is only
+ * used when no Firestore client exists at all (unit tests).
  */
-export async function allocateNextOrderCode(year = 2026): Promise<string> {
+export async function allocateNextOrderCode(
+  year = new Date().getFullYear()
+): Promise<string> {
+  let db: ReturnType<typeof getInfluNexAdminServices>["firestore"];
   try {
-    const db = getInfluNexAdminServices().firestore;
-    if (
-      typeof db?.collection !== "function" ||
-      typeof db?.runTransaction !== "function"
-    ) {
-      return globalOrderEngine.generateOrderCode(year);
-    }
+    db = getInfluNexAdminServices().firestore;
+  } catch (error) {
+    throw new OrderPersistenceError(error);
+  }
+  if (
+    typeof db?.collection !== "function" ||
+    typeof db?.runTransaction !== "function"
+  ) {
+    return globalOrderEngine.generateOrderCode(year);
+  }
 
+  try {
     const counterRef = db.collection("influnex_counters").doc(`orders_${year}`);
-    const ordersCol = db.collection("influnex_orders");
 
-    // Seed baseline from existing orders on first transaction setup so codes never collide
+    // The counter does not exist yet for this year: start above every code already issued.
     let seedMax = 0;
-    try {
-      const existingSnap = await ordersCol.get();
+    const counterSnap = await counterRef.get();
+    if (!counterSnap.exists) {
+      const existingSnap = await db.collection("influnex_orders").get();
       const prefix = `INF-${year}-`;
       for (const doc of existingSnap.docs) {
         const data = doc.data() as { orderCode?: unknown };
@@ -111,11 +142,6 @@ export async function allocateNextOrderCode(year = 2026): Promise<string> {
           }
         }
       }
-      if (existingSnap.size > seedMax) {
-        seedMax = existingSnap.size;
-      }
-    } catch {
-      // Ignore query failures during cold fallback
     }
 
     const nextSeq = await db.runTransaction(async (tx) => {
@@ -137,8 +163,8 @@ export async function allocateNextOrderCode(year = 2026): Promise<string> {
     });
 
     return `INF-${year}-${String(nextSeq).padStart(6, "0")}`;
-  } catch {
-    return globalOrderEngine.generateOrderCode(year);
+  } catch (error) {
+    throw new OrderPersistenceError(error);
   }
 }
 
@@ -277,54 +303,137 @@ export async function checkDuplicateBankRefInFirestore(
   }
 }
 
+/**
+ * Saves an order with its new events and ledger entries as one unit.
+ *
+ * `expectedPreviousStatus` makes the write conditional on the stored status:
+ * `null` means the order must not exist yet, a status means it must still be in
+ * that status. Two instances acting on the same order therefore cannot both win,
+ * and a ledger entry whose idempotency key is already stored is never rewritten.
+ *
+ * Throws OrderConflictError when the condition fails and OrderPersistenceError
+ * when Firestore fails. It only returns silently when no Firestore client exists
+ * at all (unit tests).
+ */
 export async function persistOrderAndEffects(params: {
   order: OrderRecord;
   events?: OrderEventRecord[];
   ledgerEntries?: FinancialLedgerEntry[];
+  expectedPreviousStatus?: OrderStatus | null;
 }): Promise<void> {
+  let db: ReturnType<typeof getInfluNexAdminServices>["firestore"];
   try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return;
-
-    const orderPayload = buildOrderFirestorePayload(params.order);
-    await db
-      .collection("influnex_orders")
-      .doc(params.order.id)
-      .set(orderPayload, { merge: true });
-
-    if (params.events && params.events.length > 0) {
-      const eventsCol = db.collection("influnex_orderEvents");
-      for (const evt of params.events) {
-        const ts = Date.parse(evt.createdAt) || Date.now();
-        const evtDocId = sanitizeDocId(
-          `${params.order.id}_${ts}_${evt.newStatus}_${evt.id}`
-        );
-        await eventsCol
-          .doc(evtDocId)
-          .set(stripUndefinedDeep({ ...evt, tenantId: INFLUNEX_TENANT_ID }), {
-            merge: true,
-          });
-      }
-    }
-
-    if (params.ledgerEntries && params.ledgerEntries.length > 0) {
-      const ledgerCol = db.collection("influnex_financialLedger");
-      for (const entry of params.ledgerEntries) {
-        const entryDocId = sanitizeDocId(entry.idempotencyKey || entry.id);
-        await ledgerCol
-          .doc(entryDocId)
-          .set(stripUndefinedDeep({ ...entry, tenantId: INFLUNEX_TENANT_ID }), {
-            merge: true,
-          });
-      }
-    }
-
-    invalidateLiveStoreCache("influnex_orders");
-  } catch {
-    // Non-fatal in unit tests / offline mode without Admin SDK ADC
+    db = getInfluNexAdminServices().firestore;
+  } catch (error) {
+    throw new OrderPersistenceError(error);
   }
+  if (typeof db?.collection !== "function") return;
+
+  const orderRef = db.collection("influnex_orders").doc(params.order.id);
+  const orderPayload = buildOrderFirestorePayload(params.order);
+
+  const eventsCol = db.collection("influnex_orderEvents");
+  const eventWrites = (params.events ?? []).map((evt, index) => {
+    const ts = Date.parse(evt.createdAt) || Date.now();
+    const docId = sanitizeDocId(
+      `${params.order.id}_${ts}_${index}_${evt.newStatus}`
+    );
+    return {
+      ref: eventsCol.doc(docId),
+      data: stripUndefinedDeep({
+        ...evt,
+        id: docId,
+        tenantId: INFLUNEX_TENANT_ID,
+      }),
+    };
+  });
+
+  const ledgerCol = db.collection("influnex_financialLedger");
+  const ledgerWrites = (params.ledgerEntries ?? []).map((entry) => ({
+    ref: ledgerCol.doc(sanitizeDocId(entry.idempotencyKey || entry.id)),
+    key: entry.idempotencyKey || entry.id,
+    data: stripUndefinedDeep({ ...entry, tenantId: INFLUNEX_TENANT_ID }),
+  }));
+
+  try {
+    if (typeof db.runTransaction === "function") {
+      await db.runTransaction(async (tx) => {
+        // Firestore transactions require every read before the first write.
+        if (params.expectedPreviousStatus !== undefined) {
+          const currentSnap = await tx.get(orderRef);
+          const storedStatus = currentSnap.exists
+            ? (currentSnap.data() as { status?: unknown } | undefined)?.status
+            : null;
+          if (storedStatus !== params.expectedPreviousStatus) {
+            throw new OrderConflictError(
+              `[ORDER_STATE_CONFLICT] Sipariş bu sırada başka bir işlemle güncellendi (${String(storedStatus)}). Sayfayı yenileyip tekrar deneyin.`
+            );
+          }
+        }
+        for (const write of ledgerWrites) {
+          const existing = await tx.get(write.ref);
+          if (existing.exists) {
+            throw new OrderConflictError(
+              `[DUPLICATE_FINANCIAL_OPERATION] idempotencyKey="${write.key}" daha önce işlenmiş.`
+            );
+          }
+        }
+        tx.set(orderRef, orderPayload, { merge: true });
+        for (const write of eventWrites) tx.set(write.ref, write.data);
+        for (const write of ledgerWrites) tx.set(write.ref, write.data);
+      });
+    } else {
+      await orderRef.set(orderPayload, { merge: true });
+      for (const write of eventWrites) await write.ref.set(write.data);
+      for (const write of ledgerWrites) await write.ref.set(write.data);
+    }
+  } catch (error) {
+    if (error instanceof OrderConflictError) throw error;
+    throw new OrderPersistenceError(error);
+  }
+
+  invalidateLiveStoreCache("influnex_orders");
 }
 
 export async function syncOrderToFirestore(order: OrderRecord): Promise<void> {
   await persistOrderAndEffects({ order });
+}
+
+/**
+ * Runs one state transition against the stored order and saves the result.
+ *
+ * The transition runs on a throwaway engine, so a failed save leaves no trace in
+ * the shared in-memory engine and the same request can simply be retried. The
+ * shared engine is refreshed only after Firestore accepted the write.
+ */
+export async function applyOrderTransition(
+  order: OrderRecord,
+  request: Omit<TransitionRequest, "orderId">
+): Promise<{ order: OrderRecord; events: OrderEventRecord[] }> {
+  const refToClaim =
+    request.targetStatus === "PAYMENT_REVIEW"
+      ? request.bankTransactionRef
+      : request.targetStatus === "PAID"
+        ? (request.bankTransactionRef ?? order.bankTransactionRef)
+        : undefined;
+  if (refToClaim && (await checkDuplicateBankRefInFirestore(refToClaim, order.id))) {
+    throw new OrderConflictError(
+      `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${refToClaim.trim().toUpperCase()}" başka bir siparişte kullanılmış.`
+    );
+  }
+
+  const engine = new OrderStateMachineEngine();
+  engine.hydrateOrder({ ...order });
+  const updated = engine.transition({ ...request, orderId: order.id });
+  const events = engine.getOrderEvents(order.id);
+
+  await persistOrderAndEffects({
+    order: updated,
+    events,
+    ledgerEntries: engine.ledger.getEntriesForOrder(order.id),
+    expectedPreviousStatus: order.status,
+  });
+
+  globalOrderEngine.hydrateOrder(updated, true);
+  return { order: updated, events };
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { recommendCreatorsFromNaturalLanguage } from "@/lib/ai/recommendationEngine";
+import { searchLiveCreators } from "@/lib/data/liveStore";
 
 /**
  * FIRMANEX PARTNER INTEGRATION ENDPOINT (Section 33)
@@ -22,9 +23,12 @@ export async function POST(req: Request) {
 
     const companySector = String(body.sector || "e-ticaret");
     const companyCity = String(body.city || "istanbul");
+    // Recommend real profiles only; without a pool the engine would fall back to the sample catalogue.
+    const live = await searchLiveCreators({ limit: 1000 });
     const recommendations = recommendCreatorsFromNaturalLanguage(
       `${companyCity} ${companySector} influencer`,
-      4
+      4,
+      live.items
     );
 
     return NextResponse.json({

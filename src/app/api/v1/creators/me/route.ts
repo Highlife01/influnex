@@ -14,7 +14,7 @@ import {
   INFLUNEX_TENANT_ID,
 } from "@/lib/firebase/isolation";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
@@ -288,10 +288,11 @@ export async function POST(req: Request) {
       platforms: mergedPlatforms,
       primaryPlatform: input.platform,
       totalFollowers: input.followers,
+      // Unknown until measured; never a made-up rate.
       averageEngagementRate:
         typeof existingData.averageEngagementRate === "number"
           ? existingData.averageEngagementRate
-          : 4.5,
+          : 0,
       startingPriceMinorUnits:
         input.startingPriceMinorUnits ??
         (hasOwnedServicesSnapshot
@@ -313,15 +314,21 @@ export async function POST(req: Request) {
         existingData.metricVerificationSource === "ADMIN_VERIFIED"
           ? existingData.metricVerificationSource
           : "USER_DECLARED",
+      // Badges state what was actually checked. Typing a profile link verifies nothing.
       verificationBadges:
         existingData.verificationBadges &&
         typeof existingData.verificationBadges === "object"
-          ? existingData.verificationBadges
+          ? {
+              ...(existingData.verificationBadges as Record<string, unknown>),
+              emailVerified:
+                (existingData.verificationBadges as Record<string, unknown>)
+                  .emailVerified === true || guard.emailVerified,
+            }
           : {
-              emailVerified: true,
+              emailVerified: guard.emailVerified,
               phoneVerified: false,
               identityVerified: false,
-              socialVerified: Boolean(cleanSocialUrl),
+              socialVerified: false,
             },
       status:
         existingData.status === "SUSPENDED" ? "SUSPENDED" : "APPROVED",
@@ -374,7 +381,7 @@ export async function POST(req: Request) {
     }
     invalidateLiveStoreCache();
 
-    appendApiMutationAuditLog({
+    await recordApiMutationAudit({
       endpoint: "/api/v1/creators/me",
       actorUid: guard.actorUid,
       actorRole: guard.actorRole,

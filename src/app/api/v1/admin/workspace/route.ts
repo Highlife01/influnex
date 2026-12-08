@@ -12,15 +12,24 @@ import {
 } from "@/lib/firebase/isolation";
 import { normalizeCreatorSocialLinks } from "@/lib/social/creatorSocialLinks";
 import {
-  appendApiMutationAuditLog,
+  allocateNextOrderCode,
+  applyOrderTransition,
+  checkDuplicateBankRefInFirestore,
+  OrderConflictError,
+  OrderPersistenceError,
+} from "@/lib/orders/repository";
+import {
+  recordApiMutationAudit,
   verifyApiMutationRequest,
   verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
+import type { OrderRecord } from "@/lib/types/domain";
 
 export const runtime = "nodejs";
 
 const OrderInputSchema = z.object({
-  orderCode: z.string().min(4).max(60),
+  // Absent when recording a new entry: the server allocates the code.
+  orderCode: z.string().min(4).max(60).optional(),
   brandName: z.string().min(1).max(120),
   creatorName: z.string().min(1).max(120),
   serviceTitle: z.string().min(1).max(200),
@@ -55,9 +64,9 @@ const CreatorInputSchema = z.object({
   categorySlugs: z.array(z.string().min(2).max(60)).min(1),
   platforms: z.array(z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"])).min(1),
   primaryPlatform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
-  totalFollowers: z.number().int().min(100),
-  averageEngagementRate: z.number().min(0.1).max(100),
-  startingPriceMinorUnits: z.number().int().min(10_000),
+  totalFollowers: z.number().int().min(0),
+  averageEngagementRate: z.number().min(0).max(100),
+  startingPriceMinorUnits: z.number().int().min(0),
   headlineTr: z.string().trim().min(5).max(180),
   headlineEn: z.string().trim().min(5).max(180).optional(),
   bioTr: z.string().trim().min(10).max(1500),
@@ -79,7 +88,7 @@ const CampaignInputSchema = z.object({
   requestedContentType: z.string().trim().min(2).max(140),
   categorySlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
   budgetMinorUnits: z.number().int().min(50_000),
-  deliveryDeadline: z.string().min(4).max(80),
+  deliveryDeadline: z.string().min(4).max(80).optional(),
   status: z.enum(["OPEN", "IN_REVIEW", "CLOSED"]),
 });
 
@@ -106,6 +115,7 @@ const WorkspaceMutationSchema = z.object({
     "UPSERT_ORDER",
     "DELETE_ORDER",
     "UPSERT_CREATOR",
+    "SET_CREATOR_LEADER",
     "UPSERT_CREATOR_EMAIL",
     "UPSERT_CREATOR_PHONE",
     "DELETE_CREATOR",
@@ -119,6 +129,7 @@ const WorkspaceMutationSchema = z.object({
   orderCode: z.string().min(4).max(60).optional(),
   creator: CreatorInputSchema.optional(),
   creatorId: z.string().min(3).max(128).optional(),
+  isInfluencerLeader: z.boolean().optional(),
   privateEmail: z.string().email().max(160).or(z.literal("")).optional(),
   privatePhone: z.string().trim().max(32).or(z.literal("")).optional(),
   campaign: CampaignInputSchema.optional(),
@@ -210,6 +221,65 @@ export async function GET(req: Request) {
   }
 }
 
+type OrderDoc = Record<string, unknown>;
+
+/** Bookkeeping entries an admin records by hand move one step at a time. */
+const MANUAL_ORDER_NEXT_STATE: Record<string, string> = {
+  PAYMENT_REVIEW: "PAID",
+  PAID: "COMPLETED",
+  COMPLETED: "PAYOUT_COMPLETED",
+};
+
+const UNPAID_ORDER_STATUSES = ["PAYMENT_PENDING", "PAYMENT_REVIEW"];
+const FUNDS_HELD_ORDER_STATUSES = [
+  "PAID",
+  "IN_PROGRESS",
+  "CONTENT_SUBMITTED",
+  "REVISION_REQUESTED",
+  "CONTENT_APPROVED",
+  "PUBLISHED",
+  "COMPLETED",
+  "PAYOUT_PENDING",
+  "DISPUTED",
+  "REFUND_PENDING",
+];
+
+function conflict(error: string) {
+  return NextResponse.json({ error }, { status: 409 });
+}
+
+function orderStatusOf(data: OrderDoc): string {
+  return String(data.status || data.state || "PAYMENT_PENDING");
+}
+
+/** A document the order state machine owns, as opposed to an admin bookkeeping entry. */
+function toEngineOrder(data: OrderDoc): OrderRecord | null {
+  if (!data.id || !data.snapshot || !data.advertiserId || !data.creatorId) {
+    return null;
+  }
+  return {
+    ...(data as unknown as OrderRecord),
+    revisionsUsed: Number(data.revisionsUsed ?? 0),
+    sponsorDisclosureTagVerified: Boolean(data.sponsorDisclosureTagVerified),
+  };
+}
+
+type AdminFirestore = ReturnType<typeof getInfluNexAdminServices>["firestore"];
+
+async function findOrderDoc(
+  db: AdminFirestore,
+  idOrCode: string
+): Promise<{ id: string; data: OrderDoc } | null> {
+  const ordersCol = db.collection("influnex_orders");
+  const direct = await ordersCol.doc(idOrCode).get();
+  if (direct.exists) {
+    return { id: direct.id, data: (direct.data() as OrderDoc) ?? {} };
+  }
+  const byCode = await ordersCol.where("orderCode", "==", idOrCode).get();
+  const match = byCode.docs[0];
+  return match ? { id: match.id, data: (match.data() as OrderDoc) ?? {} } : null;
+}
+
 export async function POST(req: Request) {
   const guard = await verifyApiMutationRequest(req, {
     endpoint: "/api/v1/admin/workspace",
@@ -232,63 +302,172 @@ export async function POST(req: Request) {
     );
   }
 
+  const audit = (action: string, metadata: Record<string, unknown>) =>
+    recordApiMutationAudit({
+      endpoint: "/api/v1/admin/workspace",
+      actorUid: guard.actorUid,
+      actorRole: guard.actorRole,
+      action,
+      metadata,
+    });
+
   try {
-    const db = getInfluNexAdminServices().firestore;
+    const services = getInfluNexAdminServices();
+    const db = services.firestore;
     const now = new Date().toISOString();
     const data = parsed.data;
 
     if (data.action === "UPSERT_ORDER" && data.order) {
       const ordersCol = db.collection("influnex_orders");
-      let targetDocId = data.order.orderCode;
-      if (typeof ordersCol.where === "function") {
-        try {
-          const existingSnap = await ordersCol
-            .where("orderCode", "==", data.order.orderCode)
-            .get();
-          if (!existingSnap.empty && existingSnap.docs[0]?.id) {
-            targetDocId = existingSnap.docs[0].id;
-          }
-        } catch {
-          // fallback to orderCode doc key
+      const existing = data.order.orderCode
+        ? await findOrderDoc(db, data.order.orderCode)
+        : null;
+
+      if (!existing) {
+        // New bookkeeping entry. The code comes from the shared counter, never from the client.
+        if (!UNPAID_ORDER_STATUSES.includes(data.order.state)) {
+          return conflict(
+            "Yeni sipariş kaydı yalnızca ödeme bekleyen veya dekont incelemesindeki durumda açılabilir."
+          );
         }
+        const bankRef = data.order.bankTransactionRef.trim().toUpperCase();
+        if (await checkDuplicateBankRefInFirestore(bankRef)) {
+          return conflict(
+            `"${bankRef}" banka işlem referansı başka bir siparişte kullanılmış.`
+          );
+        }
+        const orderCode = await allocateNextOrderCode();
+        await ordersCol.doc(orderCode).set({
+          id: orderCode,
+          orderCode,
+          sourceType: "ADMIN_MANUAL",
+          brandName: data.order.brandName,
+          creatorName: data.order.creatorName,
+          serviceTitle: data.order.serviceTitle,
+          grossTl: data.order.grossTl,
+          bankTransactionRef: bankRef,
+          status: data.order.state,
+          state: data.order.state,
+          adDisclosureVerified: false,
+          tenantId: INFLUNEX_TENANT_ID,
+          createdAt: now,
+          createdBy: guard.actorUid,
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        });
+        invalidateLiveStoreCache();
+        await audit("CREATE_MANUAL_ORDER", {
+          orderCode,
+          state: data.order.state,
+          grossTl: data.order.grossTl,
+        });
+        return NextResponse.json({
+          ok: true,
+          orderCode,
+          state: data.order.state,
+          bankTransactionRef: bankRef,
+        });
       }
-      await ordersCol
-        .doc(targetDocId)
-        .set(
+
+      if (toEngineOrder(existing.data)) {
+        return conflict(
+          "Bu sipariş iş akışı adımlarıyla yönetilir; durumu doğrudan değiştirilemez."
+        );
+      }
+
+      // Existing bookkeeping entry: only its state moves, and only to the next step.
+      const storedState = orderStatusOf(existing.data);
+      const requestedState = data.order.state;
+      if (requestedState === storedState) {
+        return NextResponse.json({
+          ok: true,
+          orderCode: data.order.orderCode,
+          state: storedState,
+        });
+      }
+      if (MANUAL_ORDER_NEXT_STATE[storedState] !== requestedState) {
+        return conflict(
+          `Sipariş ${storedState} durumundan ${requestedState} durumuna geçirilemez.`
+        );
+      }
+      if (requestedState === "PAID" && !existing.data.bankTransactionRef) {
+        return conflict(
+          "Banka işlem referansı girilmeden ödeme onaylanamaz."
+        );
+      }
+      const orderRef = ordersCol.doc(existing.id);
+      const statePatch = {
+        status: requestedState,
+        state: requestedState,
+        ...(requestedState === "COMPLETED" ? { adDisclosureVerified: true } : {}),
+        updatedBy: guard.actorUid,
+        updatedAt: now,
+      };
+      if (typeof db.runTransaction === "function") {
+        await db.runTransaction(async (tx) => {
+          const fresh = await tx.get(orderRef);
+          const freshState = orderStatusOf((fresh.data() as OrderDoc) ?? {});
+          if (!fresh.exists || freshState !== storedState) {
+            throw new OrderConflictError(
+              "[ORDER_STATE_CONFLICT] Sipariş bu sırada başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin."
+            );
+          }
+          tx.set(orderRef, statePatch, { merge: true });
+        });
+      } else {
+        await orderRef.set(statePatch, { merge: true });
+      }
+      invalidateLiveStoreCache();
+      await audit("ADVANCE_MANUAL_ORDER", {
+        orderCode: data.order.orderCode,
+        from: storedState,
+        to: requestedState,
+      });
+      return NextResponse.json({
+        ok: true,
+        orderCode: data.order.orderCode,
+        state: requestedState,
+      });
+    }
+
+    if (data.action === "DELETE_ORDER" && data.orderCode) {
+      const existing = await findOrderDoc(db, data.orderCode);
+      if (!existing) {
+        return NextResponse.json({ error: "ORDER_NOT_FOUND" }, { status: 404 });
+      }
+      const status = orderStatusOf(existing.data);
+      if (status === "CANCELLED") {
+        return NextResponse.json({ ok: true, cancelledOrderCode: data.orderCode });
+      }
+      // Financial records are kept. Only an unpaid order can be withdrawn, and it is cancelled, not erased.
+      if (!UNPAID_ORDER_STATUSES.includes(status)) {
+        return conflict(
+          "Ödemesi onaylanmış bir sipariş silinemez. İade gerekiyorsa uyuşmazlık / iade adımlarını kullanın."
+        );
+      }
+      const engineOrder = toEngineOrder(existing.data);
+      if (engineOrder) {
+        await applyOrderTransition(engineOrder, {
+          actorId: guard.actorUid,
+          actorRole: "ADMIN",
+          targetStatus: "CANCELLED",
+          reason: "Yönetici ödenmemiş siparişi iptal etti.",
+        });
+      } else {
+        await db.collection("influnex_orders").doc(existing.id).set(
           {
-            ...data.order,
-            status: data.order.state,
-            tenantId: INFLUNEX_TENANT_ID,
+            status: "CANCELLED",
+            state: "CANCELLED",
+            cancelledBy: guard.actorUid,
             updatedBy: guard.actorUid,
             updatedAt: now,
           },
           { merge: true }
         );
+      }
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_ORDER",
-        metadata: {
-          orderCode: data.order.orderCode,
-          state: data.order.state,
-          grossTl: data.order.grossTl,
-        },
-      });
-      return NextResponse.json({ ok: true, orderCode: data.order.orderCode });
-    }
-
-    if (data.action === "DELETE_ORDER" && data.orderCode) {
-      await db.collection("influnex_orders").doc(data.orderCode).delete();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "DELETE_ORDER",
-        metadata: { orderCode: data.orderCode },
-      });
-      return NextResponse.json({ ok: true, deletedOrderCode: data.orderCode });
+      await audit("CANCEL_ORDER", { orderCode: data.orderCode, from: status });
+      return NextResponse.json({ ok: true, cancelledOrderCode: data.orderCode });
     }
 
     if (data.action === "UPSERT_CREATOR" && data.creator) {
@@ -300,43 +479,84 @@ export async function POST(req: Request) {
         data.creator.socialProfileUrl,
         data.creator.primaryPlatform
       );
-      await db
+      const profileRef = db
         .collection("influnex_publicCreatorProfiles")
-        .doc(data.creator.id)
-        .set(
+        .doc(data.creator.id);
+      const existingSnap = await profileRef.get();
+
+      if (existingSnap.exists) {
+        // An existing profile keeps its own data; the admin only moderates it.
+        await profileRef.set(
           {
-            ...data.creator,
-            ...(normalizedSocialLinks ? { socialLinks: normalizedSocialLinks } : {}),
-            tenantId: INFLUNEX_TENANT_ID,
-            countryCode: "TR",
-            spokenLanguages: ["tr"],
-            metricVerificationSource: "ADMIN_VERIFIED",
-            currency: "TRY",
-            verifiedReviewCount: 0,
-            averageRating: null,
-            portfolio: [],
-            verificationBadges: {
-              emailVerified: false,
-              phoneVerified: false,
-              identityVerified: false,
-              socialVerified: Boolean(
-                data.creator.socialProfileUrl || normalizedSocialLinks
-              ),
-            },
+            status: data.creator.status,
+            ...(typeof data.creator.isInfluencerLeader === "boolean"
+              ? { isInfluencerLeader: data.creator.isInfluencerLeader }
+              : {}),
             updatedBy: guard.actorUid,
             updatedAt: now,
           },
           { merge: true }
         );
+      } else {
+        await profileRef.set({
+          ...data.creator,
+          ...(normalizedSocialLinks ? { socialLinks: normalizedSocialLinks } : {}),
+          tenantId: INFLUNEX_TENANT_ID,
+          countryCode: "TR",
+          spokenLanguages: ["tr"],
+          // Only figures the admin actually entered count as admin-verified.
+          metricVerificationSource:
+            data.creator.totalFollowers > 0 ? "ADMIN_VERIFIED" : "USER_DECLARED",
+          currency: "TRY",
+          verifiedReviewCount: 0,
+          averageRating: null,
+          portfolio: [],
+          verificationBadges: {
+            emailVerified: false,
+            phoneVerified: false,
+            identityVerified: false,
+            socialVerified: false,
+          },
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        });
+      }
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_CREATOR",
-        metadata: { creatorId: data.creator.id, username: data.creator.username },
+      await audit("UPSERT_CREATOR", {
+        creatorId: data.creator.id,
+        username: data.creator.username,
+        created: !existingSnap.exists,
       });
       return NextResponse.json({ ok: true, creatorId: data.creator.id });
+    }
+
+    if (
+      data.action === "SET_CREATOR_LEADER" &&
+      data.creatorId &&
+      typeof data.isInfluencerLeader === "boolean"
+    ) {
+      const profileRef = db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creatorId);
+      const existingSnap = await profileRef.get();
+      if (!existingSnap.exists) {
+        return NextResponse.json({ error: "CREATOR_NOT_FOUND" }, { status: 404 });
+      }
+      // Only the badge changes; the profile's status and own data stay as they are.
+      await profileRef.set(
+        {
+          isInfluencerLeader: data.isInfluencerLeader,
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      invalidateLiveStoreCache();
+      await audit("SET_CREATOR_LEADER", {
+        creatorId: data.creatorId,
+        isInfluencerLeader: data.isInfluencerLeader,
+      });
+      return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }
 
     if (data.action === "UPSERT_CREATOR_EMAIL" && data.creatorId) {
@@ -363,13 +583,7 @@ export async function POST(req: Request) {
           { merge: true }
         );
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_CREATOR_EMAIL",
-        metadata: { creatorId: data.creatorId },
-      });
+      await audit("UPSERT_CREATOR_EMAIL", { creatorId: data.creatorId });
       return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }
 
@@ -396,12 +610,9 @@ export async function POST(req: Request) {
           { merge: true }
         );
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_CREATOR_PHONE",
-        metadata: { creatorId: data.creatorId, hasPhone: Boolean(normalizedPhone) },
+      await audit("UPSERT_CREATOR_PHONE", {
+        creatorId: data.creatorId,
+        hasPhone: Boolean(normalizedPhone),
       });
       return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }
@@ -411,53 +622,60 @@ export async function POST(req: Request) {
         .collection("influnex_publicCreatorProfiles")
         .doc(data.creatorId)
         .delete();
+      // Packages of a removed profile must not stay on service listings.
+      const ownedServices = await db
+        .collection("influnex_services")
+        .where("creatorId", "==", data.creatorId)
+        .get();
+      for (const serviceDoc of ownedServices.docs) {
+        await db.collection("influnex_services").doc(serviceDoc.id).delete();
+      }
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "DELETE_CREATOR",
-        metadata: { creatorId: data.creatorId },
+      await audit("DELETE_CREATOR", {
+        creatorId: data.creatorId,
+        deletedServices: ownedServices.docs.length,
       });
       return NextResponse.json({ ok: true, deletedCreatorId: data.creatorId });
     }
 
     if (data.action === "UPSERT_CAMPAIGN" && data.campaign) {
-      await db
+      const campaignRef = db
         .collection("influnex_campaigns")
-        .doc(data.campaign.id)
-        .set(
-          {
-            ...data.campaign,
-            tenantId: INFLUNEX_TENANT_ID,
-            advertiserId: guard.actorUid,
-            currency: "TRY",
-            targetCountryCode: "TR",
-            updatedBy: guard.actorUid,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+        .doc(data.campaign.id);
+      const existingSnap = await campaignRef.get();
+      const existingAdvertiserId = existingSnap.exists
+        ? (existingSnap.data() as { advertiserId?: unknown } | undefined)
+            ?.advertiserId
+        : undefined;
+      await campaignRef.set(
+        {
+          ...data.campaign,
+          tenantId: INFLUNEX_TENANT_ID,
+          // Editing a brand's campaign must not hand it over to the admin.
+          advertiserId:
+            typeof existingAdvertiserId === "string" && existingAdvertiserId
+              ? existingAdvertiserId
+              : guard.actorUid,
+          currency: "TRY",
+          targetCountryCode: "TR",
+          ...(existingSnap.exists ? {} : { createdAt: now }),
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_CAMPAIGN",
-        metadata: { campaignId: data.campaign.id, status: data.campaign.status },
+      await audit("UPSERT_CAMPAIGN", {
+        campaignId: data.campaign.id,
+        status: data.campaign.status,
       });
       return NextResponse.json({ ok: true, campaignId: data.campaign.id });
     }
 
     if (data.action === "DELETE_CAMPAIGN" && data.campaignId) {
       await db.collection("influnex_campaigns").doc(data.campaignId).delete();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "DELETE_CAMPAIGN",
-        metadata: { campaignId: data.campaignId },
-      });
+      invalidateLiveStoreCache();
+      await audit("DELETE_CAMPAIGN", { campaignId: data.campaignId });
       return NextResponse.json({ ok: true, deletedCampaignId: data.campaignId });
     }
 
@@ -476,42 +694,92 @@ export async function POST(req: Request) {
           { merge: true }
         );
       invalidateLiveStoreCache();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "UPSERT_SERVICE",
-        metadata: { serviceId: data.service.id },
-      });
+      await audit("UPSERT_SERVICE", { serviceId: data.service.id });
       return NextResponse.json({ ok: true, serviceId: data.service.id });
     }
 
     if (data.action === "DELETE_SERVICE" && data.serviceId) {
       await db.collection("influnex_services").doc(data.serviceId).delete();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "DELETE_SERVICE",
-        metadata: { serviceId: data.serviceId },
-      });
+      invalidateLiveStoreCache();
+      await audit("DELETE_SERVICE", { serviceId: data.serviceId });
       return NextResponse.json({ ok: true, deletedServiceId: data.serviceId });
     }
 
     if (data.action === "DELETE_USER" && data.userId) {
-      await db.collection("influnex_users").doc(data.userId).delete();
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/admin/workspace",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "DELETE_USER",
-        metadata: { userId: data.userId },
+      const userId = data.userId;
+      if (userId === guard.actorUid) {
+        return conflict("Kendi yönetici hesabınızı silemezsiniz.");
+      }
+
+      // Money in flight belongs to this account; settle or refund it first.
+      const ordersCol = db.collection("influnex_orders");
+      const [asAdvertiser, asCreator] = await Promise.all([
+        ordersCol.where("advertiserId", "==", userId).get(),
+        ordersCol.where("creatorId", "==", userId).get(),
+      ]);
+      const openOrder = [...asAdvertiser.docs, ...asCreator.docs].find((d) =>
+        FUNDS_HELD_ORDER_STATUSES.includes(orderStatusOf(d.data() as OrderDoc))
+      );
+      if (openOrder) {
+        return conflict(
+          "Bu üyenin ödemesi alınmış ve henüz kapanmamış siparişi var. Önce hakediş veya iade tamamlanmalı."
+        );
+      }
+
+      const ownedServices = await db
+        .collection("influnex_services")
+        .where("creatorId", "==", userId)
+        .get();
+      for (const serviceDoc of ownedServices.docs) {
+        await db.collection("influnex_services").doc(serviceDoc.id).delete();
+      }
+      const ownedCampaigns = await db
+        .collection("influnex_campaigns")
+        .where("advertiserId", "==", userId)
+        .get();
+      for (const campaignDoc of ownedCampaigns.docs) {
+        if ((campaignDoc.data() as { status?: unknown }).status === "OPEN") {
+          await db
+            .collection("influnex_campaigns")
+            .doc(campaignDoc.id)
+            .set(
+              { status: "CLOSED", updatedBy: guard.actorUid, updatedAt: now },
+              { merge: true }
+            );
+        }
+      }
+      await db.collection("influnex_publicCreatorProfiles").doc(userId).delete();
+      await db.collection("influnex_privateCreatorProfiles").doc(userId).delete();
+      await db.collection("influnex_users").doc(userId).delete();
+
+      // Without this the person could still sign in with a deleted membership.
+      try {
+        await services.auth.deleteUser(userId);
+      } catch (error) {
+        const code =
+          typeof error === "object" && error !== null && "code" in error
+            ? String((error as { code: unknown }).code)
+            : "";
+        if (code !== "auth/user-not-found") throw error;
+      }
+
+      invalidateLiveStoreCache();
+      await audit("DELETE_USER", {
+        userId,
+        deletedServices: ownedServices.docs.length,
       });
-      return NextResponse.json({ ok: true, deletedUserId: data.userId });
+      return NextResponse.json({ ok: true, deletedUserId: userId });
     }
 
     return NextResponse.json({ error: "INVALID_PAYLOAD" }, { status: 400 });
   } catch (error) {
+    if (error instanceof OrderConflictError) {
+      return conflict(error.message);
+    }
+    if (error instanceof OrderPersistenceError) {
+      console.error("[ADMIN_WORKSPACE_ORDER_PERSIST_FAILED]", error.cause);
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
     console.error("[ADMIN_WORKSPACE_POST_FAILED]", error);
     return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
   }
