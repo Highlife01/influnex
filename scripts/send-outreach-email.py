@@ -60,6 +60,48 @@ def is_valid_email(address: str) -> bool:
     return bool(EMAIL_REGEX.match(address.strip()))
 
 
+def build_creator_subject(
+    clean_name: str,
+    clean_category: str,
+    variant_index: int,
+) -> str:
+    short_name = re.split(r"\s*[\-|]\s*", clean_name, maxsplit=1)[0].strip() or clean_name
+    cat_part = f"{clean_category} " if clean_category else ""
+    if clean_name.lower() not in GENERIC_NAMES:
+        templates = [
+            f"{short_name}, {cat_part}iş birlikleri için InfluNex kurucu daveti",
+            f"{short_name}, markalardan doğrudan teklif almak ister misin?",
+            f"InfluNex kurucu daveti — {short_name} ({clean_category or 'İçerik Üreticisi'})",
+            f"{short_name} ile yeni nesil marka iş birlikleri — InfluNex",
+            f"Ücretsiz vitrin profili ve %85 üretici payı daveti — {short_name}",
+        ]
+    else:
+        templates = [
+            "Marka iş birlikleri için kurucu içerik üreticisi daveti — InfluNex",
+            "Ücretsiz vitrin profili ve %85 net kazanç — InfluNex'e davetlisiniz",
+            "Doğrudan marka teklifleri almak ister misiniz? — InfluNex",
+            "Influencer & UGC üreticileri için komisyonsuz üyelik — InfluNex",
+            "Kurucu içerik üreticisi başvurunuz hakkında kısa davet — InfluNex",
+        ]
+    return templates[variant_index % len(templates)]
+
+
+def build_brand_subject(
+    brand_name: str,
+    sector: str,
+    variant_index: int,
+) -> str:
+    clean_brand = brand_name.strip() or "Markanız"
+    sec_part = f"({sector.strip()}) " if sector.strip() else ""
+    templates = [
+        f"{clean_brand} x InfluNex | {sec_part}Influencer & UGC iş birlikleri",
+        f"{clean_brand} için doğrudan influencer ve UGC üreticisi keşfi — InfluNex",
+        f"{clean_brand} kampanyalarınızda %0 ajans aidatı — InfluNex daveti",
+        f"Markanıza özel UGC ve Reels üreticileri — {clean_brand} | InfluNex",
+    ]
+    return templates[variant_index % len(templates)]
+
+
 def build_invitation_email(
     *,
     recipient_email: str,
@@ -69,20 +111,106 @@ def build_invitation_email(
     handle: str = "",
     sender_email: str = "info@influnex.com.tr",
     sender_name: str = "InfluNex",
+    audience: str = "creator",
+    website: str = "",
+    variant_index: int = 0,
 ) -> EmailMessage:
+    if audience == "brand":
+        clean_brand = name.strip() or "Değerli Ekip"
+        clean_sector = category.strip() or "perakende ve e-ticaret"
+        clean_site = website.strip()
+        subject = build_brand_subject(clean_brand, category, variant_index)
+        site_note_plain = f" ({clean_site})" if clean_site else ""
+        site_note_html = f" (<strong>{html.escape(clean_site)}</strong>)" if clean_site else ""
+
+        plain_text = (
+            f"Merhaba {clean_brand} Ekibi,\n\n"
+            f"{clean_sector} alanındaki çalışmalarınızı{site_note_plain} inceledik. Markaları doğrulanmış Instagram, TikTok, YouTube "
+            f"influencer'ları ve UGC içerik üreticileriyle buluşturan InfluNex (https://www.influnex.com.tr) platformumuzu paylaşmak istedik.\n\n"
+            f"Markalar için öne çıkan avantajlar:\n"
+            f"- Üyelik, profil inceleme ve kampanya ilanı açma tamamen ücretsiz (aylık aidat yok)\n"
+            f"- Şeffaf bütçe ve telif kapsamı: Teslim süresi, revizyon hakkı ve reklam kullanım izni iş başlamadan netleşir\n"
+            f"- Üretici profili ve başlangıç fiyatlarını doğrudan karşılaştırma imkânı\n\n"
+            f"Markanız için ücretsiz kampanya ilanı oluşturmak veya üreticileri incelemek için:\n"
+            f"https://www.influnex.com.tr/tr/kayit?role=ADVERTISER\n\n"
+            f"Sorularınız veya özel kampanya desteği için bu e-postayı yanıtlayabilir ya da bize ulaşabilirsiniz:\n"
+            f"- Genel & İş Birliği: info@influnex.com.tr\n"
+            f"- Yönetim & Doğrulama: admin@influnex.com.tr\n\n"
+            f"Bu tür bilgilendirmeleri almak istemiyorsanız kısaca yanıt vererek belirtmeniz yeterli, listemizden hemen çıkarırız.\n\n"
+            f"Saygılarımızla,\n"
+            f"InfluNex Ekibi\n"
+            f"https://www.influnex.com.tr\n"
+            f"info@influnex.com.tr | admin@influnex.com.tr\n"
+        )
+
+        html_body = f"""<!doctype html>
+<html lang="tr">
+  <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+  <body style="margin:0;padding:0;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f8fafc;padding:28px 12px;">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+          <tr><td style="background:linear-gradient(135deg,#0f172a 0%,#312e81 100%);padding:24px 28px;">
+            <div style="font-size:20px;font-weight:800;color:#ffffff;">InfluNex</div>
+            <div style="margin-top:4px;font-size:12px;color:#cbd5e1;">Markalar İçin Doğrulanmış Influencer &amp; UGC Pazaryeri</div>
+          </td></tr>
+          <tr><td style="padding:28px;font-size:15px;line-height:1.65;color:#1e293b;">
+            <p style="margin:0 0 14px;">Merhaba <strong>{html.escape(clean_brand)}</strong> Ekibi,</p>
+            <p style="margin:0 0 16px;"><strong>{html.escape(clean_sector)}</strong> alanındaki çalışmalarınızı{site_note_html} inceledik. Markaları doğrulanmış Instagram, TikTok, YouTube influencer&apos;ları ve UGC içerik üreticileriyle buluşturan <a href="https://www.influnex.com.tr" style="color:#4338ca;font-weight:600;text-decoration:none;">InfluNex</a> platformunu sizinle paylaşmak istedik.</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+              <tr><td style="padding:18px 20px;">
+                <div style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#4338ca;margin-bottom:10px;">Markalar İçin Öne Çıkanlar</div>
+                <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.7;color:#334155;">
+                  <li><strong>%0 Üyelik ve İlan Ücreti:</strong> Kampanya ilanı açmak ve üreticileri incelemek ücretsizdir.</li>
+                  <li><strong>Şeffaf Paket Fiyatları &amp; Telif:</strong> Teslim günü, revizyon hakkı ve reklam kullanım kapsamı önceden netleşir.</li>
+                  <li><strong>Güvenli İş Akışı:</strong> İçerik onaylandığında ödeme serbest bırakılır, resmî #reklam mevzuatıyla uyumludur.</li>
+                </ul>
+              </td></tr>
+            </table>
+            <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
+              <tr><td style="border-radius:10px;background-color:#4338ca;">
+                <a href="https://www.influnex.com.tr/tr/kayit?role=ADVERTISER" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Ücretsiz Marka Hesabı Aç &amp; İncele &rarr;</a>
+              </td></tr>
+            </table>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #e2e8f0;padding-top:18px;font-size:13px;color:#475569;">
+              <tr><td>
+                <p style="margin:0 0 6px;"><strong>Genel &amp; İş Birliği:</strong> <a href="mailto:info@influnex.com.tr" style="color:#4338ca;text-decoration:none;">info@influnex.com.tr</a></p>
+                <p style="margin:0 0 12px;"><strong>Yönetim &amp; Doğrulama:</strong> <a href="mailto:admin@influnex.com.tr" style="color:#4338ca;text-decoration:none;">admin@influnex.com.tr</a></p>
+                <p style="margin:0 0 12px;font-size:12px;color:#64748b;">Bu tür bilgilendirmeleri almak istemiyorsanız kısaca yanıt vererek belirtmeniz yeterli; listemizden hemen çıkarırız.</p>
+                <p style="margin:0;color:#0f172a;">Saygılarımızla,<br /><strong>InfluNex Ekibi</strong> &bull; <a href="https://www.influnex.com.tr" style="color:#4338ca;text-decoration:none;">www.influnex.com.tr</a></p>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>"""
+
+        msg = EmailMessage()
+        msg["From"] = formataddr((sender_name, sender_email))
+        msg["To"] = recipient_email.strip()
+        msg["Reply-To"] = "info@influnex.com.tr"
+        msg["Subject"] = subject
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(idstring=uuid.uuid4().hex[:12], domain="influnex.com.tr")
+        msg["List-Unsubscribe"] = "<mailto:info@influnex.com.tr?subject=Unsubscribe>"
+        msg.set_content(plain_text, subtype="plain", charset="utf-8")
+        msg.add_alternative(html_body, subtype="html", charset="utf-8")
+        return msg
+
     clean_name = name.strip()
+    short_name = re.split(r"\s*[\-|]\s*", clean_name, maxsplit=1)[0].strip() or clean_name
     is_personalized = clean_name.lower() not in GENERIC_NAMES
     clean_platform = platform.strip()
     clean_category = category.strip()
     clean_handle = handle.strip()
     handle_suffix = f" ({clean_handle})" if clean_handle else ""
+    subject = build_creator_subject(clean_name, clean_category, variant_index)
 
     if is_personalized:
-        subject = (
-            f"{clean_name}, markalardan doğrudan iş birliği teklifi almak ister misin? — InfluNex"
-        )
-        greeting_plain = f"Merhaba {clean_name},"
-        greeting_html = f"Merhaba <strong>{html.escape(clean_name)}</strong>,"
+        greeting_plain = f"Merhaba {short_name},"
+        greeting_html = f"Merhaba <strong>{html.escape(short_name)}</strong>,"
         plat_label = clean_platform or "sosyal medya"
         cat_label = clean_category or "dijital içerik"
         intro_plain = (
@@ -96,9 +224,6 @@ def build_invitation_email(
             f"platformuna kurucu içerik üreticilerinden biri olarak davet etmek istedik."
         )
     else:
-        subject = (
-            "Markalardan doğrudan iş birliği teklifi almak ister misiniz? — InfluNex Kurucu Daveti"
-        )
         greeting_plain = "Merhaba,"
         greeting_html = "Merhaba,"
         intro_plain = (
@@ -276,6 +401,18 @@ def open_smtp_connection(host: str, port: int, secure: bool, user: str, password
     return conn
 
 
+def load_suppressed_emails(paths: list[Path]) -> set[str]:
+    suppressed: set[str] = set()
+    for path in paths:
+        if not path.exists():
+            continue
+        for raw_line in path.read_text(encoding="utf-8-sig", errors="ignore").splitlines():
+            clean = raw_line.strip().lower()
+            if clean and is_valid_email(clean):
+                suppressed.add(clean)
+    return suppressed
+
+
 def load_sent_emails(log_path: Path | None) -> set[str]:
     sent: set[str] = set()
     if not log_path or not log_path.exists():
@@ -345,7 +482,13 @@ class SmtpPool:
         for alias in list(self.conns.keys()):
             self.close_alias(alias)
 
-    def send_with_failover(self, recipient: dict[str, str]) -> tuple[str, str]:
+    def send_with_failover(
+        self,
+        recipient: dict[str, str],
+        *,
+        audience: str = "creator",
+        variant_index: int = 0,
+    ) -> tuple[str, str]:
         tried: set[str] = set()
         last_exc: Exception | None = None
         while True:
@@ -362,6 +505,9 @@ class SmtpPool:
                 handle=recipient["handle"],
                 sender_email=sender_email,
                 sender_name=sender_name,
+                audience=audience,
+                website=recipient.get("website", ""),
+                variant_index=variant_index,
             )
             for attempt in range(2):
                 try:
@@ -406,6 +552,23 @@ def main() -> int:
     parser.add_argument("--delay", type=float, default=6.0, help="Toplu gönderimde iki e-posta arası bekleme (sn)")
     parser.add_argument("--limit", type=int, default=100, help="Tek seferde gönderilecek maksimum e-posta sayısı")
     parser.add_argument("--reconnect-every", type=int, default=20, help="Kaç e-postada bir SMTP oturumu yenilensin")
+    parser.add_argument(
+        "--audience",
+        choices=["creator", "brand"],
+        default="creator",
+        help="Hedef kitle şablonu (creator veya brand)",
+    )
+    parser.add_argument(
+        "--exclude",
+        nargs="*",
+        default=[],
+        help="Ek hariç tutma dosyaları (outreach/unsubscribed.txt ve hard-bounces.txt otomatik yüklenir)",
+    )
+    parser.add_argument(
+        "--ignore-sent-log",
+        action="store_true",
+        help="Daha önce --log dosyasında SENT görünüp CUB-01 ile dönen listeyi yeniden dener",
+    )
     parser.add_argument("--send", action="store_true", help="Gerçek SMTP gönderimini başlatır (yoksa dry-run)")
     args = parser.parse_args()
 
@@ -435,10 +598,11 @@ def main() -> int:
                 recipients.append(
                     {
                         "email": email,
-                        "name": (row.get("name") or "").strip(),
+                        "name": (row.get("name") or row.get("brand_name") or "").strip(),
                         "platform": (row.get("platform") or "").strip(),
-                        "category": (row.get("category") or "").strip(),
+                        "category": (row.get("category") or row.get("sector") or "").strip(),
                         "handle": (row.get("handle") or "").strip(),
+                        "website": (row.get("website") or "").strip(),
                     }
                 )
     else:
@@ -446,7 +610,13 @@ def main() -> int:
         return 1
 
     log_path = Path(args.log) if args.log else None
-    already_sent = load_sent_emails(log_path)
+    already_sent = set() if args.ignore_sent_log else load_sent_emails(log_path)
+    suppression_paths = [
+        ROOT_DIR / "outreach" / "unsubscribed.txt",
+        ROOT_DIR / "outreach" / "hard-bounces.txt",
+        *(Path(p) for p in args.exclude),
+    ]
+    suppressed = load_suppressed_emails(suppression_paths)
 
     deduped: list[dict[str, str]] = []
     seen_now: set[str] = set()
@@ -454,6 +624,9 @@ def main() -> int:
         norm = r["email"].lower()
         if not is_valid_email(norm):
             print(f"[ATLANDI - GEÇERSİZ E-POSTA] {r['email']}")
+            continue
+        if norm in suppressed:
+            print(f"[ATLANDI - ABONELİKTEN ÇIKMIŞ/BOUNCE] {r['email']}")
             continue
         if norm in already_sent or norm in seen_now:
             continue
@@ -471,7 +644,7 @@ def main() -> int:
     if not args.send:
         first_email = get_smtp_credentials(aliases[0])[3]
         print(
-            f"DRY-RUN MODU ({len(target_batch)} alıcı, kalan={remaining_after}, mod={args.sender}, ilk gönderici={first_email}):"
+            f"DRY-RUN MODU ({len(target_batch)} alıcı, kalan={remaining_after}, mod={args.sender}, kitle={args.audience}, ilk gönderici={first_email}):"
         )
         for idx, r in enumerate(target_batch[:10], start=1):
             msg = build_invitation_email(
@@ -481,6 +654,9 @@ def main() -> int:
                 category=r["category"],
                 handle=r["handle"],
                 sender_email=first_email,
+                audience=args.audience,
+                website=r.get("website", ""),
+                variant_index=idx - 1,
             )
             print(f"  {idx}. TO={r['email']} | SUBJECT={msg['Subject']}")
         if len(target_batch) > 10:
@@ -497,7 +673,11 @@ def main() -> int:
     try:
         for idx, r in enumerate(target_batch, start=1):
             try:
-                sender_email, msg_id = pool.send_with_failover(r)
+                sender_email, msg_id = pool.send_with_failover(
+                    r,
+                    audience=args.audience,
+                    variant_index=idx - 1,
+                )
                 sent_count += 1
                 consecutive_errors = 0
                 print(
