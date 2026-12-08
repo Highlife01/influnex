@@ -21,6 +21,7 @@ import {
   globalOrderEngine,
   OrderConflictError,
   OrderPersistenceError,
+  type OrderWritePrecondition,
   persistOrderAndEffects,
 } from "@/lib/orders/repository";
 import { OrderStateMachineEngine } from "@/lib/orders/stateMachine";
@@ -72,70 +73,40 @@ async function resolveOrderableService(
 }
 
 /**
- * Marks a pending proposal as accepted for `orderId`. The check and the write
- * share one transaction, so the same proposal can never become two orders.
+ * Requires the proposal to still be pending and marks it accepted for `orderId`.
+ * It runs inside the transaction that creates the order, so a proposal becomes
+ * exactly one order: either both are written or neither is.
  */
-async function claimPendingProposal(
+function acceptPendingProposal(
   proposalId: string,
   orderId: string
-): Promise<ProposalRecord> {
-  const db = getInfluNexAdminServices().firestore;
-  const proposalRef = db.collection("influnex_proposals").doc(proposalId);
-  const acceptance = {
-    status: "ACCEPTED" as const,
-    orderId,
-    acceptedAt: new Date().toISOString(),
-  };
-
-  const readPending = (snap: {
-    exists: boolean;
-    id: string;
-    data: () => unknown;
-  }): ProposalRecord => {
-    if (!snap.exists) {
-      throw new OrderConflictError("PROPOSAL_NOT_FOUND");
-    }
-    const data = snap.data() as Omit<ProposalRecord, "id">;
-    if (data.tenantId && data.tenantId !== INFLUNEX_TENANT_ID) {
-      throw new OrderConflictError("PROPOSAL_NOT_FOUND");
-    }
-    if (data.status !== "PENDING") {
-      throw new OrderConflictError(
-        "PROPOSAL_ALREADY_PROCESSED: Bu teklif daha önce siparişe dönüştürülmüş veya kapatılmış."
-      );
-    }
-    return { ...data, id: snap.id };
-  };
-
-  if (typeof db.runTransaction === "function") {
-    return db.runTransaction(async (tx) => {
-      const proposal = readPending(await tx.get(proposalRef));
-      tx.set(proposalRef, acceptance, { merge: true });
-      return proposal;
-    });
-  }
-  const proposal = readPending(await proposalRef.get());
-  await proposalRef.set(acceptance, { merge: true });
-  return proposal;
-}
-
-async function releaseProposalClaim(proposalId: string): Promise<void> {
-  try {
-    await getInfluNexAdminServices()
+): OrderWritePrecondition {
+  return {
+    ref: getInfluNexAdminServices()
       .firestore.collection("influnex_proposals")
-      .doc(proposalId)
-      .set(
-        { status: "PENDING", orderId: null, acceptedAt: null },
-        { merge: true }
-      );
-  } catch (error) {
-    console.error("[PROPOSAL_CLAIM_RELEASE_FAILED]", proposalId, error);
-  }
+      .doc(proposalId),
+    assert: (snapshot) => {
+      const status = snapshot.exists
+        ? (snapshot.data() as { status?: unknown } | undefined)?.status
+        : undefined;
+      if (status !== "PENDING") {
+        throw new OrderConflictError(
+          "PROPOSAL_ALREADY_PROCESSED: Bu teklif daha önce siparişe dönüştürülmüş veya kapatılmış."
+        );
+      }
+    },
+    patch: {
+      status: "ACCEPTED",
+      orderId,
+      acceptedAt: new Date().toISOString(),
+    },
+  };
 }
 
 /** Builds the order on a throwaway engine and stores it; nothing is kept in memory if the save fails. */
 async function createAndPersistOrder(
-  input: Omit<CreateOrderInput, "orderCode">
+  input: Omit<CreateOrderInput, "orderCode">,
+  preconditions: OrderWritePrecondition[] = []
 ): Promise<OrderRecord> {
   const orderCode = await allocateNextOrderCode();
   const engine = new OrderStateMachineEngine();
@@ -144,6 +115,7 @@ async function createAndPersistOrder(
     order,
     events: engine.getOrderEvents(order.id),
     expectedPreviousStatus: null,
+    preconditions,
   });
   globalOrderEngine.hydrateOrder(order, true);
   return order;
@@ -173,7 +145,6 @@ export async function POST(req: Request) {
   }
 
   const uniqueId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  let claimedProposalId: string | undefined;
 
   try {
     if (parsed.data.sourceType === "DIRECT_SERVICE") {
@@ -239,19 +210,22 @@ export async function POST(req: Request) {
     if (!proposalSnap.exists) {
       return NextResponse.json({ error: "PROPOSAL_NOT_FOUND" }, { status: 404 });
     }
-    const storedProposal = proposalSnap.data() as Omit<ProposalRecord, "id">;
+    const proposal: ProposalRecord = {
+      ...(proposalSnap.data() as Omit<ProposalRecord, "id">),
+      id: proposalSnap.id,
+    };
+    if (proposal.tenantId && proposal.tenantId !== INFLUNEX_TENANT_ID) {
+      return NextResponse.json({ error: "PROPOSAL_NOT_FOUND" }, { status: 404 });
+    }
     if (
       guard.actorRole !== "ADMIN" &&
-      storedProposal.advertiserId !== guard.actorUid
+      proposal.advertiserId !== guard.actorUid
     ) {
       return NextResponse.json(
         { error: "IDOR_FORBIDDEN_PROPOSAL" },
         { status: 403 }
       );
     }
-
-    const proposal = await claimPendingProposal(proposalId, uniqueId);
-    claimedProposalId = proposal.id;
 
     const campaign = await getLiveCampaignById(proposal.campaignId);
     const platform = campaign?.requestedPlatforms?.[0] || "INSTAGRAM";
@@ -276,8 +250,7 @@ export async function POST(req: Request) {
         campaign?.usageRights || "30 gün organik marka kanalı paylaşımı",
       paidAdsReuseAllowed: platform === "UGC",
       acceptedTermsVersion: parsed.data.acceptedTermsVersion,
-    });
-    claimedProposalId = undefined;
+    }, [acceptPendingProposal(proposal.id, uniqueId)]);
     invalidateLiveStoreCache("influnex_campaigns");
 
     await recordApiMutationAudit({
@@ -295,12 +268,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json(order, { status: 201 });
   } catch (err) {
-    // The proposal was claimed but no order exists for it: make it acceptable again.
-    if (claimedProposalId) await releaseProposalClaim(claimedProposalId);
-
     if (err instanceof OrderConflictError) {
-      const status = err.message === "PROPOSAL_NOT_FOUND" ? 404 : 409;
-      return NextResponse.json({ error: err.message }, { status });
+      return NextResponse.json({ error: err.message }, { status: 409 });
     }
     if (err instanceof OrderPersistenceError) {
       console.error("[ORDER_CREATE_PERSIST_FAILED]", err.cause);

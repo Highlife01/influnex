@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CampaignType, OrderStatus } from "@/lib/types/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -170,6 +170,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [newOrdGrossTl, setNewOrdGrossTl] = useState<number>(3500);
   const [newOrdBankRef, setNewOrdBankRef] = useState("");
   const [orderError, setOrderError] = useState("");
+  // Blocks a second submit while the first is in flight, so one receipt is not recorded twice.
+  const adminOrderSubmitting = useRef(false);
 
   const [newCmpBrand, setNewCmpBrand] = useState("");
   const [newCmpTitle, setNewCmpTitle] = useState("");
@@ -242,31 +244,34 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     const srvId = sp.get("serviceId");
     if (srvId) {
       // Title and price come from the stored package: the amount in a link can be edited by anyone.
+      const creatorParam = (sp.get("creator") || "").trim();
       void (async () => {
         try {
-          const snap = await getDoc(
-            doc(getInfluNexFirestore(), "influnex_services", srvId)
+          const res = await fetch(
+            `/api/v1/creators/${encodeURIComponent(creatorParam)}`
           );
-          const data = snap.exists()
-            ? (snap.data() as Record<string, unknown>)
-            : null;
-          const priceMinorUnits =
-            typeof data?.priceMinorUnits === "number"
-              ? data.priceMinorUnits
-              : typeof data?.priceTl === "number"
-                ? Math.round(data.priceTl * 100)
-                : 0;
-          if (!data || data.isActive === false || priceMinorUnits <= 0) {
+          const payload = (await res.json().catch(() => ({}))) as {
+            profile?: { username?: string };
+            services?: {
+              id: string;
+              titleTr: string;
+              priceMinorUnits: number;
+            }[];
+          };
+          const service = res.ok
+            ? payload.services?.find((s) => s.id === srvId)
+            : undefined;
+          if (!service || !(service.priceMinorUnits > 0)) {
             setAdvStatusError(
               "Seçtiğiniz paket artık yayında değil. Lütfen yayıncının profilinden güncel paketi seçin."
             );
             return;
           }
           setSelectedServiceDraft({
-            serviceId: srvId,
-            creatorUsername: String(data.creatorUsername || "").replace(/^@/, ""),
-            serviceTitle: String(data.titleTr || data.title || ""),
-            priceTl: priceMinorUnits / 100,
+            serviceId: service.id,
+            creatorUsername: payload.profile?.username || creatorParam,
+            serviceTitle: service.titleTr,
+            priceTl: service.priceMinorUnits / 100,
           });
         } catch {
           setAdvStatusError(
@@ -1332,6 +1337,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       return;
     }
 
+    if (adminOrderSubmitting.current) return;
+    adminOrderSubmitting.current = true;
     const result = await postAdminWorkspace({
       action: "UPSERT_ORDER",
       order: {
@@ -1344,6 +1351,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         adDisclosureVerified: false,
         createdAt: new Date().toISOString(),
       },
+    }).finally(() => {
+      adminOrderSubmitting.current = false;
     });
     const savedCode =
       typeof result.data.orderCode === "string" ? result.data.orderCode : "";

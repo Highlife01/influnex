@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
@@ -8,6 +7,7 @@ import {
   checkDuplicateBankRefInFirestore,
   OrderConflictError,
   OrderPersistenceError,
+  patchOrderIfStatusUnchanged,
 } from "@/lib/orders/repository";
 import type { OrderRecord } from "@/lib/types/domain";
 import {
@@ -169,16 +169,13 @@ export async function POST(req: Request) {
           bankTransactionRef: cleanRef,
         });
       } else {
-        await targetDocRef.set(
-          {
-            bankTransactionRef: cleanRef,
-            status: "PAYMENT_REVIEW",
-            state: "PAYMENT_REVIEW",
-            updatedAt: now,
-          },
-          { merge: true }
-        );
-        invalidateLiveStoreCache("influnex_orders");
+        // Hand-recorded entry, or a receipt-only review that still lacks a reference.
+        await patchOrderIfStatusUnchanged(targetDocRef.id, currentStatus, {
+          bankTransactionRef: cleanRef,
+          status: "PAYMENT_REVIEW",
+          state: "PAYMENT_REVIEW",
+          updatedAt: now,
+        });
       }
 
       await recordApiMutationAudit({

@@ -127,19 +127,17 @@ export async function allocateNextOrderCode(
   try {
     const counterRef = db.collection("influnex_counters").doc(`orders_${year}`);
 
-    // The counter does not exist yet for this year: start above every code already issued.
+    // Older hand-recorded entries were numbered without advancing the counter, so
+    // the counter alone can be behind. Always start above every code already issued.
     let seedMax = 0;
-    const counterSnap = await counterRef.get();
-    if (!counterSnap.exists) {
-      const existingSnap = await db.collection("influnex_orders").get();
-      const prefix = `INF-${year}-`;
-      for (const doc of existingSnap.docs) {
-        const data = doc.data() as { orderCode?: unknown };
-        if (typeof data?.orderCode === "string" && data.orderCode.startsWith(prefix)) {
-          const parsedNum = Number.parseInt(data.orderCode.slice(prefix.length), 10);
-          if (Number.isFinite(parsedNum) && parsedNum > seedMax) {
-            seedMax = parsedNum;
-          }
+    const existingSnap = await db.collection("influnex_orders").get();
+    const prefix = `INF-${year}-`;
+    for (const doc of existingSnap.docs) {
+      const data = doc.data() as { orderCode?: unknown };
+      if (typeof data?.orderCode === "string" && data.orderCode.startsWith(prefix)) {
+        const parsedNum = Number.parseInt(data.orderCode.slice(prefix.length), 10);
+        if (Number.isFinite(parsedNum) && parsedNum > seedMax) {
+          seedMax = parsedNum;
         }
       }
     }
@@ -293,14 +291,102 @@ export async function checkDuplicateBankRefInFirestore(
       const dupSnap = await ordersCol
         .where("bankTransactionRef", "==", candidate)
         .get();
-      if (dupSnap.docs.some((d) => d.id !== excludeOrderId)) {
-        return true;
-      }
+      const heldByAnotherOrder = dupSnap.docs.some((d) => {
+        if (d.id === excludeOrderId) return false;
+        // A cancelled order was never paid, so its reference is free again.
+        return storedOrderStatus(d.data()) !== "CANCELLED";
+      });
+      if (heldByAnotherOrder) return true;
     }
     return false;
-  } catch {
-    return false;
+  } catch (error) {
+    // "Could not check" must not be read as "not a duplicate".
+    throw new OrderPersistenceError(error);
   }
+}
+
+/** Reads `status`, falling back to the `state` field of older hand-recorded entries. */
+function storedOrderStatus(data: unknown): string {
+  const doc = (data ?? {}) as { status?: unknown; state?: unknown };
+  return String(doc.status || doc.state || "PAYMENT_PENDING");
+}
+
+/**
+ * Updates an order document only if its status is still `expectedStatus`.
+ * Used for the few writes that do not go through the state machine (hand-recorded
+ * admin entries), so they obey the same "unchanged since read" rule.
+ */
+export async function patchOrderIfStatusUnchanged(
+  docId: string,
+  expectedStatus: string,
+  patch: Record<string, unknown>
+): Promise<void> {
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    const orderRef = db.collection("influnex_orders").doc(docId);
+    if (typeof db.runTransaction === "function") {
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(orderRef);
+        if (!fresh.exists || storedOrderStatus(fresh.data()) !== expectedStatus) {
+          throw new OrderConflictError(
+            "[ORDER_STATE_CONFLICT] Sipariş bu sırada başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin."
+          );
+        }
+        tx.set(orderRef, patch, { merge: true });
+      });
+    } else {
+      await orderRef.set(patch, { merge: true });
+    }
+  } catch (error) {
+    if (error instanceof OrderConflictError) throw error;
+    throw new OrderPersistenceError(error);
+  }
+  invalidateLiveStoreCache("influnex_orders");
+}
+
+/** Creates an order document and fails instead of replacing one that already exists. */
+export async function createOrderDocIfAbsent(
+  docId: string,
+  data: Record<string, unknown>
+): Promise<void> {
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    const orderRef = db.collection("influnex_orders").doc(docId);
+    if (typeof db.runTransaction === "function") {
+      await db.runTransaction(async (tx) => {
+        const existing = await tx.get(orderRef);
+        if (existing.exists) {
+          throw new OrderConflictError(
+            `[ORDER_CODE_CONFLICT] ${docId} kodlu bir sipariş zaten var. Lütfen tekrar deneyin.`
+          );
+        }
+        tx.set(orderRef, data);
+      });
+    } else {
+      await orderRef.set(data);
+    }
+  } catch (error) {
+    if (error instanceof OrderConflictError) throw error;
+    throw new OrderPersistenceError(error);
+  }
+  invalidateLiveStoreCache("influnex_orders");
+}
+
+type AdminDocRef = ReturnType<
+  ReturnType<
+    ReturnType<typeof getInfluNexAdminServices>["firestore"]["collection"]
+  >["doc"]
+>;
+
+/**
+ * Another document that must be in a given state for the order write to happen,
+ * optionally updated in the same transaction (e.g. the proposal being accepted).
+ */
+export interface OrderWritePrecondition {
+  ref: AdminDocRef;
+  /** Throws OrderConflictError when the stored document does not allow the write. */
+  assert: (snapshot: { exists: boolean; data: () => unknown }) => void;
+  patch?: Record<string, unknown>;
 }
 
 /**
@@ -320,6 +406,7 @@ export async function persistOrderAndEffects(params: {
   events?: OrderEventRecord[];
   ledgerEntries?: FinancialLedgerEntry[];
   expectedPreviousStatus?: OrderStatus | null;
+  preconditions?: OrderWritePrecondition[];
 }): Promise<void> {
   let db: ReturnType<typeof getInfluNexAdminServices>["firestore"];
   try {
@@ -354,6 +441,7 @@ export async function persistOrderAndEffects(params: {
     key: entry.idempotencyKey || entry.id,
     data: stripUndefinedDeep({ ...entry, tenantId: INFLUNEX_TENANT_ID }),
   }));
+  const preconditions = params.preconditions ?? [];
 
   try {
     if (typeof db.runTransaction === "function") {
@@ -378,12 +466,28 @@ export async function persistOrderAndEffects(params: {
             );
           }
         }
+        for (const precondition of preconditions) {
+          precondition.assert(await tx.get(precondition.ref));
+        }
         tx.set(orderRef, orderPayload, { merge: true });
         for (const write of eventWrites) tx.set(write.ref, write.data);
         for (const write of ledgerWrites) tx.set(write.ref, write.data);
+        for (const precondition of preconditions) {
+          if (precondition.patch) {
+            tx.set(precondition.ref, precondition.patch, { merge: true });
+          }
+        }
       });
     } else {
+      for (const precondition of preconditions) {
+        precondition.assert(await precondition.ref.get());
+      }
       await orderRef.set(orderPayload, { merge: true });
+      for (const precondition of preconditions) {
+        if (precondition.patch) {
+          await precondition.ref.set(precondition.patch, { merge: true });
+        }
+      }
       for (const write of eventWrites) await write.ref.set(write.data);
       for (const write of ledgerWrites) await write.ref.set(write.data);
     }

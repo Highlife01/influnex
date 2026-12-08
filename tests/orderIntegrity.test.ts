@@ -442,6 +442,51 @@ describe("Order integrity", () => {
       expect(bornPaid.status).toBe(409);
     });
 
+    it("starts above codes issued before the counter was kept in step, and never replaces a record", async () => {
+      seedDoc("influnex_counters", `orders_${YEAR}`, { seq: 2 });
+      seedDoc("influnex_orders", `INF-${YEAR}-000007`, {
+        id: `INF-${YEAR}-000007`,
+        orderCode: `INF-${YEAR}-000007`,
+        tenantId: "influnex",
+        brandName: "Eski Kayıt",
+        status: "PAYOUT_COMPLETED",
+        grossTl: 9000,
+      });
+
+      const created = await adminAction({
+        action: "UPSERT_ORDER",
+        order: manualOrder(),
+      });
+
+      const { orderCode } = (await created.json()) as { orderCode: string };
+      expect(orderCode).toBe(`INF-${YEAR}-000008`);
+      expect(readDoc("influnex_orders", `INF-${YEAR}-000007`)).toMatchObject({
+        brandName: "Eski Kayıt",
+        status: "PAYOUT_COMPLETED",
+      });
+    });
+
+    it("frees the bank reference of a cancelled entry so it can be re-entered correctly", async () => {
+      const mistyped = await adminAction({
+        action: "UPSERT_ORDER",
+        order: manualOrder({ grossTl: 35 }),
+      });
+      const { orderCode } = (await mistyped.json()) as { orderCode: string };
+
+      const stillHeld = await adminAction({
+        action: "UPSERT_ORDER",
+        order: manualOrder(),
+      });
+      expect(stillHeld.status).toBe(409);
+
+      await adminAction({ action: "DELETE_ORDER", orderCode });
+      const corrected = await adminAction({
+        action: "UPSERT_ORDER",
+        order: manualOrder(),
+      });
+      expect(corrected.status).toBe(200);
+    });
+
     it("advances a hand-recorded order one step at a time", async () => {
       const created = await adminAction({
         action: "UPSERT_ORDER",

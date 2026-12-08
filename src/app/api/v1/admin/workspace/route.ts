@@ -17,8 +17,10 @@ import {
   allocateNextOrderCode,
   applyOrderTransition,
   checkDuplicateBankRefInFirestore,
+  createOrderDocIfAbsent,
   OrderConflictError,
   OrderPersistenceError,
+  patchOrderIfStatusUnchanged,
 } from "@/lib/orders/repository";
 import {
   recordApiMutationAudit,
@@ -347,7 +349,6 @@ export async function POST(req: Request) {
     const data = parsed.data;
 
     if (data.action === "UPSERT_ORDER" && data.order) {
-      const ordersCol = db.collection("influnex_orders");
       const existing = data.order.orderCode
         ? await findOrderDoc(db, data.order.orderCode)
         : null;
@@ -366,7 +367,8 @@ export async function POST(req: Request) {
           );
         }
         const orderCode = await allocateNextOrderCode();
-        await ordersCol.doc(orderCode).set({
+        // Never replaces an existing record, even if a code were ever issued twice.
+        await createOrderDocIfAbsent(orderCode, {
           id: orderCode,
           orderCode,
           sourceType: "ADMIN_MANUAL",
@@ -424,28 +426,13 @@ export async function POST(req: Request) {
           "Banka işlem referansı girilmeden ödeme onaylanamaz."
         );
       }
-      const orderRef = ordersCol.doc(existing.id);
-      const statePatch = {
+      await patchOrderIfStatusUnchanged(existing.id, storedState, {
         status: requestedState,
         state: requestedState,
         ...(requestedState === "COMPLETED" ? { adDisclosureVerified: true } : {}),
         updatedBy: guard.actorUid,
         updatedAt: now,
-      };
-      if (typeof db.runTransaction === "function") {
-        await db.runTransaction(async (tx) => {
-          const fresh = await tx.get(orderRef);
-          const freshState = orderStatusOf((fresh.data() as OrderDoc) ?? {});
-          if (!fresh.exists || freshState !== storedState) {
-            throw new OrderConflictError(
-              "[ORDER_STATE_CONFLICT] Sipariş bu sırada başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin."
-            );
-          }
-          tx.set(orderRef, statePatch, { merge: true });
-        });
-      } else {
-        await orderRef.set(statePatch, { merge: true });
-      }
+      });
       invalidateLiveStoreCache();
       await audit("ADVANCE_MANUAL_ORDER", {
         orderCode: data.order.orderCode,
@@ -483,16 +470,13 @@ export async function POST(req: Request) {
           reason: "Yönetici ödenmemiş siparişi iptal etti.",
         });
       } else {
-        await db.collection("influnex_orders").doc(existing.id).set(
-          {
-            status: "CANCELLED",
-            state: "CANCELLED",
-            cancelledBy: guard.actorUid,
-            updatedBy: guard.actorUid,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+        await patchOrderIfStatusUnchanged(existing.id, status, {
+          status: "CANCELLED",
+          state: "CANCELLED",
+          cancelledBy: guard.actorUid,
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        });
       }
       invalidateLiveStoreCache();
       await audit("CANCEL_ORDER", { orderCode: data.orderCode, from: status });
