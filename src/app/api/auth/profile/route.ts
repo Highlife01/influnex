@@ -153,8 +153,12 @@ export async function POST(request: Request) {
 
     const isNewUser = !userSnapshot.exists;
     const alreadyWelcomed = Boolean(userSnapshot.get("welcomeEmailSentAt"));
+    const storedDisplayName = String(
+      userSnapshot.get("displayName") || ""
+    ).trim();
     const displayName = (
       parsedBody.data.displayName ||
+      storedDisplayName ||
       decodedToken.name ||
       ""
     ).trim();

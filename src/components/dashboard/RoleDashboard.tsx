@@ -111,6 +111,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [verifiedAdmin, setVerifiedAdmin] = useState(false);
+  const [hasOwnCreatorRecord, setHasOwnCreatorRecord] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [checking, setChecking] = useState(true);
@@ -310,6 +311,54 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           payload.privatePhones || {}
         )
       );
+      const ownRawCreator = (payload.creators || []).find(
+        (c) => String(c.id || "") === activeUser.uid
+      ) as (Record<string, unknown> & Partial<RealCreatorItem>) | undefined;
+      if (ownRawCreator) {
+        const ownCatSlugs = Array.isArray(ownRawCreator.categorySlugs)
+          ? ownRawCreator.categorySlugs
+          : [];
+        const ownFirstCat = ownCatSlugs[0] ? String(ownCatSlugs[0]) : "";
+        const ownCatLabel =
+          INITIAL_CATEGORIES.find((c) => c.slugTr === ownFirstCat)?.nameTr ||
+          String(ownRawCreator.category || "Güzellik & Kozmetik");
+        const rawLinks =
+          ownRawCreator.socialLinks &&
+          typeof ownRawCreator.socialLinks === "object"
+            ? (ownRawCreator.socialLinks as Record<string, unknown>)
+            : {};
+        setHasOwnCreatorRecord(true);
+        setOwnCreatorProfile({
+          displayName: String(
+            ownRawCreator.displayName || ownRawCreator.name || "Gül Koç"
+          ),
+          username: String(ownRawCreator.username || "guldkoc"),
+          city: String(ownRawCreator.cityNameTr || ownRawCreator.city || "Adana"),
+          category: ownCatLabel,
+          platform: String(
+            ownRawCreator.primaryPlatform || ownRawCreator.platform || "INSTAGRAM"
+          ) as RealCreatorServiceItem["platform"],
+          followers: Number(
+            ownRawCreator.totalFollowers ?? ownRawCreator.followers ?? 0
+          ),
+          socialUrl: String(
+            ownRawCreator.socialProfileUrl || ownRawCreator.socialUrl || ""
+          ),
+          tiktokUrl:
+            typeof rawLinks.TIKTOK === "string" ? rawLinks.TIKTOK : "",
+          phone: formatPhoneDisplay(
+            payload.privatePhones?.[activeUser.uid] || ""
+          ),
+          bio: String(ownRawCreator.bioTr || ""),
+          avatarUrl:
+            typeof ownRawCreator.avatarUrl === "string"
+              ? ownRawCreator.avatarUrl
+              : activeUser.photoURL || "",
+          isPublished: true,
+        });
+      } else {
+        setHasOwnCreatorRecord(false);
+      }
       if (payload.services && payload.services.length > 0) {
         setCreatorServices(mergeRemoteServices(payload.services));
       }
@@ -350,6 +399,46 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           second: "2-digit",
         })
       );
+      try {
+        const prpRes = await fetch("/api/v1/proposals", {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (prpRes.ok) {
+          const prpData = (await prpRes.json()) as {
+            items?: Record<string, unknown>[];
+          };
+          if (Array.isArray(prpData.items)) {
+            setProposals(
+              prpData.items
+                .filter(
+                  (item) =>
+                    !ownRawCreator ||
+                    String(item.creatorId || "") === activeUser.uid
+                )
+                .map((item) => ({
+                  id: String(item.id || ""),
+                  campaignId: String(item.campaignId || ""),
+                  advertiserId: String(item.advertiserId || ""),
+                  creatorId: String(item.creatorId || ""),
+                  creatorUsername: String(item.creatorUsername || "creator"),
+                  creatorDisplayName: String(
+                    item.creatorDisplayName || "İçerik Üreticisi"
+                  ),
+                  priceTl: Math.round(Number(item.priceMinorUnits || 0) / 100),
+                  deliveryDays: Number(item.deliveryDays || 3),
+                  pitchMessage: String(item.pitchMessage || ""),
+                  status:
+                    item.status === "ACCEPTED" || item.status === "REJECTED"
+                      ? item.status
+                      : "PENDING",
+                  createdAt: String(item.createdAt || ""),
+                }))
+            );
+          }
+        }
+      } catch {
+        // keep current proposals state
+      }
     } catch {
       // keep current state if network request fails
     } finally {
@@ -3200,7 +3289,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               <CreatorStudioView
                 locale={locale}
                 activeTab={activeTab}
-                isAdminPreview={verifiedAdmin}
+                isAdminPreview={verifiedAdmin && !hasOwnCreatorRecord}
                 creatorProfile={ownCreatorProfile}
                 setCreatorProfile={setOwnCreatorProfile}
                 profileSaving={profileSaving}
@@ -3208,7 +3297,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 profileError={profileError}
                 onSaveProfile={handleSaveOwnCreatorProfile}
                 ledgerOrders={ledgerOrders}
-                creatorServices={creatorServices}
+                creatorServices={
+                  hasOwnCreatorRecord && ownCreatorProfile.username
+                    ? creatorServices.filter(
+                        (s) =>
+                          s.creatorHandle.replace(/^@/, "").toLowerCase() ===
+                          ownCreatorProfile.username.toLowerCase()
+                      )
+                    : creatorServices
+                }
                 completedCreatorPayoutMinor={completedCreatorPayoutMinor}
                 paidEscrowCreatorMinor={paidEscrowCreatorMinor}
                 newPkgTitle={newPkgTitle}

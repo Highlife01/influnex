@@ -65,6 +65,7 @@ import {
 } from "@/app/api/v1/admin/workspace/route";
 import { POST as upsertAdvertiserContact } from "@/app/api/v1/advertisers/me/route";
 import { POST as upsertCreatorProfile } from "@/app/api/v1/creators/me/route";
+import { mergeRemoteCreators } from "@/components/dashboard/dashboardTypes";
 import { resetApiRateLimitBuckets } from "@/lib/security/apiGuard";
 
 describe("Private Phone Collection & SuperAdmin-Only Visibility", () => {
@@ -484,5 +485,93 @@ describe("Private Phone Collection & SuperAdmin-Only Visibility", () => {
       }),
       { merge: true }
     );
+  });
+
+  it("preserves unified Gül Koç displayName on Google SuperAdmin login and deduplicates guldkoc across mergeRemoteCreators", async () => {
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "jU8Kzu4IoFULfPgyvSo63Pumeeh1",
+      email: "guldanekoc04@gmail.com",
+      email_verified: true,
+      name: "Güldane Koç",
+      firebase: { sign_in_provider: "google.com" },
+    });
+    docGetMock.mockResolvedValueOnce({
+      exists: true,
+      get: (field: string) =>
+        field === "role"
+          ? "ADMIN"
+          : field === "displayName"
+            ? "Gül Koç"
+            : undefined,
+    });
+    getUserMock.mockResolvedValueOnce({
+      displayName: "Gül Koç",
+      photoURL: null,
+      customClaims: { role: "ADMIN", admin: true },
+    });
+    setCustomUserClaimsMock.mockResolvedValueOnce(undefined);
+    docSetMock.mockResolvedValue(undefined);
+
+    const authRes = await syncAuthProfile(
+      new Request("https://www.influnex.com.tr/api/auth/profile", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer gul-google-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ role: "ADVERTISER" }),
+      })
+    );
+    expect(authRes.status).toBe(200);
+    const authJson = await authRes.json();
+    expect(authJson.role).toBe("ADMIN");
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_users",
+      "jU8Kzu4IoFULfPgyvSo63Pumeeh1",
+      expect.objectContaining({
+        role: "ADMIN",
+        email: "guldanekoc04@gmail.com",
+        displayName: "Gül Koç",
+      }),
+      { merge: true }
+    );
+
+    const merged = mergeRemoteCreators(
+      [
+        {
+          id: "jU8Kzu4IoFULfPgyvSo63Pumeeh1",
+          displayName: "Gül Koç",
+          username: "guldkoc",
+          cityNameTr: "Adana",
+          categorySlugs: ["guzellik", "moda"],
+          primaryPlatform: "INSTAGRAM",
+          platforms: ["INSTAGRAM", "TIKTOK", "UGC"],
+          totalFollowers: 11000,
+          averageEngagementRate: 5.8,
+          isInfluencerLeader: true,
+          socialProfileUrl: "https://www.instagram.com/guldkoc/",
+          socialLinks: {
+            INSTAGRAM: "https://www.instagram.com/guldkoc/",
+            TIKTOK: "https://www.tiktok.com/@guldkoc",
+          },
+          status: "APPROVED",
+        },
+      ],
+      { jU8Kzu4IoFULfPgyvSo63Pumeeh1: "guldanekoc04@gmail.com" },
+      { jU8Kzu4IoFULfPgyvSo63Pumeeh1: "+905514549432" }
+    );
+
+    const gulEntries = merged.filter((c) => c.username === "guldkoc");
+    expect(gulEntries).toHaveLength(1);
+    expect(gulEntries[0]).toMatchObject({
+      id: "jU8Kzu4IoFULfPgyvSo63Pumeeh1",
+      name: "Gül Koç",
+      username: "guldkoc",
+      followers: 11000,
+      email: "guldanekoc04@gmail.com",
+      phone: "+905514549432",
+      isLeader: true,
+    });
   });
 });

@@ -27,6 +27,67 @@ export const runtime = "nodejs";
 async function resolveActiveService(
   serviceId: string
 ): Promise<CreatorServiceRecord | undefined> {
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection === "function") {
+      const snap = await db.collection("influnex_services").doc(serviceId).get();
+      if (snap.exists) {
+        const raw = snap.data() as Record<string, unknown> | undefined;
+        if (raw && raw.creatorId) {
+          const priceMinorUnits =
+            typeof raw.priceMinorUnits === "number"
+              ? raw.priceMinorUnits
+              : Math.max(10_000, Number(raw.priceTl ?? 2000) * 100);
+          return {
+            id: String(raw.id || snap.id),
+            tenantId: INFLUNEX_TENANT_ID,
+            creatorId: String(raw.creatorId),
+            creatorUsername: String(
+              raw.creatorUsername || raw.creatorHandle || "creator"
+            )
+              .replace(/^@/, "")
+              .toLowerCase(),
+            titleTr: String(raw.titleTr || raw.title || "Hizmet Paketi"),
+            titleEn: String(
+              raw.titleEn || raw.titleTr || raw.title || "Service Package"
+            ),
+            serviceTypeSlug: String(raw.serviceTypeSlug || "instagram-reels"),
+            platform: (String(
+              raw.platform || "INSTAGRAM"
+            ).toUpperCase() as CreatorServiceRecord["platform"]),
+            descriptionTr: String(raw.descriptionTr || raw.usageScope || ""),
+            descriptionEn: String(raw.descriptionEn || raw.usageScope || ""),
+            priceMinorUnits,
+            currency: "TRY",
+            deliveryDays: Number(raw.deliveryDays ?? 3),
+            revisionCount: Number(raw.revisionCount ?? raw.revisions ?? 1),
+            postRetentionDays: Number(raw.postRetentionDays ?? 365),
+            usageRightsTr: String(
+              raw.usageRightsTr ||
+                raw.usageScope ||
+                "30 gün organik marka kanalı paylaşımı"
+            ),
+            usageRightsEn: String(
+              raw.usageRightsEn || "30-day organic brand channel usage"
+            ),
+            paidAdsReuseAllowed: Boolean(
+              raw.paidAdsReuseAllowed ?? raw.platform === "UGC"
+            ),
+            usageDurationDays: Number(raw.usageDurationDays ?? 30),
+            exclusivityTermsTr: "Kategori münhasırlığı yok",
+            isUgcService: Boolean(
+              raw.isUgcService ?? raw.platform === "UGC"
+            ),
+            isActive: raw.isActive !== false,
+            updatedAt: String(raw.updatedAt || new Date().toISOString()),
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall back to curated catalog when Firestore is unreachable or offline in tests
+  }
+
   const fromCatalog = marketplaceStore.getServiceById(serviceId);
   if (fromCatalog) return fromCatalog;
 
@@ -62,55 +123,7 @@ async function resolveActiveService(
     };
   }
 
-  try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return undefined;
-    const snap = await db.collection("influnex_services").doc(serviceId).get();
-    if (!snap.exists) return undefined;
-    const raw = snap.data() as Record<string, unknown> | undefined;
-    if (!raw || !raw.creatorId) return undefined;
-    const priceMinorUnits =
-      typeof raw.priceMinorUnits === "number"
-        ? raw.priceMinorUnits
-        : Math.max(10_000, Number(raw.priceTl ?? 2000) * 100);
-    return {
-      id: String(raw.id || snap.id),
-      tenantId: INFLUNEX_TENANT_ID,
-      creatorId: String(raw.creatorId),
-      creatorUsername: String(
-        raw.creatorUsername || raw.creatorHandle || "creator"
-      )
-        .replace(/^@/, "")
-        .toLowerCase(),
-      titleTr: String(raw.titleTr || raw.title || "Hizmet Paketi"),
-      titleEn: String(raw.titleEn || raw.titleTr || raw.title || "Service Package"),
-      serviceTypeSlug: String(raw.serviceTypeSlug || "instagram-reels"),
-      platform: (String(raw.platform || "INSTAGRAM").toUpperCase() as CreatorServiceRecord["platform"]),
-      descriptionTr: String(raw.descriptionTr || raw.usageScope || ""),
-      descriptionEn: String(raw.descriptionEn || raw.usageScope || ""),
-      priceMinorUnits,
-      currency: "TRY",
-      deliveryDays: Number(raw.deliveryDays ?? 3),
-      revisionCount: Number(raw.revisionCount ?? raw.revisions ?? 1),
-      postRetentionDays: Number(raw.postRetentionDays ?? 365),
-      usageRightsTr: String(
-        raw.usageRightsTr || raw.usageScope || "30 gün organik marka kanalı paylaşımı"
-      ),
-      usageRightsEn: String(
-        raw.usageRightsEn || "30-day organic brand channel usage"
-      ),
-      paidAdsReuseAllowed: Boolean(
-        raw.paidAdsReuseAllowed ?? raw.platform === "UGC"
-      ),
-      usageDurationDays: Number(raw.usageDurationDays ?? 30),
-      exclusivityTermsTr: "Kategori münhasırlığı yok",
-      isUgcService: Boolean(raw.isUgcService ?? raw.platform === "UGC"),
-      isActive: raw.isActive !== false,
-      updatedAt: String(raw.updatedAt || new Date().toISOString()),
-    };
-  } catch {
-    return undefined;
-  }
+  return undefined;
 }
 
 async function resolveProposal(

@@ -350,40 +350,64 @@ export function mergeRemoteCreators(
 
   for (const data of docs) {
     const resolvedName = data.name || data.displayName;
-    if (
-      data.id &&
-      resolvedName &&
-      !merged.some((existing) => existing.id === data.id)
-    ) {
-      const firstCatSlug = data.categorySlugs?.[0];
-      const catLabel =
-        INITIAL_CATEGORIES.find((c) => c.slugTr === firstCatSlug)?.nameTr ||
-        data.category ||
-        "Güzellik & Kozmetik";
-      merged.push({
-        id: data.id,
-        name: resolvedName,
-        handle: data.handle || `@${data.username || "creator"}`,
-        username: data.username || data.id,
-        city: data.city || data.cityNameTr || "Adana",
-        category: catLabel,
-        platform: (data.platform ||
-          data.primaryPlatform ||
-          "INSTAGRAM") as RealCreatorItem["platform"],
-        ...(Array.isArray(data.platforms) && data.platforms.length > 0
-          ? {
-              platforms: data.platforms as RealCreatorItem["platforms"],
-            }
+    if (!data.id || !resolvedName) continue;
+
+    const normUsername = String(data.username || data.id)
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "");
+    const existingIndex = merged.findIndex(
+      (existing) =>
+        existing.id === data.id ||
+        (normUsername && existing.username.toLowerCase() === normUsername)
+    );
+    const existing = existingIndex >= 0 ? merged[existingIndex] : undefined;
+
+    const firstCatSlug = data.categorySlugs?.[0];
+    const catLabel =
+      INITIAL_CATEGORIES.find((c) => c.slugTr === firstCatSlug)?.nameTr ||
+      data.category ||
+      existing?.category ||
+      "Güzellik & Kozmetik";
+
+    const mergedItem: RealCreatorItem = {
+      id: data.id,
+      name: resolvedName,
+      handle: data.handle || `@${normUsername || "creator"}`,
+      username: normUsername || data.id,
+      city: data.city || data.cityNameTr || existing?.city || "Adana",
+      category: catLabel,
+      platform: (data.platform ||
+        data.primaryPlatform ||
+        existing?.platform ||
+        "INSTAGRAM") as RealCreatorItem["platform"],
+      ...(Array.isArray(data.platforms) && data.platforms.length > 0
+        ? {
+            platforms: data.platforms as RealCreatorItem["platforms"],
+          }
+        : existing?.platforms
+          ? { platforms: existing.platforms }
           : {}),
-        followers: Number(data.followers ?? data.totalFollowers ?? 0),
-        erPercent: Number(data.erPercent ?? data.averageEngagementRate ?? 0),
-        isLeader: Boolean(data.isLeader ?? data.isInfluencerLeader),
-        email: privateEmails[data.id] || "",
-        phone: privatePhones[data.id] || "",
-        socialUrl: data.socialUrl || data.socialProfileUrl || "",
-        ...(data.socialLinks ? { socialLinks: data.socialLinks } : {}),
-        status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",
-      });
+      followers: Number(data.followers ?? data.totalFollowers ?? existing?.followers ?? 0),
+      erPercent: Number(
+        data.erPercent ?? data.averageEngagementRate ?? existing?.erPercent ?? 0
+      ),
+      isLeader: Boolean(
+        data.isLeader ?? data.isInfluencerLeader ?? existing?.isLeader
+      ),
+      email: privateEmails[data.id] || existing?.email || "",
+      phone: privatePhones[data.id] || existing?.phone || "",
+      socialUrl: data.socialUrl || data.socialProfileUrl || existing?.socialUrl || "",
+      ...(data.socialLinks || existing?.socialLinks
+        ? { socialLinks: data.socialLinks || existing?.socialLinks }
+        : {}),
+      status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",
+    };
+
+    if (existingIndex >= 0) {
+      merged[existingIndex] = mergedItem;
+    } else {
+      merged.push(mergedItem);
     }
   }
   return merged;

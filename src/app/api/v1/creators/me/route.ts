@@ -255,6 +255,26 @@ export async function POST(req: Request) {
       // Keep profile saves resilient if services collection query fails or is unmocked.
     }
 
+    const primaryCategorySlug = catObj?.slugTr || input.categorySlug;
+    const existingCategories = Array.isArray(existingData.categorySlugs)
+      ? existingData.categorySlugs.map((slug) => String(slug).trim()).filter(Boolean)
+      : [];
+    const mergedCategorySlugs = existingData.isInfluencerLeader
+      ? Array.from(new Set([primaryCategorySlug, ...existingCategories]))
+      : [primaryCategorySlug];
+    const customHeadlineTr =
+      existingData.isInfluencerLeader &&
+      typeof existingData.headlineTr === "string" &&
+      existingData.headlineTr.trim()
+        ? existingData.headlineTr
+        : `${cityNameTr} ${catLabelTr} İçerik Üreticisi`;
+    const customHeadlineEn =
+      existingData.isInfluencerLeader &&
+      typeof existingData.headlineEn === "string" &&
+      existingData.headlineEn.trim()
+        ? existingData.headlineEn
+        : `${cityNameTr} ${input.platform} Content Creator`;
+
     const recordToSave: Record<string, unknown> = {
       id: guard.actorUid,
       tenantId: INFLUNEX_TENANT_ID,
@@ -264,7 +284,7 @@ export async function POST(req: Request) {
       avatarUrl: resolvedAvatar,
       citySlug: cityObj?.slug || input.citySlug,
       cityNameTr,
-      categorySlugs: [catObj?.slugTr || input.categorySlug],
+      categorySlugs: mergedCategorySlugs,
       platforms: mergedPlatforms,
       primaryPlatform: input.platform,
       totalFollowers: input.followers,
@@ -279,8 +299,8 @@ export async function POST(req: Request) {
           : typeof existingData.startingPriceMinorUnits === "number"
             ? existingData.startingPriceMinorUnits
             : 0),
-      headlineTr: `${cityNameTr} ${catLabelTr} İçerik Üreticisi`,
-      headlineEn: `${cityNameTr} ${input.platform} Content Creator`,
+      headlineTr: customHeadlineTr,
+      headlineEn: customHeadlineEn,
       bioTr:
         input.bio ||
         `${input.displayName} (@${cleanUsername}) — ${cityNameTr} merkezli ${catLabelTr.toLowerCase()} içerik üreticisi.`,
