@@ -336,7 +336,39 @@ def main() -> int:
         action="store_true",
         help="DNS MX doğrulamasını atla",
     )
+    parser.add_argument(
+        "--queries-file",
+        default="",
+        help="Ek/özel arama sorguları dosyası ('Kategori|sorgu' satırları veya JSON listesi)",
+    )
+    parser.add_argument(
+        "--append-default-queries",
+        action="store_true",
+        help="--queries-file verildiğinde varsayılan sorguları da dahil et",
+    )
     args = parser.parse_args()
+
+    queries: list[tuple[str, str]] = []
+    if args.queries_file:
+        qf_path = Path(args.queries_file)
+        if not qf_path.exists():
+            print(f"HATA: Sorgu dosyası bulunamadı: {qf_path}", file=sys.stderr)
+            return 1
+        raw_qf = qf_path.read_text(encoding="utf-8-sig").strip()
+        if raw_qf.startswith("["):
+            for item in json.loads(raw_qf):
+                if isinstance(item, (list, tuple)) and len(item) >= 2:
+                    queries.append((str(item[0]).strip(), str(item[1]).strip()))
+        else:
+            for line in raw_qf.splitlines():
+                s = line.strip()
+                if not s or s.startswith("#") or "|" not in s:
+                    continue
+                cat_part, q_part = s.split("|", 1)
+                if cat_part.strip() and q_part.strip():
+                    queries.append((cat_part.strip(), q_part.strip()))
+    if not args.queries_file or args.append_default_queries:
+        queries.extend(DEFAULT_QUERIES)
 
     excluded_emails = load_excluded_emails(args.exclude)
     if excluded_emails:
@@ -353,7 +385,7 @@ def main() -> int:
                 args.min_followers,
                 args.max_followers,
             ): (cat, q)
-            for cat, q in DEFAULT_QUERIES
+            for cat, q in queries
         }
         for fut in concurrent.futures.as_completed(futures):
             cat, q = futures[fut]
