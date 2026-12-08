@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SITE_CONTACT } from "@/lib/config/contact";
 import {
   generateAiCampaignDraft,
   recommendCreatorsFromNaturalLanguage,
@@ -177,6 +178,15 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
     const orgGraph = buildOrganizationAndWebsiteJsonLd("tr");
     expect(orgGraph["@context"]).toBe("https://schema.org");
     expect(orgGraph["@graph"]).toHaveLength(2);
+    expect(SITE_CONTACT.phoneDigits).toBe("05514549432");
+    expect(SITE_CONTACT.whatsappUrl).toContain("https://wa.me/905514549432");
+    expect(orgGraph["@graph"][0]).toMatchObject({
+      telephone: "+905514549432",
+      contactPoint: {
+        telephone: "+905514549432",
+        email: "info@influnex.com.tr",
+      },
+    });
 
     const creator = marketplaceStore.resolveCreatorByUsername("emre-toros-oto");
     expect(creator.type).toBe("FOUND");

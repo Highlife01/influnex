@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, BriefcaseBusiness, LogIn, Search, Workflow } from "lucide-react";
 import type { SupportedLocale } from "@/lib/types/domain";
+import { SITE_CONTACT } from "@/lib/config/contact";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { LEGAL_DOCUMENTS } from "@/lib/data/blogAndLegal";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
@@ -148,10 +149,24 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
           </p>
           <div className="flex flex-wrap gap-4">
             <a
-              href="mailto:info@influnex.com.tr"
+              href={SITE_CONTACT.telHref}
+              className="font-medium hover:text-indigo-600"
+            >
+              {SITE_CONTACT.phoneDisplay}
+            </a>
+            <a
+              href={SITE_CONTACT.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-emerald-700 hover:text-emerald-800"
+            >
+              WhatsApp
+            </a>
+            <a
+              href={`mailto:${SITE_CONTACT.email}`}
               className="hover:text-indigo-600"
             >
-              info@influnex.com.tr
+              {SITE_CONTACT.email}
             </a>
             <Link
               href={localizedPath(locale, "howItWorks")}

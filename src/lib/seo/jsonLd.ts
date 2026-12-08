@@ -10,6 +10,7 @@ import type {
   PublicCreatorProfile,
   SupportedLocale,
 } from "../types/domain";
+import { SITE_CONTACT } from "../config/contact";
 import { resolveCreatorSocialLinks } from "../social/creatorSocialLinks";
 import { SITE_BASE_URL } from "./routeRegistry";
 
@@ -43,6 +44,15 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
         name: "InfluNex",
         url: SITE_BASE_URL,
         logo: `${SITE_BASE_URL}/logo.png`,
+        telephone: SITE_CONTACT.phoneE164,
+        contactPoint: {
+          "@type": "ContactPoint",
+          telephone: SITE_CONTACT.phoneE164,
+          email: SITE_CONTACT.email,
+          contactType: "customer service",
+          areaServed: "TR",
+          availableLanguage: ["Turkish", "English"],
+        },
         slogan:
           locale === "tr"
             ? "İş birliği yap. Birlikte kazan."
