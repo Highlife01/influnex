@@ -115,9 +115,21 @@ DEFAULT_QUERIES: list[tuple[str, str]] = [
 
 def is_business_contact_email(email: str) -> bool:
     clean = email.strip().lower().rstrip(".")
-    if "@" not in clean:
+    if "@" not in clean or ".." in clean or any(ch.isspace() for ch in clean):
         return False
     local, domain = clean.split("@", 1)
+    if not local or not domain:
+        return False
+    parts = domain.split(".")
+    if len(parts) < 2 or len(parts[-1]) < 2 or any(not part for part in parts):
+        return False
+    # Reject common doubled-TLD typos in YouTube bios (e.g. ".com.com").
+    if (
+        len(parts) >= 3
+        and parts[-1] == parts[-2]
+        and parts[-1] in {"com", "net", "org", "edu", "gov", "info", "biz", "tr", "io", "co"}
+    ):
+        return False
     if domain in EXCLUDED_DOMAINS:
         return False
     if any(local.startswith(prefix) for prefix in EXCLUDED_LOCAL_PREFIXES):
@@ -190,7 +202,15 @@ def check_domain_mx(domain: str) -> tuple[str, bool]:
             timeout=10,
         )
         out = proc.stdout.lower()
-        return domain, ("mail exchanger" in out or "mx preference" in out)
+        for line in out.splitlines():
+            match = re.search(r"mail exchanger\s*=\s*(?:\d+\s+)?(\S+)", line)
+            if not match:
+                continue
+            host = match.group(1).strip().rstrip(".")
+            # Reject RFC 7505 null-MX targets ("(root)" on Windows nslookup or "." on POSIX).
+            if re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", host):
+                return domain, True
+        return domain, False
     except Exception:  # noqa: BLE001
         return domain, False
 
