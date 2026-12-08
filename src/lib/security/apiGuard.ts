@@ -92,19 +92,24 @@ export async function verifyApiTokenRequest(
     };
   }
 
-  if ((options?.requireVerifiedEmail ?? true) && decodedToken.email_verified !== true) {
+  const actorUid = decodedToken.uid;
+  const isSuperAdmin = isSuperAdminEmail(decodedToken.email);
+  const actorRole: UserRole | undefined = isSuperAdmin
+    ? "ADMIN"
+    : (decodedToken.role as UserRole | undefined);
+
+  const mustVerifyEmail =
+    isSuperAdmin ||
+    actorRole === "ADMIN" ||
+    options?.requireVerifiedEmail === true;
+
+  if (mustVerifyEmail && decodedToken.email_verified !== true) {
     return {
       allowed: false,
       status: 403,
       error: "VERIFIED_EMAIL_REQUIRED",
     };
   }
-
-  const actorUid = decodedToken.uid;
-  const isSuperAdmin = isSuperAdminEmail(decodedToken.email);
-  const actorRole: UserRole | undefined = isSuperAdmin
-    ? "ADMIN"
-    : (decodedToken.role as UserRole | undefined);
 
   if (
     actorRole !== "ADVERTISER" &&

@@ -549,7 +549,30 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         try {
           const token = await nextUser.getIdTokenResult();
           const superAdminMatch = isSuperAdminEmail(nextUser.email);
-          const claimRole = token.claims.role as WorkspaceRole | undefined;
+          let claimRole = token.claims.role as WorkspaceRole | undefined;
+          if (
+            !superAdminMatch &&
+            role !== "ADMIN" &&
+            claimRole !== "CREATOR" &&
+            claimRole !== "ADVERTISER" &&
+            claimRole !== "ADMIN"
+          ) {
+            const syncRes = await fetch("/api/auth/profile", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token.token}`,
+                "Content-Type": "application/json",
+                "x-influnex-locale": locale,
+              },
+              body: JSON.stringify({ role }),
+            }).catch(() => null);
+            if (syncRes?.ok) {
+              const refreshedToken = await nextUser.getIdTokenResult(true);
+              claimRole = refreshedToken.claims.role as
+                | WorkspaceRole
+                | undefined;
+            }
+          }
           const isAdminAccount =
             (superAdminMatch || claimRole === "ADMIN") && nextUser.emailVerified;
           const effectiveRole: WorkspaceRole = isAdminAccount
@@ -820,7 +843,20 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           updatedAt: new Date().toISOString(),
           tenantId: INFLUNEX_TENANT_ID,
         });
-        setCreatorServices([item, ...creatorServices]);
+        const nextServices = [item, ...creatorServices];
+        const nextStartingMinor = Math.round(
+          Math.min(...nextServices.map((s) => s.priceTl)) * 100
+        );
+        await setDoc(
+          doc(getInfluNexFirestore(), "influnex_publicCreatorProfiles", user.uid),
+          {
+            tenantId: INFLUNEX_TENANT_ID,
+            startingPriceMinorUnits: nextStartingMinor,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        ).catch(() => null);
+        setCreatorServices(nextServices);
       } catch (err) {
         setPackageError(
           err instanceof Error
@@ -847,7 +883,21 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (user) {
       try {
         await deleteDoc(doc(getInfluNexFirestore(), "influnex_services", id));
-        setCreatorServices(creatorServices.filter((s) => s.id !== id));
+        const nextServices = creatorServices.filter((s) => s.id !== id);
+        const nextStartingMinor =
+          nextServices.length > 0
+            ? Math.round(Math.min(...nextServices.map((s) => s.priceTl)) * 100)
+            : 0;
+        await setDoc(
+          doc(getInfluNexFirestore(), "influnex_publicCreatorProfiles", user.uid),
+          {
+            tenantId: INFLUNEX_TENANT_ID,
+            startingPriceMinorUnits: nextStartingMinor,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        ).catch(() => null);
+        setCreatorServices(nextServices);
         pushLog("Hizmet paketi silindi.");
       } catch (err) {
         setPackageError(

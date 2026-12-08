@@ -117,6 +117,15 @@ export async function POST(request: Request) {
       storedRole,
       requestedRole: parsedBody.data.role,
     });
+    if (role === "ADMIN" && decodedToken.email_verified !== true) {
+      return NextResponse.json(
+        {
+          error:
+            "Yönetici yetkisi yalnızca e-posta adresi doğrulanmış hesaplara tanımlanır.",
+        },
+        { status: 403 },
+      );
+    }
     const isSuperAdmin = role === "ADMIN";
     const now = new Date().toISOString();
     const existingUser = await services.auth.getUser(decodedToken.uid);

@@ -184,6 +184,39 @@ export async function POST(req: Request) {
         : "";
 
     const now = new Date().toISOString();
+    const servicesCol = services.firestore.collection("influnex_services");
+    let ownedServiceDocs: Array<{
+      id: string;
+      data: () => Record<string, unknown> | undefined;
+    }> = [];
+    let hasOwnedServicesSnapshot = false;
+    let cheapestActiveServicePrice = 0;
+    try {
+      const ownedServicesSnap = await servicesCol
+        .where("creatorId", "==", guard.actorUid)
+        .get();
+      if (Array.isArray(ownedServicesSnap?.docs)) {
+        hasOwnedServicesSnapshot = true;
+        ownedServiceDocs = ownedServicesSnap.docs as typeof ownedServiceDocs;
+        for (const svcDoc of ownedServiceDocs) {
+          const svcData = svcDoc.data();
+          const isActive = svcData?.isActive !== false;
+          const svcPrice =
+            typeof svcData?.priceMinorUnits === "number"
+              ? svcData.priceMinorUnits
+              : 0;
+          if (isActive && svcPrice > 0) {
+            cheapestActiveServicePrice =
+              cheapestActiveServicePrice === 0
+                ? svcPrice
+                : Math.min(cheapestActiveServicePrice, svcPrice);
+          }
+        }
+      }
+    } catch {
+      // Keep profile saves resilient if services collection query fails or is unmocked.
+    }
+
     const recordToSave: Record<string, unknown> = {
       id: guard.actorUid,
       tenantId: INFLUNEX_TENANT_ID,
@@ -204,9 +237,11 @@ export async function POST(req: Request) {
           : 4.5,
       startingPriceMinorUnits:
         input.startingPriceMinorUnits ??
-        (typeof existingData.startingPriceMinorUnits === "number"
-          ? existingData.startingPriceMinorUnits
-          : 0),
+        (hasOwnedServicesSnapshot
+          ? cheapestActiveServicePrice
+          : typeof existingData.startingPriceMinorUnits === "number"
+            ? existingData.startingPriceMinorUnits
+            : 0),
       headlineTr: `${cityNameTr} ${catLabelTr} İçerik Üreticisi`,
       headlineEn: `${cityNameTr} ${input.platform} Content Creator`,
       bioTr:
@@ -237,6 +272,18 @@ export async function POST(req: Request) {
 
     enforcePublicProfileDataIsolation(recordToSave);
     await ownRef.set(recordToSave, { merge: true });
+    for (const svcDoc of ownedServiceDocs) {
+      const svcData = svcDoc.data();
+      if (svcDoc.id && svcData?.creatorUsername !== cleanUsername) {
+        await servicesCol
+          .doc(svcDoc.id)
+          .set(
+            { creatorUsername: cleanUsername, updatedAt: now },
+            { merge: true }
+          )
+          .catch(() => null);
+      }
+    }
     invalidateLiveStoreCache();
 
     appendApiMutationAuditLog({

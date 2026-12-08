@@ -512,13 +512,13 @@ async function withLivePackageStartingPrices(
       cheapestByCreatorId.set(service.creatorId, service.priceMinorUnits);
     }
   }
-  if (cheapestByCreatorId.size === 0) return creators;
 
   return creators.map((creator) => {
     const cheapest = cheapestByCreatorId.get(creator.id);
-    return cheapest === undefined
-      ? creator
-      : { ...creator, startingPriceMinorUnits: cheapest };
+    return {
+      ...creator,
+      startingPriceMinorUnits: cheapest ?? 0,
+    };
   });
 }
 

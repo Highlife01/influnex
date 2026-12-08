@@ -353,29 +353,27 @@ export function GoogleRoleAuth({
           normalizedEmail,
           password
         );
-        if (credential.user.emailVerified) {
-          const idToken = await credential.user.getIdToken();
-          const res = await fetch("/api/auth/profile", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-              "Content-Type": "application/json",
-              "x-influnex-locale": locale,
-            },
-            body: JSON.stringify({ role }),
-          }).catch(() => null);
-          if (res?.ok) {
-            const payload = (await res.json()) as { dashboardPath?: string };
-            await credential.user.getIdToken(true);
-            router.replace(
-              payload.dashboardPath ||
-                (role === "CREATOR"
-                  ? `/${locale}/yayinci/panel`
-                  : `/${locale}/reklamveren/panel`)
-            );
-            router.refresh();
-            return;
-          }
+        const idToken = await credential.user.getIdToken();
+        const res = await fetch("/api/auth/profile", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+            "x-influnex-locale": locale,
+          },
+          body: JSON.stringify({ role }),
+        }).catch(() => null);
+        if (res?.ok) {
+          const payload = (await res.json()) as { dashboardPath?: string };
+          await credential.user.getIdToken(true);
+          router.replace(
+            payload.dashboardPath ||
+              (role === "CREATOR"
+                ? `/${locale}/yayinci/panel`
+                : `/${locale}/reklamveren/panel`)
+          );
+          router.refresh();
+          return;
         }
 
         const userSnap = await getDoc(

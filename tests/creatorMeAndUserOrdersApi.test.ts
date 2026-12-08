@@ -346,4 +346,104 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
       { merge: true }
     );
   });
+
+  it("allows unverified email/password creators to save profile and syncs service creatorUsername + active price", async () => {
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "creator_unverified_1",
+      email: "yeniyayinci@example.com",
+      email_verified: false,
+      role: "CREATOR",
+    });
+    whereGetMock
+      .mockResolvedValueOnce({ docs: [] }) // username check
+      .mockResolvedValueOnce({
+        docs: [
+          {
+            id: "srv_berfin_1",
+            data: () => ({
+              creatorId: "creator_unverified_1",
+              creatorUsername: "eski-kullanici",
+              priceMinorUnits: 353_000,
+              isActive: true,
+            }),
+          },
+        ],
+      });
+    docGetMock.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ username: "eski-kullanici", startingPriceMinorUnits: 200_000 }),
+    });
+    getUserMock.mockResolvedValueOnce({ photoURL: null });
+    docSetMock.mockResolvedValue(undefined);
+
+    const res = await upsertOwnProfile(
+      new Request("https://www.influnex.com.tr/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer creator-unverified-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: "Berfin Güler",
+          username: "berfinguler",
+          citySlug: "istanbul",
+          cityNameTr: "İstanbul",
+          categorySlug: "guzellik-kozmetik",
+          platform: "INSTAGRAM",
+          followers: 12_500,
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_publicCreatorProfiles",
+      "creator_unverified_1",
+      expect.objectContaining({
+        username: "berfinguler",
+        startingPriceMinorUnits: 353_000,
+      }),
+      { merge: true }
+    );
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_services",
+      "srv_berfin_1",
+      expect.objectContaining({
+        creatorUsername: "berfinguler",
+      }),
+      { merge: true }
+    );
+  });
+
+  it("resets stale startingPriceMinorUnits to 0 when a live creator has no active packages left", async () => {
+    collectionGetMock.mockImplementation(async (name: string) =>
+      name === "influnex_services"
+        ? { docs: [] }
+        : {
+            docs: [
+              {
+                id: "uid_stale",
+                data: () => ({
+                  id: "uid_stale",
+                  tenantId: "influnex",
+                  username: "stalesilindi",
+                  displayName: "Paketi Silindi",
+                  citySlug: "istanbul",
+                  cityNameTr: "İstanbul",
+                  categorySlugs: ["moda-yasam"],
+                  platforms: ["INSTAGRAM"],
+                  primaryPlatform: "INSTAGRAM",
+                  totalFollowers: 5000,
+                  startingPriceMinorUnits: 350_000,
+                  status: "APPROVED",
+                }),
+              },
+            ],
+          }
+    );
+
+    const live = await searchLiveCreators({ authenticOnly: true });
+    expect(live.items.find((c) => c.username === "stalesilindi")?.startingPriceMinorUnits).toBe(0);
+  });
 });
