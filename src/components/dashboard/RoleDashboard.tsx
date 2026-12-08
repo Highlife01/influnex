@@ -1816,6 +1816,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         headers: {
           Authorization: `Bearer ${idToken}`,
           "Content-Type": "application/json",
+          "x-influnex-locale": locale,
         },
         body: JSON.stringify({
           campaignId: selectedCampaignId,

@@ -4,6 +4,10 @@ import {
   invalidateLiveStoreCache,
 } from "@/lib/data/liveStore";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
+import {
+  resolveAdvertiserNotificationTarget,
+  sendProposalNotificationViaSmtp,
+} from "@/lib/email/proposalNotificationEmail";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
@@ -118,8 +122,10 @@ export async function POST(req: Request) {
       // Ignore in-memory duplicate check if Firestore is primary source of truth
     }
 
+    let adminServices: ReturnType<typeof getInfluNexAdminServices> | null = null;
     try {
-      const db = getInfluNexAdminServices().firestore;
+      adminServices = getInfluNexAdminServices();
+      const db = adminServices.firestore;
       if (typeof db?.collection === "function") {
         // Prevent duplicate pending proposal by same creator on same campaign
         const existingSnap = await db
@@ -154,6 +160,37 @@ export async function POST(req: Request) {
       // Non-fatal in offline tests without ADC
     }
 
+    const locale = req.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
+    let advertiserNotified = false;
+    try {
+      const target = adminServices
+        ? await resolveAdvertiserNotificationTarget(
+            adminServices,
+            campaign.advertiserId
+          )
+        : null;
+      if (target) {
+        const mailRes = await sendProposalNotificationViaSmtp({
+          toEmail: target.toEmail,
+          advertiserName: target.advertiserName || campaign.brandName,
+          brandName: campaign.brandName,
+          campaignTitle: campaign.title,
+          campaignId: campaign.id,
+          proposalId: proposal.id,
+          creatorDisplayName: proposal.creatorDisplayName,
+          creatorUsername: proposal.creatorUsername,
+          priceMinorUnits: proposal.priceMinorUnits,
+          currency: proposal.currency,
+          deliveryDays: proposal.deliveryDays,
+          pitchMessage: proposal.pitchMessage,
+          locale,
+        });
+        advertiserNotified = mailRes.sent;
+      }
+    } catch (mailError) {
+      console.error("[PROPOSAL_NOTIFICATION_MAIL_FAILED]", mailError);
+    }
+
     appendApiMutationAuditLog({
       endpoint: "/api/v1/proposals",
       actorUid: guard.actorUid,
@@ -163,6 +200,7 @@ export async function POST(req: Request) {
         proposalId: proposal.id,
         campaignId: campaign.id,
         priceMinorUnits: proposal.priceMinorUnits,
+        advertiserNotified,
       },
     });
 

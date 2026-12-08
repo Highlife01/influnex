@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { createSmtpTransporter, escapeHtml } from "@/lib/email/smtp";
 import type { SupportedLocale } from "@/lib/types/domain";
 
 export interface WelcomeEmailPayload {
@@ -14,15 +14,6 @@ export interface RenderedWelcomeEmail {
   subject: string;
   text: string;
   html: string;
-}
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 function extractFirstName(displayName: string, email: string): string {
@@ -210,29 +201,13 @@ export function buildWelcomeEmailContent(
 export async function sendWelcomeEmailViaSmtp(
   input: WelcomeEmailPayload
 ): Promise<{ sent: boolean; messageId?: string; skippedReason?: string }> {
-  const host = (
-    process.env.INFLUNEX_SMTP_HOST || "mail.kurumsaleposta.com"
-  ).trim();
-  const port = Number(process.env.INFLUNEX_SMTP_PORT || "465");
-  const user = (
-    process.env.INFLUNEX_SMTP_USER || "info@influnex.com.tr"
-  ).trim();
-  const pass = (process.env.INFLUNEX_SMTP_PASS || "").trim();
-
-  if (!pass) {
+  const smtp = createSmtpTransporter("info");
+  if (!smtp) {
     return { sent: false, skippedReason: "SMTP_NOT_CONFIGURED" };
   }
 
+  const { transporter, user } = smtp;
   const rendered = buildWelcomeEmailContent(input);
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-    connectionTimeout: 12_000,
-    greetingTimeout: 12_000,
-    socketTimeout: 15_000,
-  });
 
   const info = await transporter.sendMail({
     from: `"InfluNex" <${user}>`,
