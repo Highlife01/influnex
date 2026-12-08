@@ -1,5 +1,8 @@
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
-import { normalizeCreatorSocialLinks } from "@/lib/social/creatorSocialLinks";
+import {
+  normalizeCreatorSocialLinks,
+  sanitizeSocialUrl,
+} from "@/lib/social/creatorSocialLinks";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -148,13 +151,10 @@ function normalizeCreatorRecord(
       ? raw.previousUsernames.map(String)
       : [],
     displayName,
-    socialProfileUrl:
-      typeof raw.socialProfileUrl === "string"
-        ? raw.socialProfileUrl
-        : undefined,
+    socialProfileUrl: sanitizeSocialUrl(raw.socialProfileUrl),
     socialLinks: normalizeCreatorSocialLinks(
       raw.socialLinks,
-      typeof raw.socialProfileUrl === "string" ? raw.socialProfileUrl : undefined,
+      sanitizeSocialUrl(raw.socialProfileUrl),
       primaryPlatform
     ),
     isInfluencerLeader: Boolean(raw.isInfluencerLeader),

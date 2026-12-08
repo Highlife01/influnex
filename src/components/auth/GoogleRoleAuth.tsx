@@ -28,6 +28,7 @@ import {
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
+import { buildInstagramProfileUrlFromInput } from "@/lib/social/creatorSocialLinks";
 import type { UserRole } from "@/lib/types/domain";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
@@ -146,7 +147,7 @@ async function ensureStarterCreatorProfile(params: {
   );
   const primaryPlatform =
     params.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
-  const cleanHandle = params.socialHandle.trim().replace(/^@/, "");
+  const socialProfileUrl = buildInstagramProfileUrlFromInput(params.socialHandle);
 
   await setDoc(
     profileRef,
@@ -171,9 +172,7 @@ async function ensureStarterCreatorProfile(params: {
       metricVerificationSource: "USER_DECLARED",
       headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
       bioTr: `${params.displayName.trim() || username} — ${cityNameTr} merkezli ${catNameTr} içerik üreticisi.`,
-      ...(cleanHandle
-        ? { socialProfileUrl: `https://www.instagram.com/${cleanHandle}/` }
-        : {}),
+      ...(socialProfileUrl ? { socialProfileUrl } : {}),
       offersUgc: params.creatorMode !== "INFLUENCER_ONLY",
       status: "APPROVED",
       updatedAt: new Date().toISOString(),

@@ -542,4 +542,37 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
       { merge: true }
     );
   });
+
+  it("drops broken whitespace socialProfileUrl values during Firestore liveStore normalization", async () => {
+    collectionGetMock.mockImplementation(async (name: string) =>
+      name === "influnex_services"
+        ? { docs: [] }
+        : {
+            docs: [
+              {
+                id: "uid_broken_social",
+                data: () => ({
+                  id: "uid_broken_social",
+                  tenantId: "influnex",
+                  username: "broken-social-test",
+                  displayName: "Broken Social Test",
+                  citySlug: "istanbul",
+                  cityNameTr: "İstanbul",
+                  categorySlugs: ["teknoloji"],
+                  platforms: ["INSTAGRAM"],
+                  primaryPlatform: "INSTAGRAM",
+                  socialProfileUrl:
+                    "https://www.instagram.com/Instagram : cihaztv Youtube : @cihaztvvideo/",
+                  status: "APPROVED",
+                }),
+              },
+            ],
+          }
+    );
+
+    const live = await searchLiveCreators({ authenticOnly: true });
+    const matched = live.items.find((c) => c.username === "broken-social-test");
+    expect(matched?.socialProfileUrl).toBeUndefined();
+    expect(matched?.socialLinks).toBeUndefined();
+  });
 });

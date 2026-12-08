@@ -18,8 +18,10 @@ import {
   resolveDiscoverySlug,
 } from "@/lib/seo/routeRegistry";
 import {
+  buildInstagramProfileUrlFromInput,
   getPlatformContentActionLabel,
   resolveCreatorSocialLinks,
+  sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
 
 describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () => {
@@ -243,5 +245,41 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
         budgetMinorUnits: 100000,
       })
     ).toThrow(/SSRF_URL_REJECTED/);
+  });
+
+  it("rejects malformed social URLs containing spaces and preserves valid Instagram + YouTube links", () => {
+    expect(
+      sanitizeSocialUrl(
+        "https://www.instagram.com/Instagram : cihaztv Youtube : @cihaztvvideo/"
+      )
+    ).toBeUndefined();
+    expect(sanitizeSocialUrl("https://www.instagram.com/aliosmanuz/")).toBe(
+      "https://www.instagram.com/aliosmanuz/"
+    );
+    expect(
+      buildInstagramProfileUrlFromInput(
+        "Instagram : cihaztv Youtube : @cihaztvvideo"
+      )
+    ).toBeUndefined();
+    expect(buildInstagramProfileUrlFromInput("@aliosmanuz")).toBe(
+      "https://www.instagram.com/aliosmanuz/"
+    );
+    expect(
+      buildInstagramProfileUrlFromInput("https://www.instagram.com/aliosmanuz/")
+    ).toBe("https://www.instagram.com/aliosmanuz/");
+
+    const buttons = resolveCreatorSocialLinks({
+      username: "aliosmanuz",
+      primaryPlatform: "INSTAGRAM",
+      socialProfileUrl: "https://www.instagram.com/aliosmanuz/",
+      socialLinks: {
+        INSTAGRAM: "https://www.instagram.com/aliosmanuz/",
+        YOUTUBE: "https://www.youtube.com/@cihaztvvideo",
+      },
+    });
+    expect(buttons.map((b) => [b.platform, b.label, b.url])).toEqual([
+      ["INSTAGRAM", "Instagram (@aliosmanuz)", "https://www.instagram.com/aliosmanuz/"],
+      ["YOUTUBE", "YouTube (@cihaztvvideo)", "https://www.youtube.com/@cihaztvvideo"],
+    ]);
   });
 });

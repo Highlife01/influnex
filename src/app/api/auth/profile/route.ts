@@ -5,6 +5,7 @@ import {
   getInfluNexAdminServices,
 } from "@/lib/firebase/admin";
 import { resolveAccountRole, SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
+import { buildInstagramProfileUrlFromInput } from "@/lib/social/creatorSocialLinks";
 import { sendWelcomeEmailViaSmtp } from "@/lib/email/welcomeEmail";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
@@ -190,11 +191,11 @@ export async function POST(request: Request) {
           parsedBody.data.socialHandle || displayName || email.split("@")[0] || "",
           decodedToken.uid
         );
-        const cleanHandle = (parsedBody.data.socialHandle || "")
-          .trim()
-          .replace(/^@/, "");
         const primaryPlatform =
           creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
+        const socialProfileUrl = buildInstagramProfileUrlFromInput(
+          parsedBody.data.socialHandle
+        );
         await profileRef.set({
           id: decodedToken.uid,
           tenantId: INFLUNEX_TENANT_ID,
@@ -216,9 +217,7 @@ export async function POST(request: Request) {
           metricVerificationSource: "USER_DECLARED",
           headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
           bioTr: `${displayName || username} — ${cityNameTr} merkezli içerik üreticisi.`,
-          ...(cleanHandle
-            ? { socialProfileUrl: `https://www.instagram.com/${cleanHandle}/` }
-            : {}),
+          ...(socialProfileUrl ? { socialProfileUrl } : {}),
           offersUgc: creatorMode !== "INFLUENCER_ONLY",
           verificationBadges: {
             emailVerified: decodedToken.email_verified === true,

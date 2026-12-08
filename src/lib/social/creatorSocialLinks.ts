@@ -55,9 +55,31 @@ const SOCIAL_CHANNEL_META: Record<
 export function sanitizeSocialUrl(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildInstagramProfileUrlFromInput(
+  rawHandle?: string | null
+): string | undefined {
+  if (!rawHandle) return undefined;
+  const trimmed = rawHandle.trim();
   if (!trimmed) return undefined;
-  if (!/^https?:\/\//i.test(trimmed)) return undefined;
-  return trimmed;
+
+  const directUrl = sanitizeSocialUrl(trimmed);
+  if (directUrl) return directUrl;
+
+  const clean = trimmed.replace(/^@/, "").trim();
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(clean)) return undefined;
+  return `https://www.instagram.com/${clean}/`;
 }
 
 export function inferSocialChannelFromUrl(
