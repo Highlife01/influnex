@@ -33,8 +33,9 @@ jobs:
       - name: Run Unit & Integration Tests (Vitest)
         run: npm test
 
+      # Fails the pipeline on any high or critical advisory in production dependencies.
       - name: Dependency Security Audit
-        run: npm audit --audit-level=high || true
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Production Build Verification
         env:
@@ -43,3 +44,21 @@ jobs:
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: karacateknik-b202f
           FIRESTORE_DATABASE_ID: influnex-db
         run: npm run build
+
+      - name: Install Playwright Browser
+        run: npx playwright install --with-deps chromium
+
+      # Runs against the standalone build with no database access, so tests that
+      # need live Firestore data skip themselves (E2E_LIVE_DATA is not set).
+      - name: End-to-End Smoke Tests (Playwright)
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+        run: |
+          cp -r .next/static .next/standalone/.next/static
+          cp -r public .next/standalone/public
+          PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js &
+          for attempt in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/robots.txt > /dev/null && break
+            sleep 1
+          done
+          npx playwright test

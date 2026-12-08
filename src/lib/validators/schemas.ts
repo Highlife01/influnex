@@ -30,6 +30,14 @@ export const SupportedPlatformSchema = z.enum([
   "UGC",
 ]);
 
+/** These links are rendered as clickable anchors, so only real web addresses are accepted. */
+const HttpsUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .regex(/^https:\/\//i, "Bağlantı https:// ile başlamalıdır.");
+
 export const UserRegistrationSchema = z.object({
   email: z.string().email("Geçerli bir e-posta adresi giriniz.").max(160),
   displayName: z
@@ -39,11 +47,16 @@ export const UserRegistrationSchema = z.object({
     .max(100),
   role: z.enum(["ADVERTISER", "CREATOR"]),
   phone: OptionalPhoneSchema,
-  birthYear: z.number().int().min(1930).max(2026).optional(),
+  birthYear: z
+    .number()
+    .int()
+    .min(1930)
+    .refine((year) => year <= new Date().getFullYear())
+    .optional(),
   acceptedTermsVersion: z.string().min(3),
 }).superRefine((data, ctx) => {
   if (data.role === "CREATOR") {
-    const currentYear = 2026;
+    const currentYear = new Date().getFullYear();
     if (!data.birthYear || currentYear - data.birthYear < 18) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -134,8 +147,8 @@ export const OrderStateTransitionInputSchema = z.object({
   receiptFilePath: z.string().max(400).optional(),
   bankTransactionRef: z.string().trim().min(4).max(120).optional(),
   paidAmountMinorUnits: z.number().int().positive().optional(),
-  submittedContentUrl: z.string().url().optional(),
-  publishedPostUrl: z.string().url().optional(),
+  submittedContentUrl: HttpsUrlSchema.optional(),
+  publishedPostUrl: HttpsUrlSchema.optional(),
   sponsorDisclosureConfirmed: z.boolean().optional(),
   payoutTransactionRef: z.string().trim().min(4).max(120).optional(),
   idempotencyKey: z.string().min(6).max(160).optional(),

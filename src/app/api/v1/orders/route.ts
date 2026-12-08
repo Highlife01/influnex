@@ -1,136 +1,152 @@
 import { NextResponse } from "next/server";
-import { VERIFIED_REAL_SERVICES } from "@/components/dashboard/dashboardTypes";
 import {
   getLiveCampaignById,
   invalidateLiveStoreCache,
+  normalizeServiceRecord,
 } from "@/lib/data/liveStore";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import type {
   CreatorServiceRecord,
+  OrderRecord,
   ProposalRecord,
 } from "@/lib/types/domain";
 import { OrderCreateInputSchema } from "@/lib/validators/schemas";
 import {
   allocateNextOrderCode,
   globalOrderEngine,
+  OrderConflictError,
+  OrderPersistenceError,
   persistOrderAndEffects,
 } from "@/lib/orders/repository";
+import { OrderStateMachineEngine } from "@/lib/orders/stateMachine";
 
 export const runtime = "nodejs";
 
-async function resolveActiveService(
+type CreateOrderInput = Parameters<OrderStateMachineEngine["createOrder"]>[0];
+
+/**
+ * Loads a package straight from Firestore so the order is priced from the
+ * current document, and only when it belongs to a real, approved creator
+ * profile. The bundled sample catalogue is never orderable.
+ */
+async function resolveOrderableService(
   serviceId: string
 ): Promise<CreatorServiceRecord | undefined> {
-  const fromCatalog = marketplaceStore.getServiceById(serviceId);
-  if (fromCatalog) return fromCatalog;
+  const db = getInfluNexAdminServices().firestore;
+  if (typeof db?.collection !== "function") return undefined;
 
-  const verifiedFallback = VERIFIED_REAL_SERVICES.find((s) => s.id === serviceId);
-  if (verifiedFallback) {
-    return {
-      id: verifiedFallback.id,
-      tenantId: INFLUNEX_TENANT_ID,
-      creatorId: "cr_adana_guzellik_guldkoc",
-      creatorUsername: verifiedFallback.creatorHandle.replace(/^@/, ""),
-      titleTr: verifiedFallback.title,
-      titleEn: verifiedFallback.title,
-      serviceTypeSlug:
-        verifiedFallback.platform === "UGC"
-          ? "ugc-reklam-videosu"
-          : "instagram-reels",
-      platform: verifiedFallback.platform,
-      descriptionTr: verifiedFallback.usageScope,
-      descriptionEn: verifiedFallback.usageScope,
-      priceMinorUnits: Math.round(verifiedFallback.priceTl * 100),
-      currency: "TRY",
-      deliveryDays: verifiedFallback.deliveryDays,
-      revisionCount: verifiedFallback.revisions,
-      postRetentionDays: 365,
-      usageRightsTr: verifiedFallback.usageScope,
-      usageRightsEn: verifiedFallback.usageScope,
-      paidAdsReuseAllowed: verifiedFallback.platform === "UGC",
-      usageDurationDays: 30,
-      exclusivityTermsTr: "Kategori münhasırlığı yok",
-      isUgcService: verifiedFallback.platform === "UGC",
-      isActive: true,
-      updatedAt: new Date().toISOString(),
-    };
+  const serviceSnap = await db
+    .collection("influnex_services")
+    .doc(serviceId)
+    .get();
+  if (!serviceSnap.exists) return undefined;
+  const service = normalizeServiceRecord({
+    id: serviceSnap.id,
+    ...(serviceSnap.data() as Record<string, unknown>),
+  });
+  if (!service || !service.isActive) return undefined;
+
+  const profileSnap = await db
+    .collection("influnex_publicCreatorProfiles")
+    .doc(service.creatorId)
+    .get();
+  if (!profileSnap.exists) return undefined;
+  const profile = profileSnap.data() as Record<string, unknown> | undefined;
+  if (!profile || profile.status !== "APPROVED") return undefined;
+  if (profile.tenantId && profile.tenantId !== INFLUNEX_TENANT_ID) {
+    return undefined;
   }
 
+  const profileUsername =
+    typeof profile.username === "string"
+      ? profile.username.trim().toLowerCase()
+      : "";
+  return profileUsername
+    ? { ...service, creatorUsername: profileUsername }
+    : service;
+}
+
+/**
+ * Marks a pending proposal as accepted for `orderId`. The check and the write
+ * share one transaction, so the same proposal can never become two orders.
+ */
+async function claimPendingProposal(
+  proposalId: string,
+  orderId: string
+): Promise<ProposalRecord> {
+  const db = getInfluNexAdminServices().firestore;
+  const proposalRef = db.collection("influnex_proposals").doc(proposalId);
+  const acceptance = {
+    status: "ACCEPTED" as const,
+    orderId,
+    acceptedAt: new Date().toISOString(),
+  };
+
+  const readPending = (snap: {
+    exists: boolean;
+    id: string;
+    data: () => unknown;
+  }): ProposalRecord => {
+    if (!snap.exists) {
+      throw new OrderConflictError("PROPOSAL_NOT_FOUND");
+    }
+    const data = snap.data() as Omit<ProposalRecord, "id">;
+    if (data.tenantId && data.tenantId !== INFLUNEX_TENANT_ID) {
+      throw new OrderConflictError("PROPOSAL_NOT_FOUND");
+    }
+    if (data.status !== "PENDING") {
+      throw new OrderConflictError(
+        "PROPOSAL_ALREADY_PROCESSED: Bu teklif daha önce siparişe dönüştürülmüş veya kapatılmış."
+      );
+    }
+    return { ...data, id: snap.id };
+  };
+
+  if (typeof db.runTransaction === "function") {
+    return db.runTransaction(async (tx) => {
+      const proposal = readPending(await tx.get(proposalRef));
+      tx.set(proposalRef, acceptance, { merge: true });
+      return proposal;
+    });
+  }
+  const proposal = readPending(await proposalRef.get());
+  await proposalRef.set(acceptance, { merge: true });
+  return proposal;
+}
+
+async function releaseProposalClaim(proposalId: string): Promise<void> {
   try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return undefined;
-    const snap = await db.collection("influnex_services").doc(serviceId).get();
-    if (!snap.exists) return undefined;
-    const raw = snap.data() as Record<string, unknown> | undefined;
-    if (!raw || !raw.creatorId) return undefined;
-    const priceMinorUnits =
-      typeof raw.priceMinorUnits === "number"
-        ? raw.priceMinorUnits
-        : Math.max(10_000, Number(raw.priceTl ?? 2000) * 100);
-    return {
-      id: String(raw.id || snap.id),
-      tenantId: INFLUNEX_TENANT_ID,
-      creatorId: String(raw.creatorId),
-      creatorUsername: String(
-        raw.creatorUsername || raw.creatorHandle || "creator"
-      )
-        .replace(/^@/, "")
-        .toLowerCase(),
-      titleTr: String(raw.titleTr || raw.title || "Hizmet Paketi"),
-      titleEn: String(raw.titleEn || raw.titleTr || raw.title || "Service Package"),
-      serviceTypeSlug: String(raw.serviceTypeSlug || "instagram-reels"),
-      platform: (String(raw.platform || "INSTAGRAM").toUpperCase() as CreatorServiceRecord["platform"]),
-      descriptionTr: String(raw.descriptionTr || raw.usageScope || ""),
-      descriptionEn: String(raw.descriptionEn || raw.usageScope || ""),
-      priceMinorUnits,
-      currency: "TRY",
-      deliveryDays: Number(raw.deliveryDays ?? 3),
-      revisionCount: Number(raw.revisionCount ?? raw.revisions ?? 1),
-      postRetentionDays: Number(raw.postRetentionDays ?? 365),
-      usageRightsTr: String(
-        raw.usageRightsTr || raw.usageScope || "30 gün organik marka kanalı paylaşımı"
-      ),
-      usageRightsEn: String(
-        raw.usageRightsEn || "30-day organic brand channel usage"
-      ),
-      paidAdsReuseAllowed: Boolean(
-        raw.paidAdsReuseAllowed ?? raw.platform === "UGC"
-      ),
-      usageDurationDays: Number(raw.usageDurationDays ?? 30),
-      exclusivityTermsTr: "Kategori münhasırlığı yok",
-      isUgcService: Boolean(raw.isUgcService ?? raw.platform === "UGC"),
-      isActive: raw.isActive !== false,
-      updatedAt: String(raw.updatedAt || new Date().toISOString()),
-    };
-  } catch {
-    return undefined;
+    await getInfluNexAdminServices()
+      .firestore.collection("influnex_proposals")
+      .doc(proposalId)
+      .set(
+        { status: "PENDING", orderId: null, acceptedAt: null },
+        { merge: true }
+      );
+  } catch (error) {
+    console.error("[PROPOSAL_CLAIM_RELEASE_FAILED]", proposalId, error);
   }
 }
 
-async function resolveProposal(
-  proposalId: string
-): Promise<ProposalRecord | undefined> {
-  try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection === "function") {
-      const snap = await db
-        .collection("influnex_proposals")
-        .doc(proposalId)
-        .get();
-      if (snap.exists) {
-        return { id: snap.id, ...(snap.data() as Omit<ProposalRecord, "id">) };
-      }
-    }
-  } catch {
-    // ignore offline
-  }
-  return undefined;
+/** Builds the order on a throwaway engine and stores it; nothing is kept in memory if the save fails. */
+async function createAndPersistOrder(
+  input: Omit<CreateOrderInput, "orderCode">
+): Promise<OrderRecord> {
+  const orderCode = await allocateNextOrderCode();
+  const engine = new OrderStateMachineEngine();
+  const order = engine.createOrder({ ...input, orderCode });
+  await persistOrderAndEffects({
+    order,
+    events: engine.getOrderEvents(order.id),
+    expectedPreviousStatus: null,
+  });
+  globalOrderEngine.hydrateOrder(order, true);
+  return order;
 }
 
 export async function POST(req: Request) {
@@ -145,21 +161,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
+  const parsed = OrderCreateInputSchema.safeParse({
+    ...((await req.json().catch(() => null)) as Record<string, unknown> | null),
+    advertiserId: guard.actorUid,
+  });
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "VALIDATION_ERROR", issues: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
+  const uniqueId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  let claimedProposalId: string | undefined;
+
   try {
-    const body = await req.json();
-    const parsed = OrderCreateInputSchema.safeParse({
-      ...body,
-      advertiserId: guard.actorUid,
-    });
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "VALIDATION_ERROR", issues: parsed.error.issues },
-        { status: 400 }
-      );
-    }
-
-    const uniqueId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-
     if (parsed.data.sourceType === "DIRECT_SERVICE") {
       if (!parsed.data.serviceId) {
         return NextResponse.json(
@@ -167,18 +183,16 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      const service = await resolveActiveService(parsed.data.serviceId);
-      if (!service || !service.isActive) {
+      const service = await resolveOrderableService(parsed.data.serviceId);
+      if (!service) {
         return NextResponse.json(
           { error: "SERVICE_NOT_FOUND_OR_INACTIVE" },
           { status: 404 }
         );
       }
 
-      const allocatedOrderCode = await allocateNextOrderCode(2026);
-      const order = globalOrderEngine.createOrder({
+      const order = await createAndPersistOrder({
         id: uniqueId,
-        orderCode: allocatedOrderCode,
         sourceType: "DIRECT_SERVICE",
         advertiserId: guard.actorUid,
         advertiserBrandName: parsed.data.advertiserBrandName,
@@ -195,12 +209,7 @@ export async function POST(req: Request) {
         acceptedTermsVersion: parsed.data.acceptedTermsVersion,
       });
 
-      await persistOrderAndEffects({
-        order,
-        events: globalOrderEngine.getOrderEvents(order.id),
-      });
-
-      appendApiMutationAuditLog({
+      await recordApiMutationAudit({
         endpoint: "/api/v1/orders",
         actorUid: guard.actorUid,
         actorRole: guard.actorRole,
@@ -215,105 +224,99 @@ export async function POST(req: Request) {
       return NextResponse.json(order, { status: 201 });
     }
 
-    if (parsed.data.sourceType === "CAMPAIGN_PROPOSAL") {
-      if (!parsed.data.proposalId) {
-        return NextResponse.json(
-          { error: "PROPOSAL_ID_REQUIRED" },
-          { status: 400 }
-        );
-      }
-      const proposal = await resolveProposal(parsed.data.proposalId);
-      if (!proposal) {
-        return NextResponse.json(
-          { error: "PROPOSAL_NOT_FOUND" },
-          { status: 404 }
-        );
-      }
-      if (
-        guard.actorRole !== "ADMIN" &&
-        proposal.advertiserId !== guard.actorUid
-      ) {
-        return NextResponse.json(
-          { error: "IDOR_FORBIDDEN_PROPOSAL" },
-          { status: 403 }
-        );
-      }
-      const campaign = await getLiveCampaignById(proposal.campaignId);
-      const platform = campaign?.requestedPlatforms?.[0] || "INSTAGRAM";
-
-      const allocatedOrderCode = await allocateNextOrderCode(2026);
-      const order = globalOrderEngine.createOrder({
-        id: uniqueId,
-        orderCode: allocatedOrderCode,
-        sourceType: "CAMPAIGN_PROPOSAL",
-        campaignId: proposal.campaignId,
-        proposalId: proposal.id,
-        advertiserId: guard.actorUid,
-        advertiserBrandName:
-          campaign?.brandName || parsed.data.advertiserBrandName,
-        creatorId: proposal.creatorId,
-        creatorUsername: proposal.creatorUsername,
-        serviceId: `prp_srv_${proposal.id}`,
-        serviceTitle: campaign?.title || "Kampanya İş Birliği",
-        platform,
-        grossAmountMinorUnits: proposal.priceMinorUnits,
-        deliveryDays: proposal.deliveryDays,
-        maxRevisions: 2,
-        usageRights:
-          campaign?.usageRights || "30 gün organik marka kanalı paylaşımı",
-        paidAdsReuseAllowed: platform === "UGC",
-        acceptedTermsVersion: parsed.data.acceptedTermsVersion,
-      });
-
-      await persistOrderAndEffects({
-        order,
-        events: globalOrderEngine.getOrderEvents(order.id),
-      });
-
-      try {
-        const db = getInfluNexAdminServices().firestore;
-        if (typeof db?.collection === "function") {
-          await db
-            .collection("influnex_proposals")
-            .doc(proposal.id)
-            .set(
-              {
-                status: "ACCEPTED",
-                orderId: order.id,
-                acceptedAt: new Date().toISOString(),
-              },
-              { merge: true }
-            );
-          invalidateLiveStoreCache("influnex_campaigns");
-        }
-      } catch {
-        // non-fatal offline
-      }
-
-      appendApiMutationAuditLog({
-        endpoint: "/api/v1/orders",
-        actorUid: guard.actorUid,
-        actorRole: guard.actorRole,
-        action: "CREATE_ORDER_FROM_PROPOSAL",
-        metadata: {
-          orderId: order.id,
-          orderCode: order.orderCode,
-          proposalId: proposal.id,
-          grossAmountMinorUnits: order.snapshot.grossAmountMinorUnits,
-        },
-      });
-
-      return NextResponse.json(order, { status: 201 });
+    if (!parsed.data.proposalId) {
+      return NextResponse.json(
+        { error: "PROPOSAL_ID_REQUIRED" },
+        { status: 400 }
+      );
+    }
+    const proposalId = parsed.data.proposalId;
+    const db = getInfluNexAdminServices().firestore;
+    const proposalSnap = await db
+      .collection("influnex_proposals")
+      .doc(proposalId)
+      .get();
+    if (!proposalSnap.exists) {
+      return NextResponse.json({ error: "PROPOSAL_NOT_FOUND" }, { status: 404 });
+    }
+    const storedProposal = proposalSnap.data() as Omit<ProposalRecord, "id">;
+    if (
+      guard.actorRole !== "ADMIN" &&
+      storedProposal.advertiserId !== guard.actorUid
+    ) {
+      return NextResponse.json(
+        { error: "IDOR_FORBIDDEN_PROPOSAL" },
+        { status: 403 }
+      );
     }
 
-    return NextResponse.json(
-      { error: "UNSUPPORTED_ORDER_SOURCE" },
-      { status: 400 }
-    );
+    const proposal = await claimPendingProposal(proposalId, uniqueId);
+    claimedProposalId = proposal.id;
+
+    const campaign = await getLiveCampaignById(proposal.campaignId);
+    const platform = campaign?.requestedPlatforms?.[0] || "INSTAGRAM";
+
+    const order = await createAndPersistOrder({
+      id: uniqueId,
+      sourceType: "CAMPAIGN_PROPOSAL",
+      campaignId: proposal.campaignId,
+      proposalId: proposal.id,
+      // The order belongs to the brand that received the proposal, even when an admin accepts it.
+      advertiserId: proposal.advertiserId,
+      advertiserBrandName: campaign?.brandName || parsed.data.advertiserBrandName,
+      creatorId: proposal.creatorId,
+      creatorUsername: proposal.creatorUsername,
+      serviceId: `prp_srv_${proposal.id}`,
+      serviceTitle: campaign?.title || "Kampanya İş Birliği",
+      platform,
+      grossAmountMinorUnits: proposal.priceMinorUnits,
+      deliveryDays: proposal.deliveryDays,
+      maxRevisions: 2,
+      usageRights:
+        campaign?.usageRights || "30 gün organik marka kanalı paylaşımı",
+      paidAdsReuseAllowed: platform === "UGC",
+      acceptedTermsVersion: parsed.data.acceptedTermsVersion,
+    });
+    claimedProposalId = undefined;
+    invalidateLiveStoreCache("influnex_campaigns");
+
+    await recordApiMutationAudit({
+      endpoint: "/api/v1/orders",
+      actorUid: guard.actorUid,
+      actorRole: guard.actorRole,
+      action: "CREATE_ORDER_FROM_PROPOSAL",
+      metadata: {
+        orderId: order.id,
+        orderCode: order.orderCode,
+        proposalId: proposal.id,
+        grossAmountMinorUnits: order.snapshot.grossAmountMinorUnits,
+      },
+    });
+
+    return NextResponse.json(order, { status: 201 });
   } catch (err) {
+    // The proposal was claimed but no order exists for it: make it acceptable again.
+    if (claimedProposalId) await releaseProposalClaim(claimedProposalId);
+
+    if (err instanceof OrderConflictError) {
+      const status = err.message === "PROPOSAL_NOT_FOUND" ? 404 : 409;
+      return NextResponse.json({ error: err.message }, { status });
+    }
+    if (err instanceof OrderPersistenceError) {
+      console.error("[ORDER_CREATE_PERSIST_FAILED]", err.cause);
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
+    // Engine guards (self-order, invalid amount) describe a bad request in a bracketed code.
+    if (err instanceof Error && err.message.startsWith("[")) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    console.error("[ORDER_CREATE_FAILED]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "ORDER_CREATE_ERROR" },
-      { status: 400 }
+      {
+        error:
+          "Sipariş oluşturulamadı. Lütfen birkaç dakika sonra tekrar deneyin.",
+      },
+      { status: 500 }
     );
   }
 }

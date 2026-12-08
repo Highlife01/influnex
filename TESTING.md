@@ -12,3 +12,9 @@
   - SEO metadata, Canonical, Hreflang, Sitemap, JSON-LD ve Index Quality Gate (3 onaylı profil eşiği) testleri
 - **End-to-End Testler (Playwright):** `npm run test:e2e`
   - Masaüstü ve mobil (Pixel 7) görünüm, ana sayfa, keşfet filtreleri, kampanya oluşturma ve SEO etiketleri kontrolü.
+  - CI, derlenen standalone sunucuya karşı çalıştırır. Bu sunucunun veritabanı erişimi yoktur; canlı Firestore verisi isteyen testler `E2E_LIVE_DATA=1` verilmedikçe kendini atlar.
+
+## 2. API Testlerinde Firestore
+
+- `tests/helpers/fakeAdmin.ts` bellek içi bir Firestore ve Auth sağlar: belge okuma/yazma, `where`, `runTransaction`, `undefined` alanların reddi ve `failWritesTo(...)` ile yazma hatası.
+- Sipariş ve ödeme davranışını sınayan testler bu yardımcıyı kullanır ve saklanan belgeye bakarak doğrular (`tests/orderIntegrity.test.ts`, `tests/dataAuthenticityAndAccess.test.ts`).

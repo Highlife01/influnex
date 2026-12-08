@@ -32,7 +32,6 @@ import {
   normalizePhoneNumber,
   PHONE_VALIDATION_ERROR_TR,
 } from "@/lib/contact/phone";
-import { buildInstagramProfileUrlFromInput } from "@/lib/social/creatorSocialLinks";
 import type { UserRole } from "@/lib/types/domain";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
@@ -70,26 +69,6 @@ const roleOptions: {
   },
 ];
 
-function slugifyHandle(raw: string, fallbackUid: string): string {
-  const trMap: Record<string, string> = {
-    ç: "c",
-    ğ: "g",
-    ı: "i",
-    ö: "o",
-    ş: "s",
-    ü: "u",
-  };
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^@/, "")
-    .replace(/[çğıöşü]/g, (ch) => trMap[ch] || ch)
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  if (cleaned.length >= 3) return cleaned.slice(0, 40);
-  return `creator-${fallbackUid.slice(0, 8).toLowerCase()}`;
-}
-
 function firebaseErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = String(error.code);
@@ -123,66 +102,6 @@ function firebaseErrorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
     : "İşlem sırasında beklenmeyen bir hata oluştu.";
-}
-
-async function ensureStarterCreatorProfile(params: {
-  uid: string;
-  displayName: string;
-  email: string;
-  socialHandle: string;
-  citySlug: string;
-  primaryCategory: string;
-  creatorMode: string;
-}) {
-  const db = getInfluNexFirestore();
-  const profileRef = doc(db, "influnex_publicCreatorProfiles", params.uid);
-  const existing = await getDoc(profileRef).catch(() => null);
-  if (existing?.exists()) return;
-
-  const cityObj = INITIAL_CITIES.find((c) => c.slug === params.citySlug);
-  const catObj = INITIAL_CATEGORIES.find(
-    (c) => c.slugTr === params.primaryCategory
-  );
-  const cityNameTr = cityObj?.nameTr || "İstanbul";
-  const catNameTr = catObj?.nameTr || "Güzellik & Kozmetik";
-  const username = slugifyHandle(
-    params.socialHandle || params.displayName || params.email.split("@")[0] || "",
-    params.uid
-  );
-  const primaryPlatform =
-    params.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
-  const socialProfileUrl = buildInstagramProfileUrlFromInput(params.socialHandle);
-
-  await setDoc(
-    profileRef,
-    {
-      id: params.uid,
-      tenantId: INFLUNEX_TENANT_ID,
-      username,
-      displayName: params.displayName.trim() || "Kurucu İçerik Üreticisi",
-      citySlug: cityObj?.slug || "istanbul",
-      cityNameTr,
-      categorySlugs: [catObj?.slugTr || "guzellik"],
-      platforms:
-        params.creatorMode === "INFLUENCER_AND_UGC"
-          ? ["INSTAGRAM", "UGC"]
-          : [primaryPlatform],
-      primaryPlatform,
-      totalFollowers: 0,
-      averageEngagementRate: 0,
-      startingPriceMinorUnits: 0,
-      averageDeliveryDays: 0,
-      averageRating: null,
-      metricVerificationSource: "USER_DECLARED",
-      headlineTr: `${cityNameTr} ${catNameTr} İçerik Üreticisi`,
-      bioTr: `${params.displayName.trim() || username} — ${cityNameTr} merkezli ${catNameTr} içerik üreticisi.`,
-      ...(socialProfileUrl ? { socialProfileUrl } : {}),
-      offersUgc: params.creatorMode !== "INFLUENCER_ONLY",
-      status: "APPROVED",
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  ).catch(() => undefined);
 }
 
 export function GoogleRoleAuth({
@@ -279,18 +198,6 @@ export function GoogleRoleAuth({
           },
           { merge: true }
         ).catch(() => undefined);
-      }
-
-      if (resolvedRole === "CREATOR") {
-        await ensureStarterCreatorProfile({
-          uid: credential.user.uid,
-          displayName: credential.user.displayName || userEmail.split("@")[0] || "",
-          email: userEmail,
-          socialHandle,
-          citySlug,
-          primaryCategory,
-          creatorMode,
-        });
       }
 
       router.replace(destination);
@@ -506,18 +413,6 @@ export function GoogleRoleAuth({
         } catch (writeError) {
           profileWriteError = writeError;
         }
-      }
-
-      if (panelRole === "CREATOR") {
-        await ensureStarterCreatorProfile({
-          uid: credential.user.uid,
-          displayName: displayName.trim(),
-          email: normalizedEmail,
-          socialHandle,
-          citySlug,
-          primaryCategory,
-          creatorMode,
-        });
       }
 
       void sendEmailVerification(credential.user).catch(() => undefined);

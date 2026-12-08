@@ -3,7 +3,6 @@ import {
   getLiveCampaignById,
   invalidateLiveStoreCache,
 } from "@/lib/data/liveStore";
-import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import {
   resolveAdvertiserNotificationTarget,
   sendProposalNotificationViaSmtp,
@@ -11,7 +10,7 @@ import {
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
   verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
@@ -75,29 +74,75 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
 
-  try {
-    const body = await req.json();
-    const parsed = ProposalCreateInputSchema.safeParse({
-      ...body,
-      creatorId: guard.actorUid,
-    });
-    if (!parsed.success) {
-      return NextResponse.json(
-        {
-          error: "VALIDATION_ERROR",
-          issues: parsed.error.issues,
-        },
-        { status: 400 }
-      );
-    }
+  const body = (await req.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  const parsed = ProposalCreateInputSchema.safeParse({
+    ...body,
+    creatorId: guard.actorUid,
+  });
+  if (!parsed.success) {
+    return NextResponse.json(
+      {
+        error: "VALIDATION_ERROR",
+        issues: parsed.error.issues,
+      },
+      { status: 400 }
+    );
+  }
 
+  try {
     const campaign = await getLiveCampaignById(parsed.data.campaignId);
     if (!campaign || campaign.status !== "OPEN") {
       return NextResponse.json({ error: "CAMPAIGN_NOT_FOUND" }, { status: 404 });
     }
+    if (campaign.advertiserId === guard.actorUid) {
+      return NextResponse.json(
+        { error: "Kendi kampanyanıza teklif gönderemezsiniz." },
+        { status: 409 }
+      );
+    }
 
-    if (!marketplaceStore.getCampaignById(campaign.id)) {
-      marketplaceStore.createCampaign(campaign);
+    const adminServices = getInfluNexAdminServices();
+    const db = adminServices.firestore;
+
+    // The proposal carries the creator's own published identity, not whatever the client typed.
+    const profileSnap = await db
+      .collection("influnex_publicCreatorProfiles")
+      .doc(guard.actorUid)
+      .get();
+    const profile = profileSnap.exists
+      ? (profileSnap.data() as Record<string, unknown> | undefined)
+      : undefined;
+    const profileUsername =
+      typeof profile?.username === "string"
+        ? profile.username.trim().toLowerCase()
+        : "";
+    if (!profileUsername || profile?.status !== "APPROVED") {
+      return NextResponse.json(
+        {
+          error:
+            "Teklif göndermeden önce profilinizi kaydedip yayına almanız gerekiyor.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // Prevent duplicate pending proposal by same creator on same campaign
+    const existingSnap = await db
+      .collection("influnex_proposals")
+      .where("campaignId", "==", campaign.id)
+      .get();
+    const duplicate = existingSnap.docs.some((d) => {
+      const dt = d.data() as { creatorId?: string; status?: string };
+      return dt.creatorId === guard.actorUid && dt.status === "PENDING";
+    });
+    if (duplicate) {
+      return NextResponse.json(
+        { error: "Bu kampanyaya zaten bekleyen bir teklif gönderdiniz." },
+        { status: 409 }
+      );
     }
 
     const proposal: ProposalRecord = {
@@ -106,8 +151,11 @@ export async function POST(req: Request) {
       campaignId: campaign.id,
       advertiserId: campaign.advertiserId,
       creatorId: guard.actorUid,
-      creatorUsername: parsed.data.creatorUsername,
-      creatorDisplayName: parsed.data.creatorDisplayName,
+      creatorUsername: profileUsername,
+      creatorDisplayName:
+        typeof profile.displayName === "string" && profile.displayName.trim()
+          ? profile.displayName.trim()
+          : parsed.data.creatorDisplayName,
       priceMinorUnits: parsed.data.priceMinorUnits,
       currency: "TRY",
       deliveryDays: parsed.data.deliveryDays,
@@ -116,59 +164,22 @@ export async function POST(req: Request) {
       createdAt: new Date().toISOString(),
     };
 
-    try {
-      marketplaceStore.submitProposal(proposal);
-    } catch {
-      // Ignore in-memory duplicate check if Firestore is primary source of truth
-    }
-
-    let adminServices: ReturnType<typeof getInfluNexAdminServices> | null = null;
-    try {
-      adminServices = getInfluNexAdminServices();
-      const db = adminServices.firestore;
-      if (typeof db?.collection === "function") {
-        // Prevent duplicate pending proposal by same creator on same campaign
-        const existingSnap = await db
-          .collection("influnex_proposals")
-          .where("campaignId", "==", campaign.id)
-          .get();
-        const duplicate = existingSnap.docs.some((d) => {
-          const dt = d.data() as { creatorId?: string; status?: string };
-          return dt.creatorId === guard.actorUid && dt.status === "PENDING";
-        });
-        if (duplicate) {
-          return NextResponse.json(
-            { error: "Bu kampanyaya zaten bekleyen bir teklif gönderdiniz." },
-            { status: 409 }
-          );
-        }
-
-        await db.collection("influnex_proposals").doc(proposal.id).set(proposal);
-        await db
-          .collection("influnex_campaigns")
-          .doc(campaign.id)
-          .set(
-            {
-              proposalsCount: existingSnap.size + 1,
-            },
-            { merge: true }
-          )
-          .catch(() => undefined);
-        invalidateLiveStoreCache("influnex_campaigns");
-      }
-    } catch {
-      // Non-fatal in offline tests without ADC
-    }
+    await db.collection("influnex_proposals").doc(proposal.id).set(proposal);
+    // The counter is a display convenience; the proposal itself is already saved.
+    await db
+      .collection("influnex_campaigns")
+      .doc(campaign.id)
+      .set({ proposalsCount: existingSnap.size + 1 }, { merge: true })
+      .catch(() => undefined);
+    invalidateLiveStoreCache("influnex_campaigns");
 
     const locale = req.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
     let advertiserNotified = false;
     try {
-      const target = adminServices
-        ? await resolveAdvertiserNotificationTarget(
-            adminServices,
-            campaign.advertiserId
-          )
-        : null;
+      const target = await resolveAdvertiserNotificationTarget(
+        adminServices,
+        campaign.advertiserId
+      );
       if (target) {
         const mailRes = await sendProposalNotificationViaSmtp({
           toEmail: target.toEmail,
@@ -191,7 +202,7 @@ export async function POST(req: Request) {
       console.error("[PROPOSAL_NOTIFICATION_MAIL_FAILED]", mailError);
     }
 
-    appendApiMutationAuditLog({
+    await recordApiMutationAudit({
       endpoint: "/api/v1/proposals",
       actorUid: guard.actorUid,
       actorRole: guard.actorRole,
@@ -206,9 +217,13 @@ export async function POST(req: Request) {
 
     return NextResponse.json(proposal, { status: 201 });
   } catch (err) {
+    console.error("[PROPOSAL_CREATE_FAILED]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "PROPOSAL_ERROR" },
-      { status: 400 }
+      {
+        error:
+          "Teklif kaydedilemedi. Lütfen birkaç dakika sonra tekrar deneyin.",
+      },
+      { status: 500 }
     );
   }
 }

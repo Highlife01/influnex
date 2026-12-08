@@ -242,12 +242,39 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (cmpParam) setSelectedCampaignId(cmpParam);
     const srvId = sp.get("serviceId");
     if (srvId) {
-      setSelectedServiceDraft({
-        serviceId: srvId,
-        creatorUsername: sp.get("creator") || "creator",
-        serviceTitle: sp.get("serviceTitle") || "Seçili Hizmet Paketi",
-        priceTl: Math.max(100, Number(sp.get("priceTl")) || 2500),
-      });
+      // Title and price come from the stored package: the amount in a link can be edited by anyone.
+      void (async () => {
+        try {
+          const snap = await getDoc(
+            doc(getInfluNexFirestore(), "influnex_services", srvId)
+          );
+          const data = snap.exists()
+            ? (snap.data() as Record<string, unknown>)
+            : null;
+          const priceMinorUnits =
+            typeof data?.priceMinorUnits === "number"
+              ? data.priceMinorUnits
+              : typeof data?.priceTl === "number"
+                ? Math.round(data.priceTl * 100)
+                : 0;
+          if (!data || data.isActive === false || priceMinorUnits <= 0) {
+            setAdvStatusError(
+              "Seçtiğiniz paket artık yayında değil. Lütfen yayıncının profilinden güncel paketi seçin."
+            );
+            return;
+          }
+          setSelectedServiceDraft({
+            serviceId: srvId,
+            creatorUsername: String(data.creatorUsername || "").replace(/^@/, ""),
+            serviceTitle: String(data.titleTr || data.title || ""),
+            priceTl: priceMinorUnits / 100,
+          });
+        } catch {
+          setAdvStatusError(
+            "Paket bilgisi yüklenemedi. Lütfen sayfayı yenileyip tekrar deneyin."
+          );
+        }
+      })();
     }
   }, []);
 
@@ -266,11 +293,19 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setActiveViewRole(role);
   }, [role]);
 
-  async function postAdminWorkspace(payload: Record<string, unknown>) {
-    if (!user) return;
+  /**
+   * Sends an admin mutation and reports whether the server accepted it. On
+   * failure the reason is logged and the panel reloads, so a change the server
+   * refused never stays on screen as if it had been saved.
+   */
+  async function postAdminWorkspace(
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+    if (!user) return { ok: false, data: {} };
+    let failure = "Sunucuya ulaşılamadı.";
     try {
       const idToken = await user.getIdToken();
-      await fetch("/api/v1/admin/workspace", {
+      const res = await fetch("/api/v1/admin/workspace", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${idToken}`,
@@ -278,9 +313,18 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         },
         body: JSON.stringify(payload),
       });
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+      if (res.ok) return { ok: true, data };
+      failure = typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
     } catch {
-      // ignore offline error
+      // network failure: reported below
     }
+    pushLog(`Hata: İşlem kaydedilemedi. ${failure}`);
+    void syncRemoteWorkspace(user);
+    return { ok: false, data: {} };
   }
 
   async function syncRemoteWorkspace(activeUser: User) {
@@ -475,7 +519,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             typeof p.avatarUrl === "string" && p.avatarUrl
               ? p.avatarUrl
               : activeUser.photoURL || "",
-          isPublished: true,
+          isPublished: p.status === "APPROVED",
         });
       } else {
         const defaultName = String(
@@ -560,10 +604,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       }
       const orderDocs = [
         ...(advOrdersSnap?.docs.map(
-          (d) => d.data() as Partial<RealLedgerOrder>
+          (d) => ({ id: d.id, ...d.data() }) as Partial<RealLedgerOrder>
         ) || []),
         ...(crOrdersSnap?.docs.map(
-          (d) => d.data() as Partial<RealLedgerOrder>
+          (d) => ({ id: d.id, ...d.data() }) as Partial<RealLedgerOrder>
         ) || []),
       ];
       setLedgerOrders(normalizeRemoteOrders(orderDocs));
@@ -780,14 +824,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           phone: normalizedPhone,
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
-          ...(creatorServices.length > 0
-            ? {
-                startingPriceMinorUnits: Math.max(
-                  10_000,
-                  Math.min(...creatorServices.map((s) => s.priceTl)) * 100
-                ),
-              }
-            : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
@@ -959,10 +995,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
     if (verifiedAdmin) {
       setCreatorServices([item, ...creatorServices]);
-      await postAdminWorkspace({
+      if (!(await postAdminWorkspace({
         action: "UPSERT_SERVICE",
         service: servicePayload,
-      });
+      })).ok) return;
     } else if (user) {
       try {
         await setDoc(doc(getInfluNexFirestore(), "influnex_services", item.id), {
@@ -972,20 +1008,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           updatedAt: new Date().toISOString(),
           tenantId: INFLUNEX_TENANT_ID,
         });
-        const nextServices = [item, ...creatorServices];
-        const nextStartingMinor = Math.round(
-          Math.min(...nextServices.map((s) => s.priceTl)) * 100
-        );
-        await setDoc(
-          doc(getInfluNexFirestore(), "influnex_publicCreatorProfiles", user.uid),
-          {
-            tenantId: INFLUNEX_TENANT_ID,
-            startingPriceMinorUnits: nextStartingMinor,
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        ).catch(() => null);
-        setCreatorServices(nextServices);
+        setCreatorServices([item, ...creatorServices]);
       } catch (err) {
         setPackageError(
           err instanceof Error
@@ -1005,28 +1028,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setPackageError("");
     if (verifiedAdmin) {
       setCreatorServices(creatorServices.filter((s) => s.id !== id));
-      await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id });
+      if (!(await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id })).ok) return;
       pushLog("Hizmet paketi silindi.");
       return;
     }
     if (user) {
       try {
         await deleteDoc(doc(getInfluNexFirestore(), "influnex_services", id));
-        const nextServices = creatorServices.filter((s) => s.id !== id);
-        const nextStartingMinor =
-          nextServices.length > 0
-            ? Math.round(Math.min(...nextServices.map((s) => s.priceTl)) * 100)
-            : 0;
-        await setDoc(
-          doc(getInfluNexFirestore(), "influnex_publicCreatorProfiles", user.uid),
-          {
-            tenantId: INFLUNEX_TENANT_ID,
-            startingPriceMinorUnits: nextStartingMinor,
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        ).catch(() => null);
-        setCreatorServices(nextServices);
+        setCreatorServices(creatorServices.filter((s) => s.id !== id));
         pushLog("Hizmet paketi silindi.");
       } catch (err) {
         setPackageError(
@@ -1056,8 +1065,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       city: newCrCity,
       category: newCrCategory,
       platform: newCrPlatform,
-      followers: Number(newCrFollowers) || 1000,
-      erPercent: 4.5,
+      followers: Math.max(0, Math.round(Number(newCrFollowers) || 0)),
+      erPercent: 0,
       isLeader: newCrIsLeader,
       email: newCrEmail.trim(),
       socialUrl: `https://www.instagram.com/${cleanUsername}/`,
@@ -1065,7 +1074,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     };
     setAdminCreators([newItem, ...adminCreators]);
 
-    await postAdminWorkspace({
+    if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR",
       creator: {
         id: newItem.id,
@@ -1082,25 +1091,25 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         primaryPlatform: newItem.platform,
         totalFollowers: newItem.followers,
         averageEngagementRate: newItem.erPercent,
-        startingPriceMinorUnits: 250_000,
+        startingPriceMinorUnits: 0,
         headlineTr: `${newItem.city} ${newItem.category} İçerik Üreticisi`,
         headlineEn: `${newItem.city} ${newItem.platform} Content Creator`,
-        bioTr: `${newItem.name} (@${newItem.username}), ${newItem.city} merkezli doğrulanmış ${newItem.category.toLowerCase()} içerik üreticisi.`,
-        bioEn: `${newItem.name} (@${newItem.username}), verified creator based in ${newItem.city}.`,
+        bioTr: `${newItem.name} (@${newItem.username}), ${newItem.city} merkezli ${newItem.category.toLowerCase()} içerik üreticisi.`,
+        bioEn: `${newItem.name} (@${newItem.username}), creator based in ${newItem.city}.`,
         avatarUrl:
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
         offersUgc: newItem.platform === "UGC",
         isInfluencerLeader: newItem.isLeader,
         status: "APPROVED",
       },
-    });
+    })).ok) return;
 
     if (newItem.email) {
-      await postAdminWorkspace({
+      if (!(await postAdminWorkspace({
         action: "UPSERT_CREATOR_EMAIL",
         creatorId: newItem.id,
         privateEmail: newItem.email,
-      });
+      })).ok) return;
     }
 
     pushLog(
@@ -1120,11 +1129,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleSaveCreatorEmail(id: string, email: string) {
     const clean = email.trim().toLowerCase();
     if (clean && (!clean.includes("@") || !clean.includes("."))) return;
-    await postAdminWorkspace({
+    if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR_EMAIL",
       creatorId: id,
       privateEmail: clean,
-    });
+    })).ok) return;
   }
 
   function handleUpdateCreatorPhone(id: string, phone: string) {
@@ -1145,50 +1154,24 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleToggleCreatorLeader(id: string) {
-    const next = adminCreators.map((c) =>
-      c.id === id ? { ...c, isLeader: !c.isLeader } : c
+    const target = adminCreators.find((c) => c.id === id);
+    if (!target) return;
+    const result = await postAdminWorkspace({
+      action: "SET_CREATOR_LEADER",
+      creatorId: id,
+      isInfluencerLeader: !target.isLeader,
+    });
+    if (!result.ok) return;
+    setAdminCreators((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, isLeader: !target.isLeader } : c))
     );
-    setAdminCreators(next);
-    const updated = next.find((c) => c.id === id);
-    if (updated) {
-      await postAdminWorkspace({
-        action: "UPSERT_CREATOR",
-        creator: {
-          id: updated.id,
-          displayName: updated.name,
-          username: updated.username,
-          socialProfileUrl: updated.socialUrl || undefined,
-          ...(updated.socialLinks ? { socialLinks: updated.socialLinks } : {}),
-          citySlug: resolveCitySlugFromName(updated.city),
-          cityNameTr: updated.city,
-          categorySlugs: [resolveCategorySlugFromName(updated.category)],
-          platforms:
-            updated.platforms && updated.platforms.length > 0
-              ? updated.platforms
-              : [updated.platform],
-          primaryPlatform: updated.platform,
-          totalFollowers: updated.followers,
-          averageEngagementRate: updated.erPercent,
-          startingPriceMinorUnits: 250_000,
-          headlineTr: `${updated.city} ${updated.category} İçerik Üreticisi`,
-          bioTr: `${updated.name} (@${updated.username}), ${updated.city} merkezli doğrulanmış içerik üreticisi.`,
-          avatarUrl:
-            updated.username === "guldkoc"
-              ? "/creators/guldkoc.jpg"
-              : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
-          offersUgc: updated.platform === "UGC",
-          isInfluencerLeader: updated.isLeader,
-          status: "APPROVED",
-        },
-      });
-    }
     pushLog("Influencer Lideri (👑) rozeti güncellendi.");
   }
 
   async function handleDeleteCreator(id: string) {
     const target = adminCreators.find((c) => c.id === id);
     setAdminCreators(adminCreators.filter((c) => c.id !== id));
-    await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id });
+    if (!(await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id })).ok) return;
     pushLog(`${target?.name || id} profili listeden silindi.`);
   }
 
@@ -1213,22 +1196,37 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       return;
     }
 
-    const maxOrderSeq = ledgerOrders.reduce((max, o) => {
-      const match = o.orderCode.match(/-(\d+)$/);
-      const num = match ? Number(match[1]) : 0;
-      return Number.isFinite(num) && num > max ? num : max;
-    }, 0);
-    const nextCode = `INF-${new Date().getFullYear()}-${String(
-      maxOrderSeq + 1
-    ).padStart(6, "0")}`;
+    const result = await postAdminWorkspace({
+      action: "UPSERT_ORDER",
+      order: {
+        brandName: newOrdBrand.trim(),
+        creatorName: newOrdCreator.trim(),
+        serviceTitle: newOrdService.trim(),
+        grossTl: Number(newOrdGrossTl),
+        bankTransactionRef: newOrdBankRef.trim(),
+        state: "PAYMENT_REVIEW",
+        adDisclosureVerified: false,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    const savedCode =
+      typeof result.data.orderCode === "string" ? result.data.orderCode : "";
+    if (!result.ok || !savedCode) return;
+
     const item: RealLedgerOrder = {
-      orderCode: nextCode,
+      id: savedCode,
+      orderCode: savedCode,
+      isWorkflowOrder: false,
       brandName: newOrdBrand.trim(),
       creatorName: newOrdCreator.trim(),
       serviceTitle: newOrdService.trim(),
       grossTl: Number(newOrdGrossTl),
-      bankTransactionRef: newOrdBankRef.trim(),
+      bankTransactionRef:
+        typeof result.data.bankTransactionRef === "string"
+          ? result.data.bankTransactionRef
+          : newOrdBankRef.trim(),
       state: "PAYMENT_REVIEW",
+      rawStatus: "PAYMENT_REVIEW",
       adDisclosureVerified: false,
       createdAt: new Date().toLocaleDateString("tr-TR", {
         day: "2-digit",
@@ -1238,10 +1236,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         minute: "2-digit",
       }),
     };
-    setLedgerOrders([item, ...ledgerOrders]);
-    await postAdminWorkspace({ action: "UPSERT_ORDER", order: item });
+    setLedgerOrders((prev) => [item, ...prev]);
     pushLog(
-      `Gerçek sipariş kaydedildi: ${nextCode} (${item.brandName} → ${item.creatorName}, ${item.grossTl.toLocaleString("tr-TR")} TL).`
+      `Gerçek sipariş kaydedildi: ${savedCode} (${item.brandName} → ${item.creatorName}, ${item.grossTl.toLocaleString("tr-TR")} TL).`
     );
     setNewOrdBrand("");
     setNewOrdBankRef("");
@@ -1252,8 +1249,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     targetStatus: OrderStatus,
     reason: string,
     extra?: Record<string, unknown>
-  ) {
-    if (!user) return;
+  ): Promise<boolean> {
+    if (!user) return false;
     setAdvStatusNotice("");
     setAdvStatusError("");
     setCreatorDeliveryMsg("");
@@ -1282,7 +1279,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           payload.error || "Sipariş durumu güncellenirken hata oluştu.";
         setAdvStatusError(msg);
         setCreatorDeliveryMsg(msg);
-        return;
+        if (verifiedAdmin) pushLog(`Hata: ${order.orderCode} güncellenemedi. ${msg}`);
+        return false;
       }
 
       const [normalized] = normalizeRemoteOrders([
@@ -1302,10 +1300,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       const successText = `${order.orderCode} siparişi güncellendi (${normalized?.rawStatus || targetStatus}).`;
       setCreatorDeliveryMsg(successText);
       setAdvStatusNotice(successText);
+      return true;
     } catch {
       const netErr = "Sipariş durumu güncellenirken bağlantı hatası oluştu.";
       setAdvStatusError(netErr);
       setCreatorDeliveryMsg(netErr);
+      if (verifiedAdmin) pushLog(`Hata: ${netErr}`);
+      return false;
     }
   }
 
@@ -1347,103 +1348,127 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
-  async function handleAdvanceOrderState(orderCode: string) {
+  async function handleAdvanceOrderState(orderCode: string, payoutRef = "") {
     const targetOrder = ledgerOrders.find((o) => o.orderCode === orderCode);
-    if (targetOrder?.id && user) {
-      const effStatus = targetOrder.rawStatus || targetOrder.state;
+    if (!targetOrder || !user) return;
+    const effStatus = targetOrder.rawStatus || targetOrder.state;
+    const awaitingPayout =
+      effStatus === "COMPLETED" || effStatus === "PAYOUT_PENDING";
+    const cleanPayoutRef = payoutRef.trim();
+
+    if (targetOrder.isWorkflowOrder) {
       if (effStatus === "PAYMENT_REVIEW") {
-        await handleOrderWorkflowTransition(
+        if (!targetOrder.bankTransactionRef) {
+          pushLog(
+            `Hata: ${orderCode} için marka henüz banka işlem referansı bildirmedi; ödeme onaylanamaz.`
+          );
+          return;
+        }
+        const ok = await handleOrderWorkflowTransition(
           targetOrder,
           "PAID",
-          `Admin banka dekontunu onayladı (${targetOrder.bankTransactionRef || "MANUEL-ONAY"}).`,
-          {
-            bankTransactionRef:
-              targetOrder.bankTransactionRef || "MANUEL-ADMIN-ONAY",
-            paidAmountMinorUnits: Math.round(targetOrder.grossTl * 100),
-          }
+          `Admin banka dekontunu onayladı (${targetOrder.bankTransactionRef}).`,
+          { bankTransactionRef: targetOrder.bankTransactionRef }
         );
-        pushLog(
-          `${orderCode} banka dekontu onaylandı; tutar güvenli emanete alındı.`
-        );
+        if (ok) {
+          pushLog(
+            `${orderCode} banka dekontu onaylandı; tutar güvenli emanete alındı.`
+          );
+        }
         return;
       }
       if (effStatus === "PUBLISHED") {
-        await handleOrderWorkflowTransition(
+        const ok = await handleOrderWorkflowTransition(
           targetOrder,
           "COMPLETED",
           "Admin canlı yayını onayladı; %85 hakediş ödeme kuyruğuna alındı."
         );
-        pushLog(`${orderCode} tamamlandı ve %85 hakediş açıldı.`);
+        if (ok) pushLog(`${orderCode} tamamlandı ve %85 hakediş açıldı.`);
         return;
       }
-      if (effStatus === "COMPLETED" || effStatus === "PAYOUT_PENDING") {
-        const payoutRef = targetOrder.bankTransactionRef
-          ? `PAY-${targetOrder.bankTransactionRef}`
-          : `PAY-${orderCode}`;
-        await handleOrderWorkflowTransition(
+      if (awaitingPayout) {
+        if (cleanPayoutRef.length < 4) {
+          pushLog(
+            `Hata: ${orderCode} hakedişi için bankadaki ödeme işlem referansını girin.`
+          );
+          return;
+        }
+        const ok = await handleOrderWorkflowTransition(
           targetOrder,
           "PAYOUT_COMPLETED",
-          `Admin %85 üretici hakediş ödemesini tamamladı (${payoutRef}).`,
-          { payoutTransactionRef: payoutRef }
+          `Admin %85 üretici hakediş ödemesini tamamladı (${cleanPayoutRef}).`,
+          { payoutTransactionRef: cleanPayoutRef }
         );
-        pushLog(`${orderCode} için %85 üretici hakedişi ödendi.`);
+        if (ok) pushLog(`${orderCode} için %85 üretici hakedişi ödendi.`);
         return;
       }
+      pushLog(
+        `${orderCode} şu anda marka ve yayıncı adımlarında; bu aşamada yönetici onayı gerekmiyor.`
+      );
+      return;
     }
 
-    let updatedItem: RealLedgerOrder | null = null;
-    const next = ledgerOrders.map((ord) => {
-      if (ord.orderCode !== orderCode) return ord;
-      if (ord.state === "PAYMENT_PENDING" || ord.state === "PAYMENT_REVIEW") {
-        updatedItem = {
-          ...ord,
-          state: "PAID",
-          rawStatus: "PAID",
-          bankTransactionRef: ord.bankTransactionRef || "MANUEL-ADMIN-ONAY",
-        };
-        pushLog(
-          `${orderCode} banka dekontu (${ord.bankTransactionRef || "manuel onay"}) onaylandı; tutar güvenli blokeye alındı.`
-        );
-        return updatedItem;
-      }
-      if (ord.state === "PAID") {
-        updatedItem = {
-          ...ord,
-          state: "COMPLETED",
-          rawStatus: "COMPLETED",
-          adDisclosureVerified: true,
-        };
-        pushLog(
-          `${orderCode} içerik teslimi ve #reklam etiketi onaylandı; sipariş tamamlandı.`
-        );
-        return updatedItem;
-      }
-      if (ord.state === "COMPLETED") {
-        updatedItem = {
-          ...ord,
-          state: "PAYOUT_COMPLETED",
-          rawStatus: "PAYOUT_COMPLETED",
-        };
-        pushLog(
-          `${orderCode} için %85 üretici hakedişi (${(ord.grossTl * 0.85).toLocaleString("tr-TR")} TL) ödendi.`
-        );
-        return updatedItem;
-      }
-      return ord;
-    });
-    setLedgerOrders(next);
-    if (updatedItem) {
-      await postAdminWorkspace({
-        action: "UPSERT_ORDER",
-        order: updatedItem,
-      });
+    // Hand-recorded entry: ask the server for the next step and show what it stored.
+    const nextState: RealLedgerOrder["state"] | null =
+      targetOrder.state === "PAYMENT_REVIEW"
+        ? "PAID"
+        : targetOrder.state === "PAID"
+          ? "COMPLETED"
+          : targetOrder.state === "COMPLETED"
+            ? "PAYOUT_COMPLETED"
+            : null;
+    if (!nextState) {
+      pushLog(
+        `Hata: ${orderCode} için banka işlem referansı girilmeden ödeme onaylanamaz.`
+      );
+      return;
     }
+    const result = await postAdminWorkspace({
+      action: "UPSERT_ORDER",
+      order: {
+        orderCode: targetOrder.id || targetOrder.orderCode,
+        brandName: targetOrder.brandName,
+        creatorName: targetOrder.creatorName,
+        serviceTitle: targetOrder.serviceTitle,
+        grossTl: targetOrder.grossTl,
+        bankTransactionRef: targetOrder.bankTransactionRef,
+        state: nextState,
+        adDisclosureVerified: targetOrder.adDisclosureVerified,
+        createdAt: targetOrder.createdAt,
+      },
+    });
+    if (!result.ok) return;
+    setLedgerOrders((prev) =>
+      prev.map((ord) =>
+        ord.orderCode === orderCode
+          ? {
+              ...ord,
+              state: nextState,
+              rawStatus: nextState,
+              adDisclosureVerified:
+                nextState === "COMPLETED" ? true : ord.adDisclosureVerified,
+            }
+          : ord
+      )
+    );
+    pushLog(
+      nextState === "PAID"
+        ? `${orderCode} banka dekontu (${targetOrder.bankTransactionRef}) onaylandı; tutar güvenli blokeye alındı.`
+        : nextState === "COMPLETED"
+          ? `${orderCode} içerik teslimi ve #reklam etiketi onaylandı; sipariş tamamlandı.`
+          : `${orderCode} için %85 üretici hakedişi ödendi olarak işaretlendi.`
+    );
   }
 
   async function handleDeleteOrder(orderCode: string) {
-    setLedgerOrders(ledgerOrders.filter((o) => o.orderCode !== orderCode));
-    await postAdminWorkspace({ action: "DELETE_ORDER", orderCode });
-    pushLog(`${orderCode} siparişi silindi.`);
+    const targetOrder = ledgerOrders.find((o) => o.orderCode === orderCode);
+    const result = await postAdminWorkspace({
+      action: "DELETE_ORDER",
+      orderCode: targetOrder?.id || orderCode,
+    });
+    if (!result.ok) return;
+    setLedgerOrders((prev) => prev.filter((o) => o.orderCode !== orderCode));
+    pushLog(`${orderCode} siparişi iptal edildi.`);
   }
 
   async function handleAddAdminCampaign(e: React.FormEvent) {
@@ -1469,7 +1494,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       createdAt: new Date().toLocaleDateString("tr-TR"),
     };
     setAdminCampaigns([item, ...adminCampaigns]);
-    await postAdminWorkspace({
+    if (!(await postAdminWorkspace({
       action: "UPSERT_CAMPAIGN",
       campaign: {
         id: item.id,
@@ -1480,10 +1505,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         requestedContentType: `${item.platform} İçerik İş Birliği`,
         categorySlug: resolveCategorySlugFromName(item.category),
         budgetMinorUnits: Math.round(item.budgetTl * 100),
-        deliveryDeadline: "2026-12-31",
         status: "OPEN",
       },
-    });
+    })).ok) return;
     pushLog(
       `Yeni reklam kampanyası yayınlandı: "${item.title}" (${item.brandName} • ${item.budgetTl.toLocaleString("tr-TR")} TL).`
     );
@@ -1505,7 +1529,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setAdminCampaigns(next);
     const updated = next.find((c) => c.id === id);
     if (updated) {
-      await postAdminWorkspace({
+      if (!(await postAdminWorkspace({
         action: "UPSERT_CAMPAIGN",
         campaign: {
           id: updated.id,
@@ -1515,17 +1539,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           requestedContentType: `${updated.platform} İçerik İş Birliği`,
           categorySlug: resolveCategorySlugFromName(updated.category),
           budgetMinorUnits: Math.round(updated.budgetTl * 100),
-          deliveryDeadline: "2026-12-31",
           status: updated.status,
         },
-      });
+      })).ok) return;
     }
     pushLog("Kampanya durumu güncellendi.");
   }
 
   async function handleDeleteCampaign(id: string) {
     setAdminCampaigns(adminCampaigns.filter((c) => c.id !== id));
-    await postAdminWorkspace({ action: "DELETE_CAMPAIGN", campaignId: id });
+    if (!(await postAdminWorkspace({ action: "DELETE_CAMPAIGN", campaignId: id })).ok) return;
     pushLog("Kampanya ilanı silindi.");
   }
 
@@ -1581,7 +1604,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         o.orderCode === selectedOrderCodeForDelivery
           ? {
               ...o,
-              state: "COMPLETED" as const,
+              state: "PAID" as const,
+              rawStatus: "PUBLISHED" as const,
               adDisclosureVerified: true,
               publishUrl: creatorPublishUrl.trim(),
             }
@@ -1589,7 +1613,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       );
       setLedgerOrders(next);
       setCreatorDeliveryMsg(
-        `${selectedOrderCodeForDelivery} siparişi için yayın linki kalıcı olarak kaydedildi ve sipariş tamamlandı olarak işaretlendi.`
+        `${selectedOrderCodeForDelivery} siparişi için yayın linki kaydedildi. Marka yayını onayladığında sipariş tamamlanır.`
       );
       setCreatorPublishUrl("");
     } catch {
@@ -1761,33 +1785,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           acceptedTermsVersion: "v1.1",
         }),
       });
-      const payload = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        orderCode?: string;
+      const payload = (await res.json().catch(() => ({}))) as Partial<RealLedgerOrder> & {
         error?: string;
       };
-      if (!res.ok) {
+      const [newOrd] = res.ok ? normalizeRemoteOrders([payload]) : [];
+      if (!newOrd) {
         setAdvStatusError(
           payload.error || "Sipariş oluşturulurken bir hata oluştu."
         );
         return;
       }
-
-      const newOrd: RealLedgerOrder = {
-        id: payload.id,
-        orderCode: payload.orderCode || `INF-2026-${Date.now()}`,
-        brandName,
-        creatorName: `@${selectedServiceDraft.creatorUsername}`,
-        serviceTitle: selectedServiceDraft.serviceTitle,
-        grossTl: selectedServiceDraft.priceTl,
-        bankTransactionRef: "",
-        state: "PAYMENT_PENDING",
-        rawStatus: "PAYMENT_PENDING",
-        revisionsUsed: 0,
-        maxRevisions: 2,
-        adDisclosureVerified: false,
-        createdAt: new Date().toLocaleDateString("tr-TR"),
-      };
       setLedgerOrders((prev) => [newOrd, ...prev]);
       setSelectedServiceDraft(null);
       setAdvStatusNotice(
@@ -1817,12 +1824,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           acceptedTermsVersion: "v1.1",
         }),
       });
-      const payload = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        orderCode?: string;
+      const payload = (await res.json().catch(() => ({}))) as Partial<RealLedgerOrder> & {
         error?: string;
       };
-      if (!res.ok) {
+      const [newOrd] = res.ok ? normalizeRemoteOrders([payload]) : [];
+      if (!newOrd) {
         setAdvStatusError(payload.error || "Teklif siparişe dönüştürülemedi.");
         return;
       }
@@ -1831,21 +1837,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           p.id === proposal.id ? { ...p, status: "ACCEPTED" } : p
         )
       );
-      const newOrd: RealLedgerOrder = {
-        id: payload.id,
-        orderCode: payload.orderCode || `INF-2026-${Date.now()}`,
-        brandName: advBrandName.trim() || "Reklamveren Marka",
-        creatorName: `@${proposal.creatorUsername}`,
-        serviceTitle: "Kampanya Teklif İş Birliği",
-        grossTl: proposal.priceTl,
-        bankTransactionRef: "",
-        state: "PAYMENT_PENDING",
-        rawStatus: "PAYMENT_PENDING",
-        revisionsUsed: 0,
-        maxRevisions: 2,
-        adDisclosureVerified: false,
-        createdAt: new Date().toLocaleDateString("tr-TR"),
-      };
       setLedgerOrders((prev) => [newOrd, ...prev]);
       setAdvStatusNotice(
         `@${proposal.creatorUsername} teklifi onaylandı ve ${newOrd.orderCode} numaralı sipariş oluşturuldu!`
@@ -2061,10 +2052,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     const catObj = INITIAL_CATEGORIES.find(
       (c) => c.slugTr === member.primaryCategory
     );
-    const cityNameTr = cityObj?.nameTr || "İstanbul";
-    const citySlug = cityObj?.slug || "istanbul";
-    const catSlug = catObj?.slugTr || "guzellik";
-    const catName = catObj?.nameTr || "Güzellik & Kozmetik";
+    if (!cityObj || !catObj) {
+      pushLog(
+        `Hata: ${member.displayName || member.email} için şehir veya kategori bilgisi yok. Üyenin önce kendi profilini tamamlaması gerekir.`
+      );
+      return;
+    }
+    const cityNameTr = cityObj.nameTr;
+    const citySlug = cityObj.slug;
+    const catSlug = catObj.slugTr;
+    const catName = catObj.nameTr;
     const platform: RealCreatorItem["platform"] =
       member.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
     const cleanSocial = member.socialHandle.trim().replace(/^@/, "");
@@ -2077,8 +2074,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       city: cityNameTr,
       category: catName,
       platform,
-      followers: 1000,
-      erPercent: 4.5,
+      followers: 0,
+      erPercent: 0,
       isLeader: false,
       email: member.email,
       phone: member.phone,
@@ -2092,7 +2089,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       prev.some((c) => c.id === newItem.id) ? prev : [newItem, ...prev]
     );
 
-    await postAdminWorkspace({
+    if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR",
       creator: {
         id: newItem.id,
@@ -2104,9 +2101,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         categorySlugs: [catSlug],
         platforms: [platform],
         primaryPlatform: platform,
-        totalFollowers: 1000,
-        averageEngagementRate: 4.5,
-        startingPriceMinorUnits: 200_000,
+        totalFollowers: 0,
+        averageEngagementRate: 0,
+        startingPriceMinorUnits: 0,
         headlineTr: `${cityNameTr} ${catName} İçerik Üreticisi`,
         bioTr: `${newItem.name} (@${newItem.username}), ${cityNameTr} merkezli onaylı içerik üreticisi.`,
         avatarUrl:
@@ -2115,20 +2112,20 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         isInfluencerLeader: false,
         status: "APPROVED",
       },
-    });
+    })).ok) return;
     if (member.email) {
-      await postAdminWorkspace({
+      if (!(await postAdminWorkspace({
         action: "UPSERT_CREATOR_EMAIL",
         creatorId: newItem.id,
         privateEmail: member.email,
         ...(member.phone ? { privatePhone: member.phone } : {}),
-      });
+      })).ok) return;
     } else if (member.phone) {
-      await postAdminWorkspace({
+      if (!(await postAdminWorkspace({
         action: "UPSERT_CREATOR_PHONE",
         creatorId: newItem.id,
         privatePhone: member.phone,
-      });
+      })).ok) return;
     }
     pushLog(`${newItem.name} (@${newItem.username}) canlı vitrine alındı.`);
   }
@@ -2136,7 +2133,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleDeleteMember(uid: string) {
     const target = registeredMembers.find((m) => m.uid === uid);
     setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
-    await postAdminWorkspace({ action: "DELETE_USER", userId: uid });
+    if (!(await postAdminWorkspace({ action: "DELETE_USER", userId: uid })).ok) return;
     pushLog(`${target?.displayName || target?.email || uid} üye kaydı silindi.`);
   }
 
@@ -3232,7 +3229,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onAddPackage={handleAddCreatorPackage}
                 onDeletePackage={handleDeleteServicePackage}
                 onDeliverySubmit={handleCreatorDeliverySubmit}
-                onOrderTransition={handleOrderWorkflowTransition}
+                onOrderTransition={async (...args) => { await handleOrderWorkflowTransition(...args); }}
                 onOpenOrderContract={handleOpenOrderContract}
                 openCampaigns={adminCampaigns.filter(
                   (c) => c.status === "OPEN"
@@ -3297,7 +3294,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onCreateDirectServiceOrder={handleCreateDirectServiceOrder}
                 onAcceptProposalOrder={handleAcceptProposalOrder}
                 onSubmitOrderBankRef={handleSubmitOrderBankRef}
-                onOrderTransition={handleOrderWorkflowTransition}
+                onOrderTransition={async (...args) => { await handleOrderWorkflowTransition(...args); }}
                 onOpenOrderContract={handleOpenOrderContract}
               />
             ) : null}

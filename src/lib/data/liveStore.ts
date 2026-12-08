@@ -24,10 +24,9 @@ import {
   type SupportedPlatform,
 } from "@/lib/types/domain";
 import { INITIAL_CITIES } from "./catalog";
-import {
-  type CreatorSearchFilters,
-  type CreatorSortOption,
-  marketplaceStore,
+import type {
+  CreatorSearchFilters,
+  CreatorSortOption,
 } from "./marketplaceStore";
 
 const LIVE_CACHE_TTL_MS = 45_000;
@@ -79,7 +78,8 @@ function normalizeStatus(rawStatus: unknown): ProfileApprovalStatus {
   ) {
     return rawStatus;
   }
-  return "APPROVED";
+  // An unrecognised status must never make a profile public.
+  return "PENDING_REVIEW";
 }
 
 function normalizeCreatorRecord(
@@ -96,9 +96,9 @@ function normalizeCreatorRecord(
   const tenantId = String(raw.tenantId || INFLUNEX_TENANT_ID);
   if (tenantId !== INFLUNEX_TENANT_ID) return null;
 
-  const citySlug = String(raw.citySlug || "istanbul").toLowerCase();
+  const citySlug = String(raw.citySlug || "").toLowerCase();
   const cityMatch = INITIAL_CITIES.find((c) => c.slug === citySlug);
-  const cityNameTr = String(raw.cityNameTr || cityMatch?.nameTr || "İstanbul");
+  const cityNameTr = String(raw.cityNameTr || cityMatch?.nameTr || "");
   const primaryPlatform = String(
     raw.primaryPlatform || "INSTAGRAM"
   ).toUpperCase() as SupportedPlatform;
@@ -109,7 +109,13 @@ function normalizeCreatorRecord(
   const categorySlugs =
     Array.isArray(raw.categorySlugs) && raw.categorySlugs.length > 0
       ? raw.categorySlugs.map((s) => String(s))
-      : ["moda"];
+      : [];
+  // A profile with no real city or category is incomplete and stays unlisted.
+  const hasPlacement =
+    Boolean(citySlug && cityNameTr) && categorySlugs.length > 0;
+  const declaredStatus = normalizeStatus(raw.status);
+  const status: ProfileApprovalStatus =
+    declaredStatus === "APPROVED" && !hasPlacement ? "DRAFT" : declaredStatus;
   const followers = Number(raw.totalFollowers ?? raw.followers ?? 0);
   const engagement = Number(
     raw.averageEngagementRate ?? raw.engagementRate ?? 0
@@ -171,11 +177,11 @@ function normalizeCreatorRecord(
     ),
     bioTr: String(
       raw.bioTr ||
-        `${displayName} (@${username}) — ${cityNameTr} merkezli doğrulanmış içerik üreticisi.`
+        `${displayName} (@${username}) — ${cityNameTr} merkezli içerik üreticisi.`
     ),
     bioEn: String(
       raw.bioEn ||
-        `${displayName} (@${username}) — verified creator based in ${cityNameTr}.`
+        `${displayName} (@${username}) — creator based in ${cityNameTr}.`
     ),
     avatarUrl:
       typeof raw.avatarUrl === "string" &&
@@ -205,12 +211,8 @@ function normalizeCreatorRecord(
       raw.metricVerificationSource === "USER_DECLARED"
         ? raw.metricVerificationSource
         : "USER_DECLARED",
-    audienceSummaryTr: String(
-      raw.audienceSummaryTr || `%70+ 18-35 yaş ${cityNameTr} ve Türkiye kitlesi`
-    ),
-    audienceSummaryEn: String(
-      raw.audienceSummaryEn || `70%+ aged 18-35 across ${cityNameTr} & Türkiye`
-    ),
+    audienceSummaryTr: String(raw.audienceSummaryTr || ""),
+    audienceSummaryEn: String(raw.audienceSummaryEn || ""),
     startingPriceMinorUnits,
     currency: "TRY",
     averageDeliveryDays: Number(raw.averageDeliveryDays ?? 0),
@@ -225,7 +227,7 @@ function normalizeCreatorRecord(
         ? raw.offersUgc
         : platforms.includes("UGC"),
     verificationBadges,
-    status: normalizeStatus(raw.status),
+    status,
     qualityScore: Number(raw.qualityScore ?? 50),
     portfolio: Array.isArray(raw.portfolio)
       ? (raw.portfolio as CreatorPortfolioItem[])
@@ -244,7 +246,22 @@ function normalizeCreatorRecord(
   return profile;
 }
 
-function normalizeServiceRecord(
+/** Stored kuruş amount, or a legacy TL field converted to kuruş. Never a made-up default. */
+function readMinorUnits(minorUnits: unknown, legacyTl: unknown): number {
+  if (
+    typeof minorUnits === "number" &&
+    Number.isFinite(minorUnits) &&
+    minorUnits > 0
+  ) {
+    return Math.round(minorUnits);
+  }
+  if (typeof legacyTl === "number" && Number.isFinite(legacyTl) && legacyTl > 0) {
+    return Math.round(legacyTl * 100);
+  }
+  return 0;
+}
+
+export function normalizeServiceRecord(
   raw: Record<string, unknown>
 ): CreatorServiceRecord | null {
   const id = String(raw.id || "").trim();
@@ -257,10 +274,9 @@ function normalizeServiceRecord(
   if (!id || !creatorId || !creatorUsername || !titleTr) return null;
   if (raw.tenantId && raw.tenantId !== INFLUNEX_TENANT_ID) return null;
 
-  const priceMinorUnits =
-    typeof raw.priceMinorUnits === "number"
-      ? raw.priceMinorUnits
-      : Math.max(10_000, Number(raw.priceTl ?? 2000) * 100);
+  // A package without a real price cannot be listed or ordered.
+  const priceMinorUnits = readMinorUnits(raw.priceMinorUnits, raw.priceTl);
+  if (priceMinorUnits <= 0) return null;
 
   return {
     id,
@@ -310,18 +326,18 @@ function normalizeCampaignRecord(
   if (!id || !title || !brandName) return null;
   if (raw.tenantId && raw.tenantId !== INFLUNEX_TENANT_ID) return null;
 
-  const budgetMinorUnits =
-    typeof raw.budgetMinorUnits === "number"
-      ? raw.budgetMinorUnits
-      : Math.max(50_000, Number(raw.budgetTl ?? 15000) * 100);
+  // A campaign without a real budget cannot be shown or receive proposals.
+  const budgetMinorUnits = readMinorUnits(raw.budgetMinorUnits, raw.budgetTl);
+  if (budgetMinorUnits <= 0) return null;
+  // Only an explicit OPEN is open; an unrecognised status stays in review.
   const status: CampaignRecord["status"] =
-    raw.status === "CLOSED" ||
-    raw.status === "COMPLETED" ||
-    raw.status === "CANCELLED"
-      ? "CLOSED"
-      : raw.status === "IN_REVIEW" || raw.status === "DRAFT"
-        ? "IN_REVIEW"
-        : "OPEN";
+    raw.status === "OPEN"
+      ? "OPEN"
+      : raw.status === "CLOSED" ||
+          raw.status === "COMPLETED" ||
+          raw.status === "CANCELLED"
+        ? "CLOSED"
+        : "IN_REVIEW";
 
   const rawCampaignType = String(raw.campaignType || "PAID").toUpperCase();
   const campaignType: CampaignType = CAMPAIGN_TYPES.includes(
@@ -355,7 +371,7 @@ function normalizeCampaignRecord(
     targetCountryCode: String(raw.targetCountryCode || "TR"),
     targetCitySlug:
       typeof raw.targetCitySlug === "string" ? raw.targetCitySlug : undefined,
-    targetAudience: String(raw.targetAudience || "Türkiye geneli 18-35 yaş"),
+    targetAudience: String(raw.targetAudience || ""),
     requestedPlatforms:
       Array.isArray(raw.requestedPlatforms) && raw.requestedPlatforms.length > 0
         ? (raw.requestedPlatforms as SupportedPlatform[])
@@ -366,11 +382,11 @@ function normalizeCampaignRecord(
     categorySlug: String(raw.categorySlug || "guzellik"),
     budgetMinorUnits,
     currency: "TRY",
-    minFollowers: Number(raw.minFollowers ?? 5000),
+    minFollowers: Number(raw.minFollowers ?? 0),
     maxFollowers:
       typeof raw.maxFollowers === "number" ? raw.maxFollowers : undefined,
-    deliveryDeadline: String(raw.deliveryDeadline || "2026-12-31"),
-    applicationDeadline: String(raw.applicationDeadline || "2026-12-20"),
+    deliveryDeadline: String(raw.deliveryDeadline || ""),
+    applicationDeadline: String(raw.applicationDeadline || ""),
     requiresProductSampleShipping: Boolean(raw.requiresProductSampleShipping),
     usageRights: String(
       raw.usageRights || "30 gün organik marka kanalı paylaşımı"
@@ -547,41 +563,35 @@ async function withLivePackageStartingPrices(
   });
 }
 
-async function getMergedCreators(): Promise<{
-  creators: PublicCreatorProfile[];
-  firestoreCreatorIds: Set<string>;
-}> {
-  const base = marketplaceStore.searchCreators({ limit: 1000 }).items;
+/**
+ * Real creator profiles stored in Firestore. The bundled sample catalogue is
+ * never merged in: a sample profile must not be listed, opened or ordered as if
+ * it were a real person. Returns null when Firestore is unreachable.
+ */
+async function getAuthenticCreators(): Promise<PublicCreatorProfile[] | null> {
   const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
     "influnex_publicCreatorProfiles"
   );
-
-  if (!rawDocs) {
-    return { creators: base, firestoreCreatorIds: new Set() };
-  }
-
-  // When live Firestore is reachable, exclude synthetic cr_gen_* mass clones so brands see only real/curated profiles
-  const authenticBase = base.filter((c) => !c.id.startsWith("cr_gen_"));
-  const mergedByUsername = new Map<string, PublicCreatorProfile>();
-  for (const creator of authenticBase) {
-    mergedByUsername.set(creator.username.toLowerCase(), creator);
-  }
-
-  const firestoreCreators = await withLivePackageStartingPrices(
+  if (!rawDocs) return null;
+  return withLivePackageStartingPrices(
     rawDocs
       .map((raw) => normalizeCreatorRecord(raw))
-      .filter((creator): creator is PublicCreatorProfile => creator !== null)
+      .filter((creator): creator is PublicCreatorProfile => {
+        return creator !== null && !creator.id.startsWith("cr_gen_");
+      })
   );
-  const firestoreCreatorIds = new Set<string>();
-  for (const creator of firestoreCreators) {
-    firestoreCreatorIds.add(creator.id);
-    mergedByUsername.set(creator.username.toLowerCase(), creator);
-  }
+}
 
-  return {
-    creators: Array.from(mergedByUsername.values()),
-    firestoreCreatorIds,
-  };
+async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
+  const rawDocs =
+    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
+  if (!rawDocs) return [];
+  return rawDocs
+    .map((raw) => normalizeServiceRecord(raw))
+    .filter(
+      (service): service is CreatorServiceRecord =>
+        service !== null && service.isActive
+    );
 }
 
 function isShowcaseSeedWebsite(website: unknown): boolean {
@@ -589,25 +599,12 @@ function isShowcaseSeedWebsite(website: unknown): boolean {
   return site.includes("example.com") || site.includes(".example.");
 }
 
+/** Searches real Firestore profiles only; `authenticOnly` no longer changes the result. */
 export async function searchLiveCreators(
   filters: CreatorSearchFilters = {}
 ): Promise<{ items: PublicCreatorProfile[]; total: number }> {
-  let creators: PublicCreatorProfile[];
-  if (filters.authenticOnly) {
-    const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
-      "influnex_publicCreatorProfiles"
-    );
-    if (!rawDocs) return { items: [], total: 0 };
-    creators = await withLivePackageStartingPrices(
-      rawDocs
-        .map((raw) => normalizeCreatorRecord(raw))
-        .filter((creator): creator is PublicCreatorProfile => {
-          return creator !== null && !creator.id.startsWith("cr_gen_");
-        })
-    );
-  } else {
-    ({ creators } = await getMergedCreators());
-  }
+  const creators = await getAuthenticCreators();
+  if (!creators) return { items: [], total: 0 };
 
   let matchingServiceCreatorIds: Set<string> | undefined;
   if (filters.serviceTypeSlug) {
@@ -626,7 +623,7 @@ export async function resolveLiveCreatorByUsername(
   | { type: "NOT_FOUND" }
 > {
   const clean = slug.trim().toLowerCase();
-  const { creators } = await getMergedCreators();
+  const creators = (await getAuthenticCreators()) ?? [];
 
   for (const profile of creators) {
     if (
@@ -644,11 +641,12 @@ export async function resolveLiveCreatorByUsername(
       return { type: "REDIRECT_301", destinationUsername: profile.username };
     }
   }
-  return marketplaceStore.resolveCreatorByUsername(slug);
+  return { type: "NOT_FOUND" };
 }
 
 /**
- * Live discovery slug resolver extending `resolveDiscoverySlug` with real Firestore creator profiles.
+ * Live discovery slug resolver: static platform, country, city and category
+ * slugs first, then real Firestore creator profiles.
  */
 export async function resolveLiveDiscoverySlug(
   slug: string,
@@ -675,71 +673,45 @@ export async function resolveLiveDiscoverySlug(
       destinationPath: `${base}/${creatorRes.destinationUsername}`,
     };
   }
-  return staticResolved;
+  // The static resolver can still match a bundled sample profile; that is not a live page.
+  return { kind: "NOT_FOUND" };
 }
 
 export async function getLiveCreatorServices(
   creatorId: string
 ): Promise<CreatorServiceRecord[]> {
-  const baseServices = marketplaceStore.getCreatorServices(creatorId);
-  const rawDocs =
-    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
-  if (!rawDocs) return baseServices;
-
-  const byId = new Map<string, CreatorServiceRecord>();
-  for (const srv of baseServices) byId.set(srv.id, srv);
-  for (const raw of rawDocs) {
-    const norm = normalizeServiceRecord(raw);
-    if (norm && norm.creatorId === creatorId && norm.isActive) {
-      byId.set(norm.id, norm);
-    }
-  }
-  return Array.from(byId.values());
+  const services = await getAuthenticServices();
+  return services.filter((service) => service.creatorId === creatorId);
 }
 
 export async function getLiveServicesByTypeSlug(
   serviceTypeSlug: string
 ): Promise<CreatorServiceRecord[]> {
-  const baseServices = marketplaceStore.getServicesByTypeSlug(serviceTypeSlug);
-  const rawDocs =
-    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
-  if (!rawDocs) return baseServices;
-
-  const byId = new Map<string, CreatorServiceRecord>();
-  for (const srv of baseServices) byId.set(srv.id, srv);
-  for (const raw of rawDocs) {
-    const norm = normalizeServiceRecord(raw);
-    if (norm && norm.serviceTypeSlug === serviceTypeSlug && norm.isActive) {
-      byId.set(norm.id, norm);
-    }
-  }
-  return Array.from(byId.values());
+  const services = await getAuthenticServices();
+  return services.filter(
+    (service) => service.serviceTypeSlug === serviceTypeSlug
+  );
 }
 
-export async function getLiveOpenCampaigns(options?: {
+/** Open campaigns stored in Firestore. Seed campaigns are never shown as live ones. */
+export async function getLiveOpenCampaigns(_options?: {
   includeSeedFallback?: boolean;
 }): Promise<CampaignRecord[]> {
   const rawDocs =
     await fetchFirestoreDocs<Record<string, unknown>>("influnex_campaigns");
-  // When Firestore is reachable, show ONLY authentic Firestore campaigns (never .example.com seed data)
-  if (rawDocs !== null) {
-    return rawDocs
-      .map(normalizeCampaignRecord)
-      .filter(
-        (c): c is CampaignRecord =>
-          Boolean(
-            c &&
-              c.status === "OPEN" &&
-              !isShowcaseSeedWebsite(c.brandWebsite)
-          )
-      )
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-  }
-  if (options?.includeSeedFallback === false) return [];
-  return marketplaceStore.getOpenCampaigns();
+  if (rawDocs === null) return [];
+  return rawDocs
+    .map(normalizeCampaignRecord)
+    .filter(
+      (c): c is CampaignRecord =>
+        Boolean(
+          c && c.status === "OPEN" && !isShowcaseSeedWebsite(c.brandWebsite)
+        )
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
 }
 
 export async function getLiveCampaignById(
@@ -747,25 +719,18 @@ export async function getLiveCampaignById(
 ): Promise<CampaignRecord | undefined> {
   const rawDocs =
     await fetchFirestoreDocs<Record<string, unknown>>("influnex_campaigns");
-  if (rawDocs !== null) {
-    const match = rawDocs.map(normalizeCampaignRecord).find((c) => c?.id === id);
-    if (match) return match;
-  }
-  return marketplaceStore.getCampaignById(id);
+  if (rawDocs === null) return undefined;
+  return (
+    rawDocs.map(normalizeCampaignRecord).find((c) => c?.id === id) ?? undefined
+  );
 }
 
-/**
- * Sitemap profile feed: indexes live Firestore APPROVED profiles plus
- * non-synthetic verified creators without flooding Google with cr_gen_* clones.
- */
+/** Sitemap profile feed: approved real profiles that pass the quality score. */
 export async function getLiveIndexableCreatorProfiles(): Promise<
   PublicCreatorProfile[]
 > {
-  const { creators, firestoreCreatorIds } = await getMergedCreators();
+  const creators = (await getAuthenticCreators()) ?? [];
   return creators.filter(
-    (c) =>
-      c.status === "APPROVED" &&
-      c.qualityScore >= 70 &&
-      (firestoreCreatorIds.has(c.id) || !c.id.startsWith("cr_gen_"))
+    (c) => c.status === "APPROVED" && c.qualityScore >= 70
   );
 }

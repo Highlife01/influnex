@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import {
-  checkDuplicateBankRefInFirestore,
-  globalOrderEngine,
-  persistOrderAndEffects,
+  applyOrderTransition,
+  OrderConflictError,
+  OrderPersistenceError,
   resolveOrderEventsMerged,
   resolveOrderWithSync,
 } from "@/lib/orders/repository";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
   verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
@@ -94,44 +94,9 @@ export async function POST(
       return NextResponse.json({ error: "ORDER_NOT_FOUND" }, { status: 404 });
     }
 
-    if (
-      parsed.data.targetStatus === "PAID" &&
-      parsed.data.bankTransactionRef
-    ) {
-      const duplicateInDb = await checkDuplicateBankRefInFirestore(
-        parsed.data.bankTransactionRef,
-        order.id
-      );
-      if (duplicateInDb) {
-        return NextResponse.json(
-          {
-            error: `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${parsed.data.bankTransactionRef.trim().toUpperCase()}" başka bir siparişte kullanılmış.`,
-          },
-          { status: 409 }
-        );
-      }
-    }
+    const { order: updated } = await applyOrderTransition(order, parsed.data);
 
-    const prevEventCount = globalOrderEngine.getOrderEvents(order.id).length;
-    const prevLedgerCount = globalOrderEngine.ledger.getEntriesForOrder(order.id).length;
-
-    const updated = globalOrderEngine.transition({
-      ...parsed.data,
-      orderId: order.id,
-    });
-
-    const newEvents = globalOrderEngine.getOrderEvents(order.id).slice(prevEventCount);
-    const newLedgerEntries = globalOrderEngine.ledger
-      .getEntriesForOrder(order.id)
-      .slice(prevLedgerCount);
-
-    await persistOrderAndEffects({
-      order: updated,
-      events: newEvents,
-      ledgerEntries: newLedgerEntries,
-    });
-
-    appendApiMutationAuditLog({
+    await recordApiMutationAudit({
       endpoint: "/api/v1/orders/[id]",
       actorUid: guard.actorUid,
       actorRole: guard.actorRole,
@@ -149,6 +114,13 @@ export async function POST(
       events: mergedEvents,
     });
   } catch (err) {
+    if (err instanceof OrderConflictError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    if (err instanceof OrderPersistenceError) {
+      console.error("[ORDER_TRANSITION_PERSIST_FAILED]", err.cause);
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
     const message =
       err instanceof Error ? err.message : "ORDER_TRANSITION_ERROR";
     const status =

@@ -264,6 +264,42 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
       role: "ADMIN",
     };
 
+    // Orders are placed against real Firestore packages of an approved creator profile.
+    collections.set(
+      "influnex_publicCreatorProfiles",
+      new Map([
+        [
+          "cr_adana_guzellik_guldkoc",
+          {
+            id: "cr_adana_guzellik_guldkoc",
+            tenantId: "influnex",
+            username: "guldkoc",
+            status: "APPROVED",
+          },
+        ],
+      ])
+    );
+    collections.set(
+      "influnex_services",
+      new Map([
+        [
+          "srv_guldkoc_reels",
+          {
+            id: "srv_guldkoc_reels",
+            tenantId: "influnex",
+            creatorId: "cr_adana_guzellik_guldkoc",
+            creatorUsername: "guldkoc",
+            titleTr: "Instagram Reels Tanıtımı",
+            platform: "INSTAGRAM",
+            priceMinorUnits: 350_000,
+            deliveryDays: 3,
+            revisionCount: 2,
+            isActive: true,
+          },
+        ],
+      ])
+    );
+
     // 1. Advertiser creates direct service order
     verifyIdTokenMock.mockResolvedValueOnce(advToken);
     const createRes = await createOrderRoute(
@@ -281,7 +317,9 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
       status: string;
       snapshot: { grossAmountMinorUnits: number };
     };
-    expect(createdOrder.orderCode).toBe("INF-2026-000001");
+    expect(createdOrder.orderCode).toBe(
+      `INF-${new Date().getFullYear()}-000001`
+    );
     expect(collections.get("influnex_orders")?.has(createdOrder.id)).toBe(true);
 
     const transitionUrl = `https://www.influnex.com.tr/api/v1/orders/${createdOrder.id}`;

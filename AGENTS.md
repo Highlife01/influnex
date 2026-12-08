@@ -24,14 +24,16 @@ InfluNex, markaları influencer ve UGC içerik üreticileriyle buluşturan bir p
 
 - `npm run dev` önce `scripts/auto-pull.cjs` çalıştırır: çalışma ağacı temizse `git pull --rebase origin main` yapar.
 - Vitest `node` ortamında çalışır ve yalnızca `src/**/*.test.ts` ile `tests/**/*.test.ts` dosyalarını toplar. DOM veya bileşen testi altyapısı yoktur; arayüz davranışını tarayıcıda doğrulayın.
-- Playwright kendi sunucusunu başlatmaz. `PLAYWRIGHT_BASE_URL` verin ya da uygulamayı `localhost:3000` üzerinde önceden çalıştırın.
+- Playwright kendi sunucusunu başlatmaz. `PLAYWRIGHT_BASE_URL` verin ya da uygulamayı `localhost:3000` üzerinde önceden çalıştırın. Canlı Firestore verisi isteyen testler `E2E_LIVE_DATA=1` verilmedikçe atlanır.
+- API testlerinde bellek içi Firestore için `tests/helpers/fakeAdmin.ts` kullanın; davranışı saklanan belgeye bakarak doğrulayın.
 
 ## Dizin yapısı
 
 - `src/app/[locale]/` — `tr` ve `en` sayfaları. Paneller `(dashboard)` rota grubundadır: `/tr/yayinci/panel`, `/tr/reklamveren/panel`, `/tr/yonetim`. Giriş ve kayıt `(auth)` grubundadır.
 - `src/app/api/v1/` — REST uçları. Yazma işlemleri `src/lib/security/apiGuard.ts` ile kimlik ve rol doğrular.
 - `src/components/dashboard/` — `RoleDashboard.tsx` tüm panel durumunu ve kayıt fonksiyonlarını tutar; `CreatorStudioView`, `AdvertiserCockpitView` ve `Admin*Section` bileşenleri yalnızca sunum yapar.
-- `src/lib/data/liveStore.ts` — Firestore okumaları (koleksiyon başına 45 sn önbellek). `marketplaceStore.ts` paketle gelen örnek kataloğu tutar.
+- `src/lib/data/liveStore.ts` — Firestore okumaları (koleksiyon başına 45 sn önbellek). Canlı okumalar yalnızca Firestore'dan gelir. `marketplaceStore.ts` paketle gelen örnek kataloğu tutar; bu katalog canlı sayfalarda, API'lerde ve siparişte kullanılmaz.
+- `src/lib/orders/` — `stateMachine.ts` geçiş kurallarını, `repository.ts` Firestore'a yazımı yapar.
 - `src/lib/finance/` — komisyon hesabı (`commission.ts`) ve TL tutar girişi (`tlAmountInput.ts`).
 - `src/lib/validators/schemas.ts` — sunucu tarafı zod şemaları ve tutar sınırları.
 - `firestore.rules`, `storage.rules` — istemci yazma kuralları.
@@ -48,7 +50,7 @@ InfluNex, markaları influencer ve UGC içerik üreticileriyle buluşturan bir p
 
 ### Gerçek veri
 
-- Herkese açık sayfalar yalnızca Firestore'daki gerçek profilleri gösterir: `searchLiveCreators({ authenticOnly: true })`.
+- Herkese açık sayfalar yalnızca Firestore'daki gerçek profilleri gösterir: `searchLiveCreators(...)` örnek kataloğu hiçbir koşulda karıştırmaz.
 - Uydurma varsayılan değer yazmayın (fiyat, etkileşim oranı, puan, doğrulama rozeti). Bilinmeyen değer `0` veya `null` olur ve arayüz bunu "Fiyat eklenmedi" veya "—" olarak gösterir.
 - Bir yayıncının başlangıç fiyatı, en ucuz aktif paketinden türetilir (`liveStore.ts`).
 
@@ -57,6 +59,17 @@ InfluNex, markaları influencer ve UGC içerik üreticileriyle buluşturan bir p
 - Koleksiyonlar `influnex_` ön ekini taşır ve her belgede `tenantId: "influnex"` bulunur (`src/lib/firebase/isolation.ts`). Firestore kuralları bunu zorunlu kılar.
 - Kişisel veriler (IBAN, kimlik, telefon) herkese açık profil belgesine yazılmaz; `enforcePublicProfileDataIsolation` bunu denetler.
 - Sunucuda Firestore'a yazdıktan sonra `invalidateLiveStoreCache()` çağırın.
+- Firestore yazımı başarısız olursa hata dönün (`5xx`); hatayı yutup başarılı yanıt vermeyin.
+- Herkese açık profil belgesine (`influnex_publicCreatorProfiles`) istemciden yazılmaz; `/api/auth/profile` ve `/api/v1/creators/me` kullanılır.
+- Kullanıcı metni içeren JSON-LD'yi `<JsonLd>` bileşeniyle yazın; `JSON.stringify` çıktısını doğrudan `<script>` içine koymayın.
+- Başarılı her API yazma işlemini `recordApiMutationAudit` ile kaydedin.
+
+### Sipariş
+
+- İş akışındaki bir siparişin durumunu yalnızca `applyOrderTransition` (`src/lib/orders/repository.ts`) değiştirir; belgeye doğrudan `status` yazmayın. Yazım, siparişin okunduğu andaki durumda kalmış olması şartına bağlıdır. Yöneticinin elle girdiği kayıtlar (`sourceType: "ADMIN_MANUAL"`) yalnızca `/api/v1/admin/workspace` içinde, sırayla ilerler.
+- Sipariş kodu `allocateNextOrderCode()` ile alınır; istemcide veya bellekte üretilmez.
+- Banka ve hakediş referansları kullanıcının girdiği değerdir; yerine değer üretmeyin.
+- Sipariş silinmez; ödenmemiş sipariş `CANCELLED` olur.
 - `.env.local` ve `outreach/` (kişisel veri içerir) Git'e girmez. Gizli anahtar commit etmeyin.
 
 ### Dil ve commit
@@ -66,7 +79,7 @@ InfluNex, markaları influencer ve UGC içerik üreticileriyle buluşturan bir p
 
 ## Yayına alma
 
-GitHub Actions (`.github/workflows/ci-cd.yml`) yalnızca tip kontrolü, test ve derleme yapar. `main` dalına push yayına almaz.
+GitHub Actions (`.github/workflows/ci-cd.yml`) tip kontrolü, test, bağımlılık denetimi (`npm audit --omit=dev --audit-level=high`), derleme ve Playwright testlerini çalıştırır. `main` dalına push yayına almaz.
 
 ```powershell
 gcloud builds submit --config cloudbuild.yaml --project karacateknik-b202f .

@@ -62,6 +62,8 @@ export interface RealLedgerOrder {
   bankTransactionRef: string;
   state: "PAYMENT_PENDING" | "PAYMENT_REVIEW" | "PAID" | "COMPLETED" | "PAYOUT_COMPLETED";
   rawStatus?: OrderStatus;
+  /** True for orders driven by the order workflow, false for entries an admin recorded by hand. */
+  isWorkflowOrder?: boolean;
   revisionsUsed?: number;
   maxRevisions?: number;
   lastRevisionReason?: string;
@@ -190,6 +192,8 @@ export function safeCommissionBreakdown(amountMinorUnits: number) {
 export function normalizeRemoteOrders(
   docs: (Partial<RealLedgerOrder> & {
     status?: string;
+    advertiserId?: string;
+    creatorId?: string;
     advertiserBrandName?: string;
     creatorUsername?: string;
     publishedPostUrl?: string;
@@ -221,6 +225,8 @@ export function normalizeRemoteOrders(
           : 0)
     );
     const effectiveRaw = String(data.status || data.state || "PAYMENT_PENDING");
+    // A withdrawn or refunded order is closed; it must not reappear as an open payment.
+    if (effectiveRaw === "CANCELLED" || effectiveRaw === "REFUNDED") continue;
     const normalizedState: RealLedgerOrder["state"] =
       effectiveRaw === "PAYOUT_COMPLETED"
         ? "PAYOUT_COMPLETED"
@@ -231,7 +237,9 @@ export function normalizeRemoteOrders(
               effectiveRaw === "CONTENT_SUBMITTED" ||
               effectiveRaw === "REVISION_REQUESTED" ||
               effectiveRaw === "CONTENT_APPROVED" ||
-              effectiveRaw === "PUBLISHED"
+              effectiveRaw === "PUBLISHED" ||
+              effectiveRaw === "DISPUTED" ||
+              effectiveRaw === "REFUND_PENDING"
             ? "PAID"
             : effectiveRaw === "PAYMENT_REVIEW"
               ? "PAYMENT_REVIEW"
@@ -240,6 +248,9 @@ export function normalizeRemoteOrders(
     byCode.set(orderCode, {
       id: data.id,
       orderCode,
+      isWorkflowOrder: Boolean(
+        data.snapshot && data.advertiserId && data.creatorId
+      ),
       brandName,
       creatorName:
         data.creatorName ||
@@ -264,10 +275,24 @@ export function normalizeRemoteOrders(
       ),
       publishUrl:
         data.publishUrl || data.publishedPostUrl || data.submittedContentUrl,
-      createdAt: data.createdAt || "",
+      createdAt: formatOrderCreatedAt(data.createdAt || ""),
     });
   }
   return Array.from(byCode.values());
+}
+
+/** Server-written orders carry an ISO timestamp; show it the way hand-entered dates look. */
+function formatOrderCreatedAt(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return value;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString("tr-TR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function normalizeRemoteCampaigns(

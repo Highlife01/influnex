@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { searchLiveCreators } from "@/lib/data/liveStore";
 import { allowBrandScan } from "@/lib/brandScan/rateLimit";
+import { getClientRateKeys } from "@/lib/security/rateLimit";
 import {
   BrandScanError,
   scanBrandWebsite,
@@ -32,9 +33,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const ipKey =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowBrandScan(ipKey)) {
+  if (!allowBrandScan(getClientRateKeys(req))) {
     return NextResponse.json(
       {
         error:

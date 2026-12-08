@@ -4,12 +4,14 @@ import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
-  globalOrderEngine,
-  persistOrderAndEffects,
+  applyOrderTransition,
+  checkDuplicateBankRefInFirestore,
+  OrderConflictError,
+  OrderPersistenceError,
 } from "@/lib/orders/repository";
 import type { OrderRecord } from "@/lib/types/domain";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 
@@ -32,10 +34,30 @@ const OrderUserActionSchema = z.discriminatedUnion("action", [
       .string()
       .trim()
       .url("Geçerli bir HTTPS yayın veya teslim bağlantısı girin.")
+      .regex(/^https:\/\//i, "Geçerli bir HTTPS yayın veya teslim bağlantısı girin.")
       .max(500),
-    sponsorDisclosureConfirmed: z.boolean().default(true),
+    // The #reklam confirmation must be given explicitly; it is never assumed.
+    sponsorDisclosureConfirmed: z.boolean().default(false),
   }),
 ]);
+
+type OrderDoc = Record<string, unknown>;
+
+function conflict(error: string) {
+  return NextResponse.json({ error }, { status: 409 });
+}
+
+/** A document the 15-state machine can act on (as opposed to an admin bookkeeping entry). */
+function toEngineOrder(data: OrderDoc): OrderRecord | null {
+  if (!data.id || !data.snapshot || !data.advertiserId || !data.creatorId) {
+    return null;
+  }
+  return {
+    ...(data as unknown as OrderRecord),
+    revisionsUsed: Number(data.revisionsUsed ?? 0),
+    sponsorDisclosureTagVerified: Boolean(data.sponsorDisclosureTagVerified),
+  };
+}
 
 export async function POST(req: Request) {
   const guard = await verifyApiMutationRequest(req, {
@@ -68,36 +90,46 @@ export async function POST(req: Request) {
     const db = getInfluNexAdminServices().firestore;
     const ordersCol = db.collection("influnex_orders");
     const input = parsed.data;
+    const isParticipant = (data: OrderDoc) =>
+      guard.actorRole === "ADMIN" ||
+      data.advertiserId === guard.actorUid ||
+      data.creatorId === guard.actorUid;
 
-    // Locate order by doc ID or orderCode field
+    // Locate the order by document ID, then by order code among the caller's own orders.
     let targetDocRef = ordersCol.doc(input.orderCode);
     let targetSnap = await targetDocRef.get();
     if (!targetSnap.exists) {
       const byCodeSnap = await ordersCol
         .where("orderCode", "==", input.orderCode)
         .get();
-      if (byCodeSnap.empty) {
-        return NextResponse.json(
-          { error: "Sipariş bulunamadı." },
-          { status: 404 }
-        );
-      }
-      const matchedDoc = byCodeSnap.docs[0];
+      const candidates = byCodeSnap.docs.filter((d) =>
+        isParticipant(d.data() as OrderDoc)
+      );
+      const matchedDoc = candidates[0];
       if (!matchedDoc) {
         return NextResponse.json(
           { error: "Sipariş bulunamadı." },
           { status: 404 }
         );
       }
+      if (candidates.length > 1) {
+        return conflict(
+          `${input.orderCode} kodu birden fazla kayıtta bulunuyor. Lütfen yöneticiye bildirin.`
+        );
+      }
       targetSnap = matchedDoc;
       targetDocRef = ordersCol.doc(matchedDoc.id);
     }
 
-    const orderData = targetSnap.data() as Record<string, unknown>;
+    const orderData = targetSnap.data() as OrderDoc;
     if (orderData.tenantId && orderData.tenantId !== INFLUNEX_TENANT_ID) {
       return NextResponse.json({ error: "ORDER_NOT_FOUND" }, { status: 404 });
     }
 
+    const currentStatus = String(
+      orderData.status || orderData.state || "PAYMENT_PENDING"
+    );
+    const engineOrder = toEngineOrder(orderData);
     const now = new Date().toISOString();
 
     if (input.action === "SUBMIT_BANK_REF") {
@@ -111,74 +143,45 @@ export async function POST(req: Request) {
         );
       }
 
-      // Check duplicate bankTransactionRef across orders
-      const cleanRef = input.bankTransactionRef.trim();
-      const dupSnap = await ordersCol
-        .where("bankTransactionRef", "==", cleanRef)
-        .get();
-      const usedElsewhere = dupSnap.docs.some((d) => d.id !== targetSnap.id);
-      if (usedElsewhere) {
-        return NextResponse.json(
-          {
-            error: `"${cleanRef}" banka işlem referansı başka bir siparişte kullanılmış.`,
-          },
-          { status: 409 }
+      // A payment reference belongs to an unpaid order only; it can never rewind a later stage.
+      const awaitingPayment =
+        currentStatus === "PAYMENT_PENDING" ||
+        (currentStatus === "PAYMENT_REVIEW" && !orderData.bankTransactionRef);
+      if (!awaitingPayment) {
+        return conflict(
+          "Bu sipariş için ödeme bildirimi zaten yapılmış veya sipariş ödeme aşamasını geçmiş."
         );
       }
 
-      await targetDocRef.set(
-        {
-          bankTransactionRef: cleanRef,
-          status: "PAYMENT_REVIEW",
-          state: "PAYMENT_REVIEW",
-          updatedAt: now,
-        },
-        { merge: true }
-      );
-
-      if (
-        orderData.id &&
-        orderData.snapshot &&
-        guard.actorRole === "ADVERTISER" &&
-        orderData.status === "PAYMENT_PENDING"
-      ) {
-        const hydrated = {
-          ...(orderData as unknown as OrderRecord),
-          revisionsUsed: Number(orderData.revisionsUsed ?? 0),
-          sponsorDisclosureTagVerified: Boolean(
-            orderData.sponsorDisclosureTagVerified
-          ),
-        };
-        globalOrderEngine.hydrateOrder(hydrated, true);
-        const prevEventCount = globalOrderEngine.getOrderEvents(hydrated.id).length;
-        try {
-          const transitioned = globalOrderEngine.transition({
-            orderId: hydrated.id,
-            actorId: guard.actorUid,
-            actorRole: "ADVERTISER",
-            targetStatus: "PAYMENT_REVIEW",
-            reason: `Banka havalesi / FAST dekont referansı bildirildi: ${cleanRef}`,
-            receiptFilePath:
-              typeof orderData.receiptFilePath === "string" &&
-              orderData.receiptFilePath.startsWith("influnex/private/receipts/")
-                ? orderData.receiptFilePath
-                : `influnex/private/receipts/${hydrated.advertiserId}/${hydrated.orderCode}-bankref.txt`,
-            bankTransactionRef: cleanRef,
-          });
-          transitioned.bankTransactionRef = cleanRef;
-          await persistOrderAndEffects({
-            order: transitioned,
-            events: globalOrderEngine
-              .getOrderEvents(hydrated.id)
-              .slice(prevEventCount),
-          });
-        } catch {
-          // Direct Firestore update above already saved PAYMENT_REVIEW ref
-        }
+      const cleanRef = input.bankTransactionRef.trim().toUpperCase();
+      if (await checkDuplicateBankRefInFirestore(cleanRef, targetSnap.id)) {
+        return conflict(
+          `"${cleanRef}" banka işlem referansı başka bir siparişte kullanılmış.`
+        );
       }
-      invalidateLiveStoreCache("influnex_orders");
 
-      appendApiMutationAuditLog({
+      if (engineOrder && currentStatus === "PAYMENT_PENDING") {
+        await applyOrderTransition(engineOrder, {
+          actorId: engineOrder.advertiserId,
+          actorRole: "ADVERTISER",
+          targetStatus: "PAYMENT_REVIEW",
+          reason: `Banka havalesi / FAST dekont referansı bildirildi: ${cleanRef}`,
+          bankTransactionRef: cleanRef,
+        });
+      } else {
+        await targetDocRef.set(
+          {
+            bankTransactionRef: cleanRef,
+            status: "PAYMENT_REVIEW",
+            state: "PAYMENT_REVIEW",
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+        invalidateLiveStoreCache("influnex_orders");
+      }
+
+      await recordApiMutationAudit({
         endpoint: "/api/v1/orders/user-action",
         actorUid: guard.actorUid,
         actorRole: guard.actorRole,
@@ -189,11 +192,14 @@ export async function POST(req: Request) {
       return NextResponse.json({
         ok: true,
         orderCode: input.orderCode,
+        bankTransactionRef: cleanRef,
         state: "PAYMENT_REVIEW",
+        status: "PAYMENT_REVIEW",
       });
     }
 
-    // SUBMIT_CREATOR_DELIVERY
+    // SUBMIT_CREATOR_DELIVERY: the creator reports the live post. This is the
+    // PUBLISHED step of the workflow; the brand or an admin completes the order.
     if (
       guard.actorRole !== "ADMIN" &&
       orderData.creatorId !== guard.actorUid
@@ -209,23 +215,27 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+    if (!engineOrder) {
+      return conflict(
+        "Bu sipariş kaydı için teslim onayı yönetici tarafından yapılır."
+      );
+    }
+    if (currentStatus !== "CONTENT_APPROVED") {
+      return conflict(
+        "Yayın bağlantısı, marka taslağı onayladıktan sonra gönderilebilir."
+      );
+    }
 
-    await targetDocRef.set(
-      {
-        publishUrl: input.publishUrl,
-        publishedPostUrl: input.publishUrl,
-        submittedContentUrl: input.publishUrl,
-        adDisclosureVerified: true,
-        sponsorDisclosureConfirmed: true,
-        status: "COMPLETED",
-        state: "COMPLETED",
-        updatedAt: now,
-      },
-      { merge: true }
-    );
-    invalidateLiveStoreCache("influnex_orders");
+    const { order: published } = await applyOrderTransition(engineOrder, {
+      actorId: engineOrder.creatorId,
+      actorRole: "CREATOR",
+      targetStatus: "PUBLISHED",
+      reason: "Canlı yayın bağlantısı #reklam etiketi onayıyla gönderildi.",
+      publishedPostUrl: input.publishUrl,
+      sponsorDisclosureConfirmed: true,
+    });
 
-    appendApiMutationAuditLog({
+    await recordApiMutationAudit({
       endpoint: "/api/v1/orders/user-action",
       actorUid: guard.actorUid,
       actorRole: guard.actorRole,
@@ -236,16 +246,24 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       orderCode: input.orderCode,
-      state: "COMPLETED",
+      state: "PAID",
+      status: published.status,
     });
   } catch (error) {
+    if (error instanceof OrderConflictError) {
+      return conflict(error.message);
+    }
+    if (error instanceof OrderPersistenceError) {
+      console.error("[ORDER_USER_ACTION_PERSIST_FAILED]", error.cause);
+      return NextResponse.json({ error: error.message }, { status: 503 });
+    }
+    // Engine guards describe a rejected step in a bracketed code.
+    if (error instanceof Error && error.message.startsWith("[")) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    console.error("[ORDER_USER_ACTION_FAILED]", error);
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Sipariş güncellenirken sunucu hatası oluştu.",
-      },
+      { error: "Sipariş güncellenirken sunucu hatası oluştu." },
       { status: 500 }
     );
   }

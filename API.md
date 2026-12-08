@@ -11,14 +11,24 @@ Tüm uç noktalar JSON döndürür, Zod ile doğrulanır ve `Cache-Control: no-s
 | `GET` | `/api/v1/categories` | Public | 25 kategori ve SEO metadata listesi |
 | `GET` | `/api/v1/campaigns` | Public | Açık reklam kampanyaları listesi |
 | `POST` | `/api/v1/campaigns` | Advertiser | Yeni reklam kampanyası oluşturma (Zod doğrulamalı) |
-| `POST` | `/api/v1/proposals` | Creator | Kampanyaya fiyat (kuruş), teslim süresi ve açıklama ile teklif verme |
-| `POST` | `/api/v1/orders` | Advertiser | Doğrudan hizmet satın alma veya teklif kabulü ile güvenli sipariş oluşturma (`INF-2026-XXXXXX`) |
+| `POST` | `/api/v1/proposals` | Creator | Kampanyaya fiyat (kuruş), teslim süresi ve açıklama ile teklif verme. Teklif, yayıncının onaylı profilindeki kullanıcı adıyla imzalanır; istemcinin gönderdiği ad kullanılmaz |
+| `POST` | `/api/v1/orders` | Advertiser | Doğrudan hizmet satın alma veya teklif kabulü ile sipariş oluşturma. Kod Firestore sayacından gelir (`INF-YYYY-XXXXXX`). Yalnızca Firestore'daki, onaylı bir profile ait aktif paket sipariş edilebilir; bir teklif yalnızca bir kez siparişe dönüşür |
 | `GET` | `/api/v1/orders/:id` | Participant / Admin | Sipariş detayı, %15 komisyon / %85 hakediş dökümü ve state machine geçmişi |
-| `POST` | `/api/v1/orders/:id` | Participant / Admin | Yetkili state machine geçişi (dekont yükleme, ödeme onayı, içerik teslimi, revizyon, tamamlama) |
+| `POST` | `/api/v1/orders/:id` | Participant / Admin | Yetkili state machine geçişi (ödeme bildirimi, ödeme onayı, içerik teslimi, revizyon, tamamlama, hakediş) |
+| `POST` | `/api/v1/orders/user-action` | Participant / Admin | `SUBMIT_BANK_REF`: marka, ödenmemiş siparişe banka işlem referansı bildirir. `SUBMIT_CREATOR_DELIVERY`: yayıncı, onaylanmış içeriğin canlı bağlantısını bildirir (`PUBLISHED`); siparişi marka veya yönetici tamamlar |
+| `GET` / `POST` | `/api/v1/admin/workspace` | Admin | Yönetim paneli verisi ve işlemleri. Elle girilen sipariş kaydının kodunu sunucu verir ve durum yalnızca bir sonraki adıma ilerler; `DELETE_ORDER` ödenmemiş siparişi iptal eder, kaydı silmez |
+| `POST` | `/api/auth/profile` | Oturum sahibi | Rol ve hesap eşitleme; yayıncı için başlangıç profilini oluşturur |
 | `POST` | `/api/v1/recommendations` | Public / Advertiser | Doğal dil sorgusuyla gerçek platform verileri üzerinden açıklamalı AI influencer önerisi |
 | `POST` | `/api/v1/campaigns/ai-draft` | Advertiser | SSRF korumalı marka URL ve bütçe analiziyle AI kampanya taslağı oluşturma |
 | `GET` | `/api/v1/openapi` | Public | OpenAPI 3.1.0 JSON spesifikasyonu |
 | `POST` | `/api/v1/firmanex/webhook` | Signed Partner | Firmanex işletmelerinin kullanıcı onaylı kampanya ve hesap bağlantısı |
+
+### Yazma uçlarının ortak davranışı
+
+- Kimlik, `Authorization: Bearer <Firebase ID token>` ile doğrulanır. Hız sınırı hem ağ adresine hem doğrulanmış hesaba uygulanır.
+- `409`: istek, kaydın şu anki durumuyla çelişiyor (sipariş başka bir işlemle değişmiş, teklif zaten kabul edilmiş, banka referansı başka siparişte kullanılmış, adım atlanmak isteniyor).
+- `503`: Firestore yazımı başarısız oldu ve hiçbir şey kaydedilmedi; istek aynen tekrarlanabilir. Yazılamayan bir işlem için `2xx` dönülmez.
+- Başarılı her yazma `influnex_adminAuditLogs` koleksiyonuna kaydedilir.
 
 ## 2. Gelecek CLI ve MCP Araç Eşlemesi
 

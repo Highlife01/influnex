@@ -1,7 +1,8 @@
 /**
  * API MUTATION SECURITY GUARD (Audit P0-1 & P1-5)
  * Enforces Role-Based Access Control (RBAC) via verified Firebase ID Tokens,
- * Origin/CSRF verification, sliding-window rate limiting, and append-only audit logging.
+ * Origin/CSRF verification, per-address and per-account rate limiting, and append-only
+ * audit logging persisted to `influnex_adminAuditLogs`.
  */
 
 import type { UserRole } from "../types/domain";
@@ -11,6 +12,12 @@ import {
   FirebaseAdminConfigurationError,
   getInfluNexAdminServices,
 } from "../firebase/admin";
+import { INFLUNEX_TENANT_ID } from "../firebase/isolation";
+import {
+  allowClientRequest,
+  createRateLimiter,
+  getClientRateKeys,
+} from "./rateLimit";
 
 export interface ApiMutationAuditRecord {
   id: string;
@@ -28,6 +35,7 @@ export type ApiMutationVerification =
       allowed: true;
       actorUid: string;
       actorRole: UserRole;
+      emailVerified: boolean;
     }
   | {
       allowed: false;
@@ -35,11 +43,13 @@ export type ApiMutationVerification =
       error: string;
     };
 
-const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+const RATE_WINDOW_MS = 60_000;
+const MAX_IN_MEMORY_AUDIT_ENTRIES = 200;
+const mutationLimiter = createRateLimiter();
 const mutationAuditTrail: ApiMutationAuditRecord[] = [];
 
 export function resetApiRateLimitBuckets(): void {
-  rateLimitBuckets.clear();
+  mutationLimiter.reset();
 }
 
 /** Verifies a signed Firebase ID token from Authorization Bearer header without running CSRF Origin or rate-limit mutation checks. */
@@ -140,6 +150,7 @@ export async function verifyApiTokenRequest(
     allowed: true,
     actorUid,
     actorRole,
+    emailVerified: decodedToken.email_verified === true,
   };
 }
 
@@ -171,29 +182,43 @@ export async function verifyApiMutationRequest(
     }
   }
 
-  // 2. Sliding-window rate limiting
-  const ipKey =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const bucketKey = `${options.endpoint}:${ipKey}`;
-  const now = Date.now();
+  // 2. Rate limit by network address before spending work on token verification
   const limit = options.maxRequestsPerMinute ?? 30;
-  const current = rateLimitBuckets.get(bucketKey);
-
-  if (!current || now > current.resetAt) {
-    rateLimitBuckets.set(bucketKey, { count: 1, resetAt: now + 60_000 });
-  } else {
-    current.count += 1;
-    if (current.count > limit) {
-      return {
-        allowed: false,
-        status: 429,
-        error: "RATE_LIMIT_EXCEEDED",
-      };
-    }
+  const rateLimited: ApiMutationVerification = {
+    allowed: false,
+    status: 429,
+    error: "RATE_LIMIT_EXCEEDED",
+  };
+  if (
+    !allowClientRequest(
+      mutationLimiter,
+      options.endpoint,
+      getClientRateKeys(req),
+      limit,
+      RATE_WINDOW_MS
+    )
+  ) {
+    return rateLimited;
   }
 
   // 3. Require signed Firebase ID token (Never trust unverified x-actor-uid headers)
-  return verifyApiTokenRequest(req, { allowedRoles: options.allowedRoles });
+  const verification = await verifyApiTokenRequest(req, {
+    allowedRoles: options.allowedRoles,
+  });
+  if (!verification.allowed) return verification;
+
+  // 4. Rate limit by verified account, which a forged address header cannot change
+  if (
+    !mutationLimiter.allow(
+      `${options.endpoint}:uid:${verification.actorUid}`,
+      limit,
+      RATE_WINDOW_MS
+    )
+  ) {
+    return rateLimited;
+  }
+
+  return verification;
 }
 
 export function appendApiMutationAuditLog(params: {
@@ -205,7 +230,7 @@ export function appendApiMutationAuditLog(params: {
   metadata?: Record<string, unknown>;
 }): ApiMutationAuditRecord {
   const entry: ApiMutationAuditRecord = {
-    id: `aud_${Date.now()}_${mutationAuditTrail.length + 1}`,
+    id: `aud_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
     endpoint: params.endpoint,
     actorUid: params.actorUid,
     actorRole: params.actorRole,
@@ -215,6 +240,41 @@ export function appendApiMutationAuditLog(params: {
     metadata: redactSensitiveLogData(params.metadata || {}),
   };
   mutationAuditTrail.push(Object.freeze(entry));
+  if (mutationAuditTrail.length > MAX_IN_MEMORY_AUDIT_ENTRIES) {
+    mutationAuditTrail.splice(
+      0,
+      mutationAuditTrail.length - MAX_IN_MEMORY_AUDIT_ENTRIES
+    );
+  }
+  return entry;
+}
+
+/**
+ * Records a mutation in the durable audit log. A failed audit write is logged
+ * but never fails the request whose mutation has already been committed.
+ */
+export async function recordApiMutationAudit(
+  params: Parameters<typeof appendApiMutationAuditLog>[0]
+): Promise<ApiMutationAuditRecord> {
+  const entry = appendApiMutationAuditLog(params);
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection !== "function") return entry;
+    await db
+      .collection("influnex_adminAuditLogs")
+      .doc(entry.id)
+      .set({
+        ...entry,
+        // JSON round trip drops undefined values, which Firestore rejects.
+        metadata: JSON.parse(JSON.stringify(entry.metadata)) as Record<
+          string,
+          unknown
+        >,
+        tenantId: INFLUNEX_TENANT_ID,
+      });
+  } catch (error) {
+    console.error("[API_AUDIT_PERSIST_FAILED]", entry.action, error);
+  }
   return entry;
 }
 

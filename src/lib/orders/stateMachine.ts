@@ -131,7 +131,7 @@ export class OrderStateMachineEngine {
     this.ledger = ledger || new ImmutableFinancialLedger();
   }
 
-  public generateOrderCode(year = 2026): string {
+  public generateOrderCode(year = new Date().getFullYear()): string {
     this.sequenceCounter += 1;
     return `INF-${year}-${String(this.sequenceCounter).padStart(6, "0")}`;
   }
@@ -166,7 +166,7 @@ export class OrderStateMachineEngine {
       "TRY"
     );
     const now = new Date().toISOString();
-    const orderCode = input.orderCode || this.generateOrderCode(2026);
+    const orderCode = input.orderCode || this.generateOrderCode();
     const id = input.id || `ord_${this.sequenceCounter}`;
 
     const order: OrderRecord = {
@@ -239,6 +239,12 @@ export class OrderStateMachineEngine {
     }
   }
 
+  /** Drops an order that could not be persisted so it never lingers as an in-memory ghost. */
+  public removeOrder(orderId: string): void {
+    this.orders.delete(orderId);
+    this.events = this.events.filter((e) => e.orderId !== orderId);
+  }
+
   public getAllOrders(): OrderRecord[] {
     return Array.from(this.orders.values());
   }
@@ -248,10 +254,12 @@ export class OrderStateMachineEngine {
   }
 
   public transition(req: TransitionRequest): OrderRecord {
-    const order = this.orders.get(req.orderId);
-    if (!order) {
+    const stored = this.orders.get(req.orderId);
+    if (!stored) {
       throw new Error(`[ORDER_NOT_FOUND] Order ${req.orderId} does not exist.`);
     }
+    // Work on a copy: a guard that throws must leave the stored order untouched.
+    const order: OrderRecord = { ...stored };
 
     // 1. Verify Ownership / Role authorization
     if (
@@ -283,22 +291,52 @@ export class OrderStateMachineEngine {
     }
 
     // 2. Domain-Specific Guard Checks per Target State
+    if (
+      req.targetStatus === "PAYOUT_COMPLETED" &&
+      (!req.payoutTransactionRef || req.payoutTransactionRef.trim().length < 4)
+    ) {
+      throw new Error(
+        "[PAYOUT_REF_REQUIRED] Bank payout transaction reference is required to mark payout as completed."
+      );
+    }
+    if (req.targetStatus === "REFUNDED" && !req.bankTransactionRef) {
+      throw new Error("[REFUND_REF_REQUIRED] Refund bank reference ID is required.");
+    }
+
     if (req.targetStatus === "PAYMENT_REVIEW") {
-      if (!req.receiptFilePath || !req.receiptFilePath.startsWith("influnex/private/receipts/")) {
+      // Payment evidence is an uploaded receipt, a declared bank reference, or both.
+      const hasReceipt = Boolean(
+        req.receiptFilePath?.startsWith("influnex/private/receipts/")
+      );
+      const declaredRef = (req.bankTransactionRef ?? "").trim().toUpperCase();
+      if (!hasReceipt && declaredRef.length < 4) {
         throw new Error(
-          "[RECEIPT_REQUIRED] Isolated private receipt file path is required to submit payment for review."
+          "[RECEIPT_REQUIRED] A private receipt file path or a bank transaction reference is required to submit payment for review."
         );
       }
-      order.receiptFilePath = req.receiptFilePath;
+      if (declaredRef.length >= 4) {
+        const existingOrderForRef = this.usedBankTransactionRefs.get(declaredRef);
+        if (existingOrderForRef && existingOrderForRef !== order.id) {
+          throw new Error(
+            `[DUPLICATE_BANK_TRANSFER_REF] Bank transaction reference "${declaredRef}" was already used for order ${existingOrderForRef}.`
+          );
+        }
+        this.usedBankTransactionRefs.set(declaredRef, order.id);
+        order.bankTransactionRef = declaredRef;
+      }
+      if (hasReceipt) order.receiptFilePath = req.receiptFilePath;
     }
 
     if (req.targetStatus === "PAID") {
-      if (!req.bankTransactionRef || req.bankTransactionRef.trim().length < 4) {
+      // The admin confirms the reference the brand declared, or enters the one seen at the bank.
+      const normalizedRef = (req.bankTransactionRef ?? order.bankTransactionRef ?? "")
+        .trim()
+        .toUpperCase();
+      if (normalizedRef.length < 4) {
         throw new Error(
           "[BANK_REF_REQUIRED] Bank transaction reference number is required for admin payment approval."
         );
       }
-      const normalizedRef = req.bankTransactionRef.trim().toUpperCase();
       const existingOrderForRef = this.usedBankTransactionRefs.get(normalizedRef);
       if (existingOrderForRef && existingOrderForRef !== order.id) {
         throw new Error(
@@ -386,6 +424,7 @@ export class OrderStateMachineEngine {
     const previousStatus = order.status;
     order.status = req.targetStatus;
     order.updatedAt = new Date().toISOString();
+    this.orders.set(order.id, order);
 
     this.recordEvent({
       order,
@@ -435,12 +474,7 @@ export class OrderStateMachineEngine {
       });
     }
 
-    if (req.targetStatus === "PAYOUT_COMPLETED") {
-      if (!req.payoutTransactionRef || req.payoutTransactionRef.trim().length < 4) {
-        throw new Error(
-          "[PAYOUT_REF_REQUIRED] Bank payout transaction reference is required to mark payout as completed."
-        );
-      }
+    if (req.targetStatus === "PAYOUT_COMPLETED" && req.payoutTransactionRef) {
       order.payoutTransactionRef = req.payoutTransactionRef.trim().toUpperCase();
       this.ledger.appendEntry({
         orderId: order.id,
@@ -457,10 +491,7 @@ export class OrderStateMachineEngine {
       });
     }
 
-    if (req.targetStatus === "REFUNDED") {
-      if (!req.bankTransactionRef) {
-        throw new Error("[REFUND_REF_REQUIRED] Refund bank reference ID is required.");
-      }
+    if (req.targetStatus === "REFUNDED" && req.bankTransactionRef) {
       this.ledger.appendEntry({
         orderId: order.id,
         orderCode: order.orderCode,
