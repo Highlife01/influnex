@@ -446,4 +446,100 @@ describe("Phase A Upgrades: Creator Profile Security, Live Showcase Authenticity
     const live = await searchLiveCreators({ authenticOnly: true });
     expect(live.items.find((c) => c.username === "stalesilindi")?.startingPriceMinorUnits).toBe(0);
   });
+
+  it("preserves socialLinks (Instagram + TikTok) across Firestore liveStore normalization and /api/v1/creators/me updates", async () => {
+    collectionGetMock.mockImplementation(async (name: string) =>
+      name === "influnex_services"
+        ? { docs: [] }
+        : {
+            docs: [
+              {
+                id: "cr_adana_guzellik_guldkoc",
+                data: () => ({
+                  id: "cr_adana_guzellik_guldkoc",
+                  tenantId: "influnex",
+                  username: "guldkoc",
+                  displayName: "Gül Koç",
+                  citySlug: "adana",
+                  cityNameTr: "Adana",
+                  categorySlugs: ["guzellik"],
+                  platforms: ["INSTAGRAM", "TIKTOK", "UGC"],
+                  primaryPlatform: "INSTAGRAM",
+                  socialProfileUrl: "https://www.instagram.com/guldkoc/",
+                  socialLinks: {
+                    INSTAGRAM: "https://www.instagram.com/guldkoc/",
+                    TIKTOK: "https://www.tiktok.com/@guldkoc",
+                  },
+                  status: "APPROVED",
+                }),
+              },
+            ],
+          }
+    );
+
+    const tiktokCreators = await searchLiveCreators({
+      platform: "TIKTOK",
+      authenticOnly: true,
+    });
+    const gul = tiktokCreators.items.find((c) => c.username === "guldkoc");
+    expect(gul?.socialLinks).toEqual({
+      INSTAGRAM: "https://www.instagram.com/guldkoc/",
+      TIKTOK: "https://www.tiktok.com/@guldkoc",
+    });
+
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "creator_tiktok_1",
+      email: "tiktok@example.com",
+      email_verified: true,
+      role: "CREATOR",
+    });
+    whereGetMock.mockResolvedValue({ docs: [] });
+    docGetMock.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({
+        username: "guldkoc-test",
+        platforms: ["INSTAGRAM"],
+        socialLinks: {
+          INSTAGRAM: "https://www.instagram.com/guldkoc-test/",
+        },
+      }),
+    });
+    getUserMock.mockResolvedValueOnce({ photoURL: null });
+    docSetMock.mockResolvedValue(undefined);
+
+    const saveRes = await upsertOwnProfile(
+      new Request("https://www.influnex.com.tr/api/v1/creators/me", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer creator-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: "Gül Koç Test",
+          username: "guldkoc-test",
+          citySlug: "adana",
+          cityNameTr: "Adana",
+          categorySlug: "guzellik-kozmetik",
+          platform: "INSTAGRAM",
+          followers: 10398,
+          socialUrl: "https://www.instagram.com/guldkoc-test/",
+          tiktokUrl: "https://www.tiktok.com/@guldkoc-test",
+        }),
+      })
+    );
+    expect(saveRes.status).toBe(200);
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_publicCreatorProfiles",
+      "creator_tiktok_1",
+      expect.objectContaining({
+        platforms: expect.arrayContaining(["INSTAGRAM", "TIKTOK"]),
+        socialLinks: {
+          INSTAGRAM: "https://www.instagram.com/guldkoc-test/",
+          TIKTOK: "https://www.tiktok.com/@guldkoc-test",
+        },
+      }),
+      { merge: true }
+    );
+  });
 });

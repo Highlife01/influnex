@@ -93,6 +93,10 @@ export interface CreatorServiceRecord {
   updatedAt: string;
 }
 
+export type CreatorSocialLinks = Partial<
+  Record<Exclude<SupportedPlatform, "UGC">, string>
+>;
+
 export interface PublicCreatorProfile {
   id: string;
   tenantId: "influnex";
@@ -100,6 +104,7 @@ export interface PublicCreatorProfile {
   previousUsernames: string[];
   displayName: string;
   socialProfileUrl?: string;
+  socialLinks?: CreatorSocialLinks;
   isInfluencerLeader?: boolean;
   leaderTitleTr?: string;
   leaderTitleEn?: string;

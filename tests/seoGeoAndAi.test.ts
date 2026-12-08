@@ -16,6 +16,10 @@ import {
   getCategoryNameBySlug,
   resolveDiscoverySlug,
 } from "@/lib/seo/routeRegistry";
+import {
+  getPlatformContentActionLabel,
+  resolveCreatorSocialLinks,
+} from "@/lib/social/creatorSocialLinks";
 
 describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () => {
   it("provides 1,000 approved public creator profiles and 1,000 outreach directory records without fake emails", () => {
@@ -95,6 +99,29 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
       expect(guldkocResolved.profile.displayName).toBe("Gül Koç");
       expect(guldkocResolved.profile.citySlug).toBe("adana");
       expect(guldkocResolved.profile.isInfluencerLeader).toBe(true);
+      expect(guldkocResolved.profile.platforms).toContain("TIKTOK");
+      expect(guldkocResolved.profile.socialLinks).toEqual({
+        INSTAGRAM: "https://www.instagram.com/guldkoc/",
+        TIKTOK: "https://www.tiktok.com/@guldkoc",
+      });
+      const socialButtons = resolveCreatorSocialLinks(guldkocResolved.profile);
+      expect(socialButtons.map((s) => s.url)).toEqual([
+        "https://www.instagram.com/guldkoc/",
+        "https://www.tiktok.com/@guldkoc",
+      ]);
+      expect(socialButtons[1]?.label).toBe("TikTok (@guldkoc)");
+      expect(getPlatformContentActionLabel("TIKTOK", "tr")).toBe(
+        "TikTok'ta İncele ↗"
+      );
+      const gulJsonLd = buildCreatorProfileJsonLd(
+        guldkocResolved.profile,
+        marketplaceStore.getCreatorServices(guldkocResolved.profile.id),
+        "tr"
+      );
+      expect(gulJsonLd.mainEntity.sameAs).toEqual([
+        "https://www.instagram.com/guldkoc/",
+        "https://www.tiktok.com/@guldkoc",
+      ]);
       expect(
         marketplaceStore.getCreatorServices(guldkocResolved.profile.id)
       ).toHaveLength(3);

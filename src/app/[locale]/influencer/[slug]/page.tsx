@@ -34,6 +34,10 @@ import {
   getCategoryNameBySlug,
 } from "@/lib/seo/routeRegistry";
 import { JsonLd } from "@/components/JsonLd";
+import {
+  getPlatformContentActionLabel,
+  resolveCreatorSocialLinks,
+} from "@/lib/social/creatorSocialLinks";
 
 export const dynamic = "force-dynamic";
 
@@ -306,16 +310,17 @@ export default async function DynamicSlugPage({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {creator.socialProfileUrl ? (
+                {resolveCreatorSocialLinks(creator).map((social) => (
                   <a
-                    href={creator.socialProfileUrl}
+                    key={social.platform}
+                    href={social.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-xl border border-pink-200 bg-pink-50 px-4 py-2.5 text-sm font-bold text-pink-800 hover:bg-pink-100"
+                    className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition ${social.buttonClassName}`}
                   >
-                    Instagram (@{creator.username}) ↗
+                    {social.label} ↗
                   </a>
-                ) : null}
+                ))}
                 <Link
                   href={`/${locale}/reklamveren/panel?creator=${encodeURIComponent(creator.username)}${services[0] ? `&serviceId=${encodeURIComponent(services[0].id)}&serviceTitle=${encodeURIComponent(services[0].titleTr)}&priceTl=${Math.round(services[0].priceMinorUnits / 100)}` : ""}`}
                   className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-700"
@@ -544,9 +549,7 @@ export default async function DynamicSlugPage({
                         rel="noopener noreferrer"
                         className="mt-3 inline-flex items-center text-xs font-bold text-indigo-600 hover:text-indigo-800"
                       >
-                        {locale === "tr"
-                          ? "Instagram'da İncele ↗"
-                          : "View on Instagram ↗"}
+                        {getPlatformContentActionLabel(item.platform, locale)}
                       </a>
                     ) : null}
                   </div>

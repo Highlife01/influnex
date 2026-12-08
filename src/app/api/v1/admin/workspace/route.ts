@@ -6,6 +6,7 @@ import {
   enforcePublicProfileDataIsolation,
   INFLUNEX_TENANT_ID,
 } from "@/lib/firebase/isolation";
+import { normalizeCreatorSocialLinks } from "@/lib/social/creatorSocialLinks";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
@@ -38,6 +39,13 @@ const CreatorInputSchema = z.object({
   displayName: z.string().trim().min(2).max(120),
   username: z.string().regex(/^[a-z0-9-]+$/).min(3).max(60),
   socialProfileUrl: z.string().url().optional(),
+  socialLinks: z
+    .object({
+      INSTAGRAM: z.string().url().optional(),
+      TIKTOK: z.string().url().optional(),
+      YOUTUBE: z.string().url().optional(),
+    })
+    .optional(),
   citySlug: z.string().regex(/^[a-z0-9-]+$/),
   cityNameTr: z.string().min(2).max(60),
   categorySlugs: z.array(z.string().min(2).max(60)).min(1),
@@ -254,12 +262,18 @@ export async function POST(req: Request) {
       enforcePublicProfileDataIsolation(
         data.creator as unknown as Record<string, unknown>
       );
+      const normalizedSocialLinks = normalizeCreatorSocialLinks(
+        data.creator.socialLinks,
+        data.creator.socialProfileUrl,
+        data.creator.primaryPlatform
+      );
       await db
         .collection("influnex_publicCreatorProfiles")
         .doc(data.creator.id)
         .set(
           {
             ...data.creator,
+            ...(normalizedSocialLinks ? { socialLinks: normalizedSocialLinks } : {}),
             tenantId: INFLUNEX_TENANT_ID,
             countryCode: "TR",
             spokenLanguages: ["tr"],
@@ -272,7 +286,9 @@ export async function POST(req: Request) {
               emailVerified: false,
               phoneVerified: false,
               identityVerified: false,
-              socialVerified: Boolean(data.creator.socialProfileUrl),
+              socialVerified: Boolean(
+                data.creator.socialProfileUrl || normalizedSocialLinks
+              ),
             },
             updatedBy: guard.actorUid,
             updatedAt: now,

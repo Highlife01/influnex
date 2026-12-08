@@ -10,6 +10,7 @@ import type {
   PublicCreatorProfile,
   SupportedLocale,
 } from "../types/domain";
+import { resolveCreatorSocialLinks } from "../social/creatorSocialLinks";
 import { SITE_BASE_URL } from "./routeRegistry";
 
 const JSON_LD_ESCAPES: Record<string, string> = {
@@ -89,6 +90,7 @@ export function buildCreatorProfileJsonLd(
     locale === "tr"
       ? `${SITE_BASE_URL}/tr/influencer/${profile.username}`
       : `${SITE_BASE_URL}/en/creators/${profile.username}`;
+  const sameAsUrls = resolveCreatorSocialLinks(profile).map((link) => link.url);
 
   return {
     "@context": "https://schema.org",
@@ -109,6 +111,7 @@ export function buildCreatorProfileJsonLd(
         addressCountry: profile.countryCode,
       },
       knowsLanguage: profile.spokenLanguages,
+      ...(sameAsUrls.length > 0 ? { sameAs: sameAsUrls } : {}),
       url: profileUrl,
     },
   };

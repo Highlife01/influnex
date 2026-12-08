@@ -14,6 +14,10 @@ import {
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
+import {
+  normalizeCreatorSocialLinks,
+  sanitizeSocialUrl,
+} from "@/lib/social/creatorSocialLinks";
 
 export const runtime = "nodejs";
 
@@ -33,6 +37,7 @@ const OwnCreatorProfileSchema = z.object({
   platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
   followers: z.number().int().min(0).max(100_000_000),
   socialUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  tiktokUrl: z.string().trim().max(400).optional().or(z.literal("")),
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
   startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
@@ -178,10 +183,30 @@ export async function POST(req: Request) {
     );
     const cityNameTr = cityObj?.nameTr || input.cityNameTr;
     const catLabelTr = catObj?.nameTr || "Dijital İçerik";
-    const cleanSocialUrl =
-      input.socialUrl && /^https?:\/\//i.test(input.socialUrl)
-        ? input.socialUrl
-        : "";
+    const cleanSocialUrl = sanitizeSocialUrl(input.socialUrl) || "";
+    const cleanTiktokUrl = sanitizeSocialUrl(input.tiktokUrl);
+    const baseSocialLinks: Record<string, unknown> =
+      existingData.socialLinks && typeof existingData.socialLinks === "object"
+        ? { ...(existingData.socialLinks as Record<string, unknown>) }
+        : {};
+    if (input.tiktokUrl !== undefined) {
+      if (cleanTiktokUrl) baseSocialLinks.TIKTOK = cleanTiktokUrl;
+      else delete baseSocialLinks.TIKTOK;
+    }
+    const mergedSocialLinks = normalizeCreatorSocialLinks(
+      baseSocialLinks,
+      cleanSocialUrl || undefined,
+      input.platform
+    );
+    const mergedPlatforms = Array.from(
+      new Set([
+        ...(input.platform === "UGC" ? ["UGC", "INSTAGRAM"] : [input.platform]),
+        ...(mergedSocialLinks?.TIKTOK ? ["TIKTOK"] : []),
+        ...(Array.isArray(existingData.platforms)
+          ? existingData.platforms.map((p) => String(p).toUpperCase())
+          : []),
+      ])
+    );
 
     const now = new Date().toISOString();
     const servicesCol = services.firestore.collection("influnex_services");
@@ -227,8 +252,7 @@ export async function POST(req: Request) {
       citySlug: cityObj?.slug || input.citySlug,
       cityNameTr,
       categorySlugs: [catObj?.slugTr || input.categorySlug],
-      platforms:
-        input.platform === "UGC" ? ["UGC", "INSTAGRAM"] : [input.platform],
+      platforms: mergedPlatforms,
       primaryPlatform: input.platform,
       totalFollowers: input.followers,
       averageEngagementRate:
@@ -248,6 +272,7 @@ export async function POST(req: Request) {
         input.bio ||
         `${input.displayName} (@${cleanUsername}) — ${cityNameTr} merkezli ${catLabelTr.toLowerCase()} içerik üreticisi.`,
       ...(cleanSocialUrl ? { socialProfileUrl: cleanSocialUrl } : {}),
+      ...(mergedSocialLinks ? { socialLinks: mergedSocialLinks } : {}),
       offersUgc:
         input.platform === "UGC" || Boolean(existingData.offersUgc),
       metricVerificationSource:

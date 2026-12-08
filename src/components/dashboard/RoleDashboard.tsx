@@ -138,6 +138,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       platform: "INSTAGRAM",
       followers: 0,
       socialUrl: "",
+      tiktokUrl: "",
       bio: "",
       isPublished: false,
     });
@@ -402,6 +403,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           ) as RealCreatorServiceItem["platform"],
           followers: Number(p.totalFollowers || 0),
           socialUrl: String(p.socialProfileUrl || ""),
+          tiktokUrl:
+            p.socialLinks &&
+            typeof p.socialLinks === "object" &&
+            typeof (p.socialLinks as Record<string, unknown>).TIKTOK === "string"
+              ? String((p.socialLinks as Record<string, unknown>).TIKTOK)
+              : "",
           bio: String(p.bioTr || ""),
           avatarUrl:
             typeof p.avatarUrl === "string" && p.avatarUrl
@@ -436,6 +443,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               : "INSTAGRAM",
           followers: 0,
           socialUrl: "",
+          tiktokUrl: "",
           bio: "",
           avatarUrl: activeUser.photoURL || "",
           isPublished: false,
@@ -699,6 +707,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           platform: ownCreatorProfile.platform,
           followers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
           socialUrl: ownCreatorProfile.socialUrl.trim(),
+          tiktokUrl: (ownCreatorProfile.tiktokUrl || "").trim(),
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
           ...(creatorServices.length > 0
@@ -1014,10 +1023,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           displayName: updated.name,
           username: updated.username,
           socialProfileUrl: updated.socialUrl || undefined,
+          ...(updated.socialLinks ? { socialLinks: updated.socialLinks } : {}),
           citySlug: resolveCitySlugFromName(updated.city),
           cityNameTr: updated.city,
           categorySlugs: [resolveCategorySlugFromName(updated.category)],
-          platforms: [updated.platform],
+          platforms:
+            updated.platforms && updated.platforms.length > 0
+              ? updated.platforms
+              : [updated.platform],
           primaryPlatform: updated.platform,
           totalFollowers: updated.followers,
           averageEngagementRate: updated.erPercent,

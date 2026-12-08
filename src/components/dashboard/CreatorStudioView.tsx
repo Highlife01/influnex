@@ -36,6 +36,7 @@ export interface CreatorProfileDraft {
   platform: RealCreatorServiceItem["platform"];
   followers: number;
   socialUrl: string;
+  tiktokUrl?: string;
   bio: string;
   avatarUrl?: string;
   isPublished: boolean;
@@ -443,7 +444,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
             <div className="sm:col-span-1">
               <label htmlFor="prof-social" className="block font-bold text-slate-700">
-                Sosyal Medya Linki
+                Ana Sosyal Medya Linki
               </label>
               <input
                 id="prof-social"
@@ -460,7 +461,26 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-tiktok" className="block font-bold text-slate-700">
+                TikTok Linki (Opsiyonel)
+              </label>
+              <input
+                id="prof-tiktok"
+                type="url"
+                value={props.creatorProfile.tiktokUrl || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    tiktokUrl: e.target.value,
+                  })
+                }
+                placeholder="https://www.tiktok.com/@kullaniciadin"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
               <label htmlFor="prof-bio" className="block font-bold text-slate-700">
                 Kısa Tanıtım &amp; İş Birliği Özeti
               </label>

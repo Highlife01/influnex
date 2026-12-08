@@ -37,11 +37,17 @@ export interface RealCreatorItem {
   city: string;
   category: string;
   platform: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC";
+  platforms?: ("INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC")[];
   followers: number;
   erPercent: number;
   isLeader: boolean;
   email: string;
   socialUrl: string;
+  socialLinks?: {
+    INSTAGRAM?: string;
+    TIKTOK?: string;
+    YOUTUBE?: string;
+  };
   status: "APPROVED" | "PENDING_REVIEW";
 }
 
@@ -118,11 +124,16 @@ export const VERIFIED_REAL_CREATORS: RealCreatorItem[] = [
     city: "Adana",
     category: "Güzellik & Kozmetik",
     platform: "INSTAGRAM",
+    platforms: ["INSTAGRAM", "TIKTOK", "UGC"],
     followers: 10398,
     erPercent: 5.8,
     isLeader: true,
     email: "",
     socialUrl: "https://www.instagram.com/guldkoc/",
+    socialLinks: {
+      INSTAGRAM: "https://www.instagram.com/guldkoc/",
+      TIKTOK: "https://www.tiktok.com/@guldkoc",
+    },
     status: "APPROVED",
   },
 ];
@@ -318,10 +329,12 @@ export function mergeRemoteCreators(
     displayName?: string;
     cityNameTr?: string;
     primaryPlatform?: string;
+    platforms?: string[];
     totalFollowers?: number;
     averageEngagementRate?: number;
     isInfluencerLeader?: boolean;
     socialProfileUrl?: string;
+    socialLinks?: Record<string, string>;
     categorySlugs?: string[];
   })[],
   privateEmails: Record<string, string> = {}
@@ -353,11 +366,17 @@ export function mergeRemoteCreators(
         platform: (data.platform ||
           data.primaryPlatform ||
           "INSTAGRAM") as RealCreatorItem["platform"],
+        ...(Array.isArray(data.platforms) && data.platforms.length > 0
+          ? {
+              platforms: data.platforms as RealCreatorItem["platforms"],
+            }
+          : {}),
         followers: Number(data.followers ?? data.totalFollowers ?? 0),
         erPercent: Number(data.erPercent ?? data.averageEngagementRate ?? 0),
         isLeader: Boolean(data.isLeader ?? data.isInfluencerLeader),
         email: privateEmails[data.id] || "",
         socialUrl: data.socialUrl || data.socialProfileUrl || "",
+        ...(data.socialLinks ? { socialLinks: data.socialLinks } : {}),
         status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",
       });
     }

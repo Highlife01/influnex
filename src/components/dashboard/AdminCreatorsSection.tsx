@@ -169,7 +169,7 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-indigo-600">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-indigo-600">
                       <a
                         href={cr.socialUrl}
                         target="_blank"
@@ -178,9 +178,21 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                       >
                         {cr.handle} ↗
                       </a>
+                      {cr.socialLinks?.TIKTOK ? (
+                        <a
+                          href={cr.socialLinks.TIKTOK}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono font-bold text-slate-900 hover:underline"
+                        >
+                          TikTok ↗
+                        </a>
+                      ) : null}
                       <span className="text-slate-400">•</span>
                       <span className="font-semibold text-slate-600">
-                        {cr.platform}
+                        {cr.platforms?.length
+                          ? cr.platforms.join(" • ")
+                          : cr.platform}
                       </span>
                     </div>
                   </td>
