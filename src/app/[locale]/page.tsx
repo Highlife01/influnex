@@ -42,6 +42,7 @@ import {
   buildOrganizationAndWebsiteJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -147,14 +148,8 @@ export default async function HomePage({
 
   return (
     <div className="bg-white text-slate-900">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
+      <JsonLd data={orgJsonLd} />
+      <JsonLd data={faqJsonLd} />
 
       {/* 1. CLEAN, WELCOMING HERO */}
       <section className="border-b border-slate-200 bg-gradient-to-b from-indigo-50/50 via-white to-white py-12 sm:py-16">

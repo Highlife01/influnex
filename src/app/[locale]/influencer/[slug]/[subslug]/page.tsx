@@ -19,6 +19,7 @@ import {
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
 import type { SupportedPlatform } from "@/lib/types/domain";
+import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -142,14 +143,8 @@ export default async function CityAndCategoryCombinationPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLd data={collectionJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
@@ -250,11 +245,8 @@ export default async function CityAndCategoryCombinationPage({
       </div>
 
       {/* Programmatic FAQ JSON-LD & Accordion */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(
-            buildFaqJsonLd([
+      <JsonLd
+        data={buildFaqJsonLd([
               {
                 question: `${city.nameTr} ${subTitle} influencer iş birliği nasıl yapılır?`,
                 answer: `${city.nameTr} ilindeki onaylı ${subTitle.toLowerCase()} içerik üreticilerinin paketlerini karşılaştırıp doğrudan sipariş oluşturabilir veya ücretsiz kampanya ilanı açabilirsiniz.`,
@@ -263,9 +255,7 @@ export default async function CityAndCategoryCombinationPage({
                 question: `${city.nameTr} ${subTitle} reklam fiyatları ne kadar?`,
                 answer: `Fiyatı yayıncı belirler. Marka bu paket bedelini öder, üzerine ek fatura gelmez. İş tamamlanınca yayıncı bedelin %85'ini alır.`,
               },
-            ])
-          ),
-        }}
+            ])}
       />
     </div>
   );

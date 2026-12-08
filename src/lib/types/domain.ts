@@ -184,10 +184,66 @@ export interface CityRecord {
   descriptionEn: string;
 }
 
+export const CAMPAIGN_TYPES = [
+  "PAID",
+  "UGC",
+  "HYBRID",
+  "PRODUCT",
+  "AFFILIATE",
+  "EXPERIENCE",
+] as const;
+
+export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
+
+export const CAMPAIGN_TYPE_LABELS: Record<
+  CampaignType,
+  { tr: string; en: string; hintTr: string; hintEn: string }
+> = {
+  PAID: {
+    tr: "Ücretli Sponsorluk",
+    en: "Paid Sponsorship",
+    hintTr: "Üretici kanalında paylaşım + belirlenen sabit ücret",
+    hintEn: "Creator channel post + fixed fee",
+  },
+  UGC: {
+    tr: "UGC (Marka Reklam Videosu)",
+    en: "UGC Ad Video",
+    hintTr: "Üretici kendi hesabında paylaşmaz; ham/montajlı video markaya teslim edilir",
+    hintEn: "Delivered to brand for paid ads / organic without creator post",
+  },
+  HYBRID: {
+    tr: "Hibrit (Ürün + Ücret)",
+    en: "Hybrid (Product + Fee)",
+    hintTr: "Ürün gönderimi ve nakit iş birliği ücreti bir arada",
+    hintEn: "Product gifting plus cash fee",
+  },
+  PRODUCT: {
+    tr: "PR / Ürün Karşılığı",
+    en: "PR Gifting / Barter",
+    hintTr: "Ücretsiz ürün/set karşılığı paylaşım veya değerlendirme",
+    hintEn: "Product/kit gifting collaboration",
+  },
+  AFFILIATE: {
+    tr: "Satış Ortaklığı (Affiliate)",
+    en: "Affiliate Commission",
+    hintTr: "Garantili taban bütçe + satış başına yüzdelik komisyon",
+    hintEn: "Base fee plus per-sale affiliate percentage",
+  },
+  EXPERIENCE: {
+    tr: "Deneyim / Mekan Daveti",
+    en: "Experience / Hospitality",
+    hintTr: "Otel, restoran, etkinlik veya deneyim ağırlaması karşılığı içerik",
+    hintEn: "Hosted stay, venue, or live event experience",
+  },
+};
+
 export interface CampaignRecord {
   id: string;
   tenantId: "influnex";
   advertiserId: string;
+  campaignType?: CampaignType;
+  productDetails?: string;
+  affiliateCommissionPercent?: number;
   title: string;
   brandName: string;
   brandWebsite?: string;
@@ -284,6 +340,7 @@ export interface OrderRecord {
   status: OrderStatus;
   snapshot: OrderSnapshot;
   revisionsUsed: number;
+  lastRevisionReason?: string;
   submittedContentUrl?: string;
   submittedContentNotes?: string;
   publishedPostUrl?: string;

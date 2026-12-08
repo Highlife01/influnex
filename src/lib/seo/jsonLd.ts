@@ -12,6 +12,26 @@ import type {
 } from "../types/domain";
 import { SITE_BASE_URL } from "./routeRegistry";
 
+const JSON_LD_ESCAPES: Record<string, string> = {
+  "<": "\\u003c",
+  ">": "\\u003e",
+  "&": "\\u0026",
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+};
+
+/**
+ * Serializes JSON-LD for an inline script tag. Profile text is user-controlled,
+ * so "<" must be escaped or a bio containing "</script>" would end the tag and
+ * run as markup. The escapes are valid JSON and parse back to the same value.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(
+    /[<>&\u2028\u2029]/g,
+    (char) => JSON_LD_ESCAPES[char] ?? char
+  );
+}
+
 export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
   return {
     "@context": "https://schema.org",

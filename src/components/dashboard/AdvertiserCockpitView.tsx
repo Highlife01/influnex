@@ -7,12 +7,20 @@ import {
   CheckCircle2,
   Compass,
   CreditCard,
+  FileText,
   Megaphone,
+  RotateCcw,
   Send,
   Sparkles,
 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
+import {
+  CAMPAIGN_TYPES,
+  CAMPAIGN_TYPE_LABELS,
+  type CampaignType,
+  type OrderStatus,
+} from "@/lib/types/domain";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import type {
   RealCampaignItem,
@@ -46,6 +54,12 @@ interface AdvertiserCockpitViewProps {
   setAdvPlatform: (v: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC") => void;
   advCategorySlug: string;
   setAdvCategorySlug: (v: string) => void;
+  advCampaignType: CampaignType;
+  setAdvCampaignType: (v: CampaignType) => void;
+  advProductDetails: string;
+  setAdvProductDetails: (v: string) => void;
+  advAffiliatePercent: number;
+  setAdvAffiliatePercent: (v: number) => void;
   advAiResult: Record<string, unknown> | null;
   advPublishing: boolean;
   advStatusNotice: string;
@@ -57,13 +71,39 @@ interface AdvertiserCockpitViewProps {
   onCreateDirectServiceOrder: (brandName: string) => Promise<void>;
   onAcceptProposalOrder: (proposal: RealProposalItem) => Promise<void>;
   onSubmitOrderBankRef: (orderCode: string, bankRef: string) => Promise<void>;
+  onOrderTransition: (
+    order: RealLedgerOrder,
+    targetStatus: OrderStatus,
+    reason: string,
+    extra?: Record<string, unknown>
+  ) => Promise<void>;
+  onOpenOrderContract: (order: RealLedgerOrder) => Promise<void>;
 }
+
+const ADV_ORDER_STATUS_LABELS: Record<string, string> = {
+  PAYMENT_PENDING: "Ödeme / Dekont Bekleniyor",
+  PAYMENT_REVIEW: "Dekont İncelemede",
+  PAID: "Ödeme Güvencede — Çekim Başlatılabilir",
+  IN_PROGRESS: "Üretici Çekimde",
+  CONTENT_SUBMITTED: "Taslak Yüklendi — Onayınız Bekleniyor",
+  REVISION_REQUESTED: "Revizyon İsteniyor",
+  CONTENT_APPROVED: "Taslak Onaylandı — Canlı Yayın Bekleniyor",
+  PUBLISHED: "Canlı Yayın Paylaşıldı — Son Onay Bekleniyor",
+  COMPLETED: "Tamamlandı (%85 Hakediş Açıldı)",
+  PAYOUT_PENDING: "Tamamlandı (%85 Ödeme Kuyruğunda)",
+  PAYOUT_COMPLETED: "%85 Hakediş Ödendi",
+  DISPUTED: "Uyuşmazlık İncelemesinde",
+  CANCELLED: "İptal Edildi",
+};
 
 export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
   const [orderBrandInput, setOrderBrandInput] = useState(props.advBrandName);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [bankRefInputs, setBankRefInputs] = useState<Record<string, string>>({});
   const [bankRefBusyCode, setBankRefBusyCode] = useState("");
+  const [revisionInputs, setRevisionInputs] = useState<Record<string, string>>({});
+  const [disputeInputs, setDisputeInputs] = useState<Record<string, string>>({});
+  const [actionBusyCode, setActionBusyCode] = useState("");
 
   async function handleDirectOrderSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -87,6 +127,20 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
       setBankRefInputs((prev) => ({ ...prev, [orderCode]: "" }));
     } finally {
       setBankRefBusyCode("");
+    }
+  }
+
+  async function handleOrderAction(
+    order: RealLedgerOrder,
+    targetStatus: OrderStatus,
+    reason: string,
+    extra?: Record<string, unknown>
+  ) {
+    setActionBusyCode(order.orderCode);
+    try {
+      await props.onOrderTransition(order, targetStatus, reason, extra);
+    } finally {
+      setActionBusyCode("");
     }
   }
 
@@ -309,7 +363,10 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
               htmlFor="adv-budget"
               className="block font-bold text-slate-700"
             >
-              Kampanya Bütçesi (TL)
+              {props.advCampaignType === "PRODUCT" ||
+              props.advCampaignType === "EXPERIENCE"
+                ? "Ürün / Deneyim Değeri (TL)"
+                : "Kampanya Bütçesi (TL)"}
             </label>
             <TlAmountInput
               id="adv-budget"
@@ -320,6 +377,84 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
             />
           </div>
+
+          <div>
+            <label
+              htmlFor="adv-campaign-type"
+              className="block font-bold text-slate-700"
+            >
+              Kampanya Modeli
+            </label>
+            <select
+              id="adv-campaign-type"
+              value={props.advCampaignType}
+              onChange={(e) =>
+                props.setAdvCampaignType(e.target.value as CampaignType)
+              }
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+            >
+              {CAMPAIGN_TYPES.map((ct) => (
+                <option key={ct} value={ct}>
+                  {CAMPAIGN_TYPE_LABELS[ct].tr}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {CAMPAIGN_TYPE_LABELS[props.advCampaignType].hintTr}
+            </p>
+          </div>
+
+          {(props.advCampaignType === "PRODUCT" ||
+            props.advCampaignType === "HYBRID" ||
+            props.advCampaignType === "EXPERIENCE") && (
+            <div>
+              <label
+                htmlFor="adv-product-details"
+                className="block font-bold text-slate-700"
+              >
+                {props.advCampaignType === "EXPERIENCE"
+                  ? "Mekan / Etkinlik Deneyimi Detayı"
+                  : "Gönderilecek PR Ürün / Set Detayı"}
+              </label>
+              <input
+                id="adv-product-details"
+                type="text"
+                maxLength={500}
+                value={props.advProductDetails}
+                onChange={(e) => props.setAdvProductDetails(e.target.value)}
+                placeholder={
+                  props.advCampaignType === "EXPERIENCE"
+                    ? "Örn: 2 kişilik akşam yemeği veya 1 gece konaklama..."
+                    : "Örn: C Vitamini + Güneş Kremi 3'lü Hediye Seti"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+          )}
+
+          {props.advCampaignType === "AFFILIATE" && (
+            <div>
+              <label
+                htmlFor="adv-affiliate-percent"
+                className="block font-bold text-slate-700"
+              >
+                Satış Komisyon Oranı (%)
+              </label>
+              <input
+                id="adv-affiliate-percent"
+                type="number"
+                min={1}
+                max={60}
+                value={props.advAffiliatePercent}
+                onChange={(e) =>
+                  props.setAdvAffiliatePercent(
+                    Math.max(1, Math.min(60, Number(e.target.value) || 10))
+                  )
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+          )}
 
           <div>
             <label
@@ -517,90 +652,254 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
           </p>
         ) : (
           <div className="mt-4 space-y-3">
-            {props.ledgerOrders.map((ord) => (
-              <div
-                key={ord.orderCode}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <strong className="font-mono text-sm text-indigo-950">
-                      {ord.orderCode}
-                    </strong>{" "}
-                    <span className="text-slate-600">
-                      • {ord.brandName} → {ord.creatorName}
-                    </span>
-                    <p className="mt-0.5 font-semibold text-slate-800">
-                      {ord.serviceTitle} —{" "}
-                      <strong>{ord.grossTl.toLocaleString("tr-TR")} TL</strong>
-                    </p>
+            {props.ledgerOrders.map((ord) => {
+              const effStatus = ord.rawStatus || ord.state;
+              const maxRev = ord.maxRevisions ?? 2;
+              const usedRev = ord.revisionsUsed ?? 0;
+              const isBusy = actionBusyCode === ord.orderCode;
+              const liveLink =
+                ord.publishedPostUrl ||
+                (effStatus === "PUBLISHED" ||
+                effStatus === "COMPLETED" ||
+                effStatus === "PAYOUT_PENDING" ||
+                effStatus === "PAYOUT_COMPLETED"
+                  ? ord.publishUrl
+                  : undefined);
+
+              return (
+                <div
+                  key={ord.orderCode}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong className="font-mono text-sm text-indigo-950">
+                        {ord.orderCode}
+                      </strong>{" "}
+                      <span className="text-slate-600">
+                        • {ord.brandName} → {ord.creatorName}
+                      </span>
+                      <p className="mt-0.5 font-semibold text-slate-800">
+                        {ord.serviceTitle} —{" "}
+                        <strong>{ord.grossTl.toLocaleString("tr-TR")} TL</strong>{" "}
+                        <span className="text-slate-500">
+                          • Revizyon: {usedRev}/{maxRev}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void props.onOpenOrderContract(ord)}
+                        className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-100"
+                      >
+                        <FileText size={13} />
+                        Sözleşme / PDF
+                      </button>
+                      <span className="rounded-full bg-indigo-100 px-3 py-1 font-extrabold text-indigo-900">
+                        {ADV_ORDER_STATUS_LABELS[effStatus] || effStatus}
+                      </span>
+                    </div>
                   </div>
-                  <span className="rounded-full bg-indigo-100 px-3 py-1 font-extrabold text-indigo-900">
-                    {ord.state === "PAYMENT_PENDING"
-                      ? "Ödeme / Dekont Bekleniyor"
-                      : ord.state === "PAYMENT_REVIEW"
-                        ? "Dekont İncelemede"
-                        : ord.state === "PAID"
-                          ? "Ödeme Bloke Güvencede"
-                          : ord.state === "COMPLETED"
-                            ? "Teslim Edildi / Tamamlandı"
-                            : "Hakediş Ödendi"}
-                  </span>
+
+                  {ord.submittedContentUrl ? (
+                    <div className="mt-2.5 rounded-xl border border-indigo-200 bg-white px-3 py-2.5">
+                      <p className="font-bold text-indigo-950">
+                        Taslak İçerik Önizlemesi:{" "}
+                        <a
+                          href={ord.submittedContentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                        >
+                          {ord.submittedContentUrl}
+                        </a>
+                      </p>
+                      {ord.submittedContentNotes ? (
+                        <p className="mt-1 text-slate-600">
+                          Üretici Notu: {ord.submittedContentNotes}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {liveLink ? (
+                    <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 font-bold text-emerald-900">
+                      ✓ Canlı Yayın Bağlantısı ({ord.adDisclosureVerified ? "#reklam Onaylı" : "Paylaşıldı"}):{" "}
+                      <a
+                        href={liveLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline"
+                      >
+                        {liveLink}
+                      </a>
+                    </p>
+                  ) : null}
+
+                  {effStatus === "CONTENT_SUBMITTED" ? (
+                    <div className="mt-3 space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-indigo-950">
+                          Üreticinin taslak videosunu inceleyip onaylayın veya revizyon isteyin:
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleOrderAction(
+                              ord,
+                              "CONTENT_APPROVED",
+                              "Marka taslak içeriği onayladı; canlı yayın bekleniyor."
+                            )
+                          }
+                          className="rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          {isBusy ? "İşleniyor..." : "Taslağı Onayla → Yayına Al"}
+                        </button>
+                      </div>
+                      {usedRev < maxRev ? (
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            value={revisionInputs[ord.orderCode] || ""}
+                            onChange={(e) =>
+                              setRevisionInputs((prev) => ({
+                                ...prev,
+                                [ord.orderCode]: e.target.value,
+                              }))
+                            }
+                            placeholder={`Revizyon talebi yazın (${maxRev - usedRev} hak kaldı)...`}
+                            className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              isBusy ||
+                              (revisionInputs[ord.orderCode] || "").trim().length < 3
+                            }
+                            onClick={() =>
+                              void handleOrderAction(
+                                ord,
+                                "REVISION_REQUESTED",
+                                (revisionInputs[ord.orderCode] || "").trim()
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-100 px-3.5 py-1.5 font-bold text-amber-950 hover:bg-amber-200 disabled:opacity-50"
+                          >
+                            <RotateCcw size={13} />
+                            Revizyon İste ({usedRev}/{maxRev})
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] font-semibold text-amber-800">
+                          Sözleşmedeki azami revizyon hakkı ({maxRev}) kullanıldı.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {effStatus === "PUBLISHED" ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3">
+                      <span className="font-bold text-emerald-950">
+                        Canlı paylaşım ve #reklam etiketi uygunsa siparişi tamamlayıp %85 üretici hakedişini açın.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleOrderAction(
+                            ord,
+                            "COMPLETED",
+                            "Marka canlı yayını onayladı; %85 hakediş ödeme kuyruğuna alındı."
+                          )
+                        }
+                        className="rounded-xl bg-emerald-600 px-4 py-2 font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {isBusy
+                          ? "Tamamlanıyor..."
+                          : "İçeriği Onayla & %85 Hakedişi Aç ✓"}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {(effStatus === "PAID" ||
+                    effStatus === "IN_PROGRESS" ||
+                    effStatus === "CONTENT_SUBMITTED" ||
+                    effStatus === "REVISION_REQUESTED") && (
+                    <div className="mt-2.5 flex flex-col gap-2 border-t border-slate-200 pt-2.5 sm:flex-row">
+                      <input
+                        type="text"
+                        value={disputeInputs[ord.orderCode] || ""}
+                        onChange={(e) =>
+                          setDisputeInputs((prev) => ({
+                            ...prev,
+                            [ord.orderCode]: e.target.value,
+                          }))
+                        }
+                        placeholder="Sorun varsa uyuşmazlık nedeni yazın (en az 5 karakter)..."
+                        className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          isBusy ||
+                          (disputeInputs[ord.orderCode] || "").trim().length < 5
+                        }
+                        onClick={() =>
+                          void handleOrderAction(
+                            ord,
+                            "DISPUTED",
+                            (disputeInputs[ord.orderCode] || "").trim()
+                          )
+                        }
+                        className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        Uyuşmazlık Bildir
+                      </button>
+                    </div>
+                  )}
+
+                  {!ord.bankTransactionRef ? (
+                    <form
+                      onSubmit={(e) => void handleBankRefForm(e, ord.orderCode)}
+                      className="mt-3 flex flex-col gap-2 sm:flex-row"
+                    >
+                      <input
+                        type="text"
+                        required
+                        minLength={4}
+                        value={bankRefInputs[ord.orderCode] || ""}
+                        onChange={(e) =>
+                          setBankRefInputs((prev) => ({
+                            ...prev,
+                            [ord.orderCode]: e.target.value,
+                          }))
+                        }
+                        placeholder="Havale / EFT / FAST Dekont veya Sorgu Numarası..."
+                        className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2"
+                      />
+                      <button
+                        type="submit"
+                        disabled={bankRefBusyCode === ord.orderCode}
+                        className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+                      >
+                        {bankRefBusyCode === ord.orderCode
+                          ? "Kaydediliyor..."
+                          : "Ödeme Referansını Bildir"}
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="mt-2 text-slate-600">
+                      Banka İşlem Referansı:{" "}
+                      <code className="font-bold text-slate-900">
+                        {ord.bankTransactionRef}
+                      </code>
+                    </p>
+                  )}
                 </div>
-
-                {ord.publishUrl ? (
-                  <p className="mt-2 rounded-xl bg-emerald-50 px-3 py-2 font-bold text-emerald-900">
-                    ✓ Teslim Edilen İçerik:{" "}
-                    <a
-                      href={ord.publishUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline"
-                    >
-                      {ord.publishUrl}
-                    </a>
-                  </p>
-                ) : null}
-
-                {!ord.bankTransactionRef ? (
-                  <form
-                    onSubmit={(e) => void handleBankRefForm(e, ord.orderCode)}
-                    className="mt-3 flex flex-col gap-2 sm:flex-row"
-                  >
-                    <input
-                      type="text"
-                      required
-                      minLength={4}
-                      value={bankRefInputs[ord.orderCode] || ""}
-                      onChange={(e) =>
-                        setBankRefInputs((prev) => ({
-                          ...prev,
-                          [ord.orderCode]: e.target.value,
-                        }))
-                      }
-                      placeholder="Havale / EFT / FAST Dekont veya Sorgu Numarası..."
-                      className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2"
-                    />
-                    <button
-                      type="submit"
-                      disabled={bankRefBusyCode === ord.orderCode}
-                      className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
-                    >
-                      {bankRefBusyCode === ord.orderCode
-                        ? "Kaydediliyor..."
-                        : "Ödeme Referansını Bildir"}
-                    </button>
-                  </form>
-                ) : (
-                  <p className="mt-2 text-slate-600">
-                    Banka İşlem Referansı:{" "}
-                    <code className="font-bold text-slate-900">
-                      {ord.bankTransactionRef}
-                    </code>
-                  </p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

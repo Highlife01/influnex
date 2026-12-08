@@ -16,6 +16,7 @@ import {
 } from "@/lib/seo/jsonLd";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
 import type { SupportedPlatform } from "@/lib/types/domain";
+import { JsonLd } from "@/components/JsonLd";
 
 const PAGE_SIZE = 24;
 
@@ -125,14 +126,8 @@ export default async function InfluencerDiscoveryPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLd data={collectionJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
 
       <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
         <Link href={`/${locale}`} className="hover:text-indigo-600">

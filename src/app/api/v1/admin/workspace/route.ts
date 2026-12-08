@@ -197,12 +197,26 @@ export async function POST(req: Request) {
     const data = parsed.data;
 
     if (data.action === "UPSERT_ORDER" && data.order) {
-      await db
-        .collection("influnex_orders")
-        .doc(data.order.orderCode)
+      const ordersCol = db.collection("influnex_orders");
+      let targetDocId = data.order.orderCode;
+      if (typeof ordersCol.where === "function") {
+        try {
+          const existingSnap = await ordersCol
+            .where("orderCode", "==", data.order.orderCode)
+            .get();
+          if (!existingSnap.empty && existingSnap.docs[0]?.id) {
+            targetDocId = existingSnap.docs[0].id;
+          }
+        } catch {
+          // fallback to orderCode doc key
+        }
+      }
+      await ordersCol
+        .doc(targetDocId)
         .set(
           {
             ...data.order,
+            status: data.order.state,
             tenantId: INFLUNEX_TENANT_ID,
             updatedBy: guard.actorUid,
             updatedAt: now,

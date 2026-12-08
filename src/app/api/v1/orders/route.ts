@@ -7,79 +7,22 @@ import {
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
-import { OrderStateMachineEngine } from "@/lib/orders/stateMachine";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import type {
   CreatorServiceRecord,
-  OrderRecord,
   ProposalRecord,
 } from "@/lib/types/domain";
 import { OrderCreateInputSchema } from "@/lib/validators/schemas";
+import {
+  allocateNextOrderCode,
+  globalOrderEngine,
+  persistOrderAndEffects,
+} from "@/lib/orders/repository";
 
-export const globalOrderEngine = new OrderStateMachineEngine();
-
-export async function loadOrderFromFirestore(
-  orderId: string
-): Promise<OrderRecord | null> {
-  try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return null;
-    const snap = await db.collection("influnex_orders").doc(orderId).get();
-    if (!snap.exists) return null;
-    const data = snap.data() as Partial<OrderRecord> | undefined;
-    if (!data?.id || !data.advertiserId || !data.creatorId || !data.snapshot) {
-      return null;
-    }
-    return data as OrderRecord;
-  } catch {
-    return null;
-  }
-}
-
-export async function syncOrderToFirestore(order: OrderRecord): Promise<void> {
-  try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return;
-    const grossTl = Math.round(order.snapshot.grossAmountMinorUnits / 100);
-    const ledgerState =
-      order.status === "PAYOUT_COMPLETED"
-        ? "PAYOUT_COMPLETED"
-        : order.status === "COMPLETED" || order.status === "PAYOUT_PENDING"
-          ? "COMPLETED"
-          : order.status === "PAID" ||
-              order.status === "IN_PROGRESS" ||
-              order.status === "CONTENT_SUBMITTED" ||
-              order.status === "CONTENT_APPROVED" ||
-              order.status === "PUBLISHED"
-            ? "PAID"
-            : "PAYMENT_REVIEW";
-
-    await db
-      .collection("influnex_orders")
-      .doc(order.id)
-      .set(
-        {
-          ...order,
-          tenantId: INFLUNEX_TENANT_ID,
-          // Keep AdminLedgerSection / RoleDashboard summary fields in sync too
-          brandName: order.advertiserBrandName,
-          creatorName: `@${order.creatorUsername}`,
-          serviceTitle: order.snapshot.serviceTitle,
-          grossTl,
-          bankTransactionRef: order.bankTransactionRef || "",
-          state: ledgerState,
-          adDisclosureVerified: Boolean(order.sponsorDisclosureTagVerified),
-          publishUrl: order.publishedPostUrl || order.submittedContentUrl || "",
-        },
-        { merge: true }
-      );
-  } catch {
-    // Non-fatal in unit tests / offline mode without Admin SDK ADC
-  }
-}
+export const runtime = "nodejs";
 
 async function resolveActiveService(
   serviceId: string
@@ -232,8 +175,10 @@ export async function POST(req: Request) {
         );
       }
 
+      const allocatedOrderCode = await allocateNextOrderCode(2026);
       const order = globalOrderEngine.createOrder({
         id: uniqueId,
+        orderCode: allocatedOrderCode,
         sourceType: "DIRECT_SERVICE",
         advertiserId: guard.actorUid,
         advertiserBrandName: parsed.data.advertiserBrandName,
@@ -250,7 +195,10 @@ export async function POST(req: Request) {
         acceptedTermsVersion: parsed.data.acceptedTermsVersion,
       });
 
-      await syncOrderToFirestore(order);
+      await persistOrderAndEffects({
+        order,
+        events: globalOrderEngine.getOrderEvents(order.id),
+      });
 
       appendApiMutationAuditLog({
         endpoint: "/api/v1/orders",
@@ -293,8 +241,10 @@ export async function POST(req: Request) {
       const campaign = await getLiveCampaignById(proposal.campaignId);
       const platform = campaign?.requestedPlatforms?.[0] || "INSTAGRAM";
 
+      const allocatedOrderCode = await allocateNextOrderCode(2026);
       const order = globalOrderEngine.createOrder({
         id: uniqueId,
+        orderCode: allocatedOrderCode,
         sourceType: "CAMPAIGN_PROPOSAL",
         campaignId: proposal.campaignId,
         proposalId: proposal.id,
@@ -315,7 +265,10 @@ export async function POST(req: Request) {
         acceptedTermsVersion: parsed.data.acceptedTermsVersion,
       });
 
-      await syncOrderToFirestore(order);
+      await persistOrderAndEffects({
+        order,
+        events: globalOrderEngine.getOrderEvents(order.id),
+      });
 
       try {
         const db = getInfluNexAdminServices().firestore;

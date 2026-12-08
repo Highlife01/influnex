@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ORDER_STATUSES } from "../types/domain";
+import { CAMPAIGN_TYPES, ORDER_STATUSES } from "../types/domain";
 
 export const SupportedPlatformSchema = z.enum([
   "INSTAGRAM",
@@ -77,6 +77,9 @@ export const CampaignCreateInputSchema = z.object({
   requiresProductSampleShipping: z.boolean(),
   usageRights: z.string().trim().min(5).max(500),
   brandRules: z.string().trim().min(5).max(1000),
+  campaignType: z.enum(CAMPAIGN_TYPES).default("PAID"),
+  productDetails: z.string().trim().max(500).optional(),
+  affiliateCommissionPercent: z.number().min(1).max(60).optional(),
   firmanexCompanyId: z.string().max(120).optional(),
 });
 
@@ -111,6 +114,7 @@ export const OrderStateTransitionInputSchema = z.object({
   submittedContentUrl: z.string().url().optional(),
   publishedPostUrl: z.string().url().optional(),
   sponsorDisclosureConfirmed: z.boolean().optional(),
+  payoutTransactionRef: z.string().trim().min(4).max(120).optional(),
   idempotencyKey: z.string().min(6).max(160).optional(),
 });
 

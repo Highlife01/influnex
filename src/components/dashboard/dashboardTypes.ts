@@ -3,7 +3,12 @@ import {
   INITIAL_CITIES,
 } from "@/lib/data/catalog";
 import { calculateCommissionBreakdown } from "@/lib/finance/commission";
-import type { UserRole } from "@/lib/types/domain";
+import {
+  CAMPAIGN_TYPES,
+  type CampaignType,
+  type OrderStatus,
+  type UserRole,
+} from "@/lib/types/domain";
 
 export type WorkspaceRole = UserRole;
 
@@ -49,6 +54,14 @@ export interface RealLedgerOrder {
   grossTl: number;
   bankTransactionRef: string;
   state: "PAYMENT_PENDING" | "PAYMENT_REVIEW" | "PAID" | "COMPLETED" | "PAYOUT_COMPLETED";
+  rawStatus?: OrderStatus;
+  revisionsUsed?: number;
+  maxRevisions?: number;
+  lastRevisionReason?: string;
+  submittedContentUrl?: string;
+  submittedContentNotes?: string;
+  publishedPostUrl?: string;
+  disputeReason?: string;
   adDisclosureVerified: boolean;
   publishUrl?: string;
   createdAt: string;
@@ -72,6 +85,9 @@ export interface RealCampaignItem {
   id: string;
   brandName: string;
   title: string;
+  campaignType?: CampaignType;
+  productDetails?: string;
+  affiliateCommissionPercent?: number;
   city: string;
   category: string;
   platform: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC";
@@ -165,10 +181,17 @@ export function normalizeRemoteOrders(
     creatorUsername?: string;
     publishedPostUrl?: string;
     submittedContentUrl?: string;
+    submittedContentNotes?: string;
+    lastRevisionReason?: string;
     sponsorDisclosureConfirmed?: boolean;
+    sponsorDisclosureTagVerified?: boolean;
+    revisionsUsed?: number;
+    maxRevisions?: number;
+    disputeReason?: string;
     snapshot?: {
       serviceTitle?: string;
       grossAmountMinorUnits?: number;
+      maxRevisions?: number;
     };
   })[]
 ): RealLedgerOrder[] {
@@ -184,19 +207,20 @@ export function normalizeRemoteOrders(
           ? Math.round(data.snapshot.grossAmountMinorUnits / 100)
           : 0)
     );
-    const rawStatus = data.state || data.status || "PAYMENT_PENDING";
+    const effectiveRaw = String(data.status || data.state || "PAYMENT_PENDING");
     const normalizedState: RealLedgerOrder["state"] =
-      rawStatus === "PAYOUT_COMPLETED"
+      effectiveRaw === "PAYOUT_COMPLETED"
         ? "PAYOUT_COMPLETED"
-        : rawStatus === "COMPLETED" || rawStatus === "PAYOUT_PENDING"
+        : effectiveRaw === "COMPLETED" || effectiveRaw === "PAYOUT_PENDING"
           ? "COMPLETED"
-          : rawStatus === "PAID" ||
-              rawStatus === "IN_PROGRESS" ||
-              rawStatus === "CONTENT_SUBMITTED" ||
-              rawStatus === "CONTENT_APPROVED" ||
-              rawStatus === "PUBLISHED"
+          : effectiveRaw === "PAID" ||
+              effectiveRaw === "IN_PROGRESS" ||
+              effectiveRaw === "CONTENT_SUBMITTED" ||
+              effectiveRaw === "REVISION_REQUESTED" ||
+              effectiveRaw === "CONTENT_APPROVED" ||
+              effectiveRaw === "PUBLISHED"
             ? "PAID"
-            : rawStatus === "PAYMENT_REVIEW"
+            : effectiveRaw === "PAYMENT_REVIEW"
               ? "PAYMENT_REVIEW"
               : "PAYMENT_PENDING";
 
@@ -212,8 +236,18 @@ export function normalizeRemoteOrders(
       grossTl,
       bankTransactionRef: data.bankTransactionRef || "",
       state: normalizedState,
+      rawStatus: effectiveRaw as OrderStatus,
+      revisionsUsed: Number(data.revisionsUsed ?? 0),
+      maxRevisions: Number(data.maxRevisions ?? data.snapshot?.maxRevisions ?? 2),
+      lastRevisionReason: data.lastRevisionReason,
+      submittedContentUrl: data.submittedContentUrl,
+      submittedContentNotes: data.submittedContentNotes,
+      publishedPostUrl: data.publishedPostUrl,
+      disputeReason: data.disputeReason,
       adDisclosureVerified: Boolean(
-        data.adDisclosureVerified ?? data.sponsorDisclosureConfirmed
+        data.adDisclosureVerified ??
+          data.sponsorDisclosureTagVerified ??
+          data.sponsorDisclosureConfirmed
       ),
       publishUrl:
         data.publishUrl || data.publishedPostUrl || data.submittedContentUrl,
@@ -229,6 +263,9 @@ export function normalizeRemoteCampaigns(
     categorySlug?: string;
     requestedPlatforms?: string[];
     proposalsCount?: number;
+    campaignType?: string;
+    productDetails?: string;
+    affiliateCommissionPercent?: number;
   })[]
 ): RealCampaignItem[] {
   return docs
@@ -246,10 +283,25 @@ export function normalizeRemoteCampaigns(
       const platform = (data.platform ||
         data.requestedPlatforms?.[0] ||
         "INSTAGRAM") as RealCampaignItem["platform"];
+      const rawType = String(data.campaignType || "PAID").toUpperCase();
+      const campaignType: CampaignType = CAMPAIGN_TYPES.includes(
+        rawType as CampaignType
+      )
+        ? (rawType as CampaignType)
+        : "PAID";
       return {
         id: data.id!,
         brandName: data.brandName || "",
         title: data.title!,
+        campaignType,
+        productDetails:
+          typeof data.productDetails === "string" && data.productDetails.trim()
+            ? data.productDetails.trim()
+            : undefined,
+        affiliateCommissionPercent:
+          typeof data.affiliateCommissionPercent === "number"
+            ? data.affiliateCommissionPercent
+            : undefined,
         city: data.city || "Adana",
         category: data.category || catMatch?.nameTr || "Güzellik & Kozmetik",
         platform,

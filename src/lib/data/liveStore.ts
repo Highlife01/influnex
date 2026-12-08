@@ -8,14 +8,16 @@ import {
   type ResolvedSlugTarget,
   resolveDiscoverySlug,
 } from "@/lib/seo/routeRegistry";
-import type {
-  CampaignRecord,
-  CreatorPortfolioItem,
-  CreatorServiceRecord,
-  ProfileApprovalStatus,
-  PublicCreatorProfile,
-  SupportedLocale,
-  SupportedPlatform,
+import {
+  CAMPAIGN_TYPES,
+  type CampaignRecord,
+  type CampaignType,
+  type CreatorPortfolioItem,
+  type CreatorServiceRecord,
+  type ProfileApprovalStatus,
+  type PublicCreatorProfile,
+  type SupportedLocale,
+  type SupportedPlatform,
 } from "@/lib/types/domain";
 import { INITIAL_CITIES } from "./catalog";
 import {
@@ -315,10 +317,27 @@ function normalizeCampaignRecord(
         ? "IN_REVIEW"
         : "OPEN";
 
+  const rawCampaignType = String(raw.campaignType || "PAID").toUpperCase();
+  const campaignType: CampaignType = CAMPAIGN_TYPES.includes(
+    rawCampaignType as CampaignType
+  )
+    ? (rawCampaignType as CampaignType)
+    : "PAID";
+
   return {
     id,
     tenantId: INFLUNEX_TENANT_ID,
     advertiserId: String(raw.advertiserId || "admin_influnex"),
+    campaignType,
+    productDetails:
+      typeof raw.productDetails === "string" && raw.productDetails.trim()
+        ? raw.productDetails.trim()
+        : undefined,
+    affiliateCommissionPercent:
+      typeof raw.affiliateCommissionPercent === "number" &&
+      Number.isFinite(raw.affiliateCommissionPercent)
+        ? raw.affiliateCommissionPercent
+        : undefined,
     title,
     brandName,
     brandWebsite:

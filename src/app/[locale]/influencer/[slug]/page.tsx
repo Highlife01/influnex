@@ -33,6 +33,7 @@ import {
   buildHreflangAlternates,
   getCategoryNameBySlug,
 } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -235,14 +236,8 @@ export default async function DynamicSlugPage({
 
     return (
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(profileJsonLd) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-        />
+        <JsonLd data={profileJsonLd} />
+        <JsonLd data={breadcrumbJsonLd} />
 
         <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
           <Link href={`/${locale}`} className="hover:text-indigo-600">
@@ -754,14 +749,8 @@ export default async function DynamicSlugPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
+      <JsonLd data={collectionJsonLd} />
+      <JsonLd data={faqJsonLd} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Breadcrumb" className="text-xs text-slate-500">

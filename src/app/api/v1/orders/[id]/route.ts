@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import {
+  checkDuplicateBankRefInFirestore,
   globalOrderEngine,
-  loadOrderFromFirestore,
-  syncOrderToFirestore,
-} from "../route";
+  persistOrderAndEffects,
+  resolveOrderEventsMerged,
+  resolveOrderWithSync,
+} from "@/lib/orders/repository";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
@@ -11,17 +13,7 @@ import {
 } from "@/lib/security/apiGuard";
 import { OrderStateTransitionInputSchema } from "@/lib/validators/schemas";
 
-async function resolveOrder(orderId: string) {
-  const existing = globalOrderEngine.getOrder(orderId);
-  if (existing) return existing;
-
-  const fromFirestore = await loadOrderFromFirestore(orderId);
-  if (fromFirestore) {
-    globalOrderEngine.hydrateOrder(fromFirestore);
-    return fromFirestore;
-  }
-  return undefined;
-}
+export const runtime = "nodejs";
 
 export async function GET(
   req: Request,
@@ -33,7 +25,7 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const order = await resolveOrder(id);
+  const order = await resolveOrderWithSync(decodeURIComponent(id || "").trim());
   if (!order) {
     return NextResponse.json({ error: "ORDER_NOT_FOUND" }, { status: 404 });
   }
@@ -50,9 +42,10 @@ export async function GET(
     );
   }
 
+  const events = await resolveOrderEventsMerged(order.id);
   return NextResponse.json({
     order,
-    events: globalOrderEngine.getOrderEvents(id),
+    events,
   });
 }
 
@@ -96,13 +89,47 @@ export async function POST(
       );
     }
 
-    const order = await resolveOrder(id);
+    const order = await resolveOrderWithSync(decodeURIComponent(id || "").trim());
     if (!order) {
       return NextResponse.json({ error: "ORDER_NOT_FOUND" }, { status: 404 });
     }
 
-    const updated = globalOrderEngine.transition(parsed.data);
-    await syncOrderToFirestore(updated);
+    if (
+      parsed.data.targetStatus === "PAID" &&
+      parsed.data.bankTransactionRef
+    ) {
+      const duplicateInDb = await checkDuplicateBankRefInFirestore(
+        parsed.data.bankTransactionRef,
+        order.id
+      );
+      if (duplicateInDb) {
+        return NextResponse.json(
+          {
+            error: `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${parsed.data.bankTransactionRef.trim().toUpperCase()}" başka bir siparişte kullanılmış.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const prevEventCount = globalOrderEngine.getOrderEvents(order.id).length;
+    const prevLedgerCount = globalOrderEngine.ledger.getEntriesForOrder(order.id).length;
+
+    const updated = globalOrderEngine.transition({
+      ...parsed.data,
+      orderId: order.id,
+    });
+
+    const newEvents = globalOrderEngine.getOrderEvents(order.id).slice(prevEventCount);
+    const newLedgerEntries = globalOrderEngine.ledger
+      .getEntriesForOrder(order.id)
+      .slice(prevLedgerCount);
+
+    await persistOrderAndEffects({
+      order: updated,
+      events: newEvents,
+      ledgerEntries: newLedgerEntries,
+    });
 
     appendApiMutationAuditLog({
       endpoint: "/api/v1/orders/[id]",
@@ -116,9 +143,10 @@ export async function POST(
       },
     });
 
+    const mergedEvents = await resolveOrderEventsMerged(updated.id);
     return NextResponse.json({
       order: updated,
-      events: globalOrderEngine.getOrderEvents(id),
+      events: mergedEvents,
     });
   } catch (err) {
     const message =

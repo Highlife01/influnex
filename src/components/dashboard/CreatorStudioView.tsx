@@ -1,11 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Camera, Crown, Globe, Send, Sparkles, Trash2 } from "lucide-react";
+import {
+  Camera,
+  Crown,
+  FileText,
+  Globe,
+  PlayCircle,
+  Send,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
+import {
+  CAMPAIGN_TYPE_LABELS,
+  type OrderStatus,
+} from "@/lib/types/domain";
 import {
   type RealCampaignItem,
   type RealCreatorServiceItem,
@@ -62,6 +76,13 @@ interface CreatorStudioViewProps {
   onAddPackage: (e: React.FormEvent) => void;
   onDeletePackage: (id: string) => void;
   onDeliverySubmit: (e: React.FormEvent) => void;
+  onOrderTransition: (
+    order: RealLedgerOrder,
+    targetStatus: OrderStatus,
+    reason: string,
+    extra?: Record<string, unknown>
+  ) => Promise<void>;
+  onOpenOrderContract: (order: RealLedgerOrder) => Promise<void>;
   openCampaigns: RealCampaignItem[];
   ownProposals: RealProposalItem[];
   selectedCampaignId: string;
@@ -79,6 +100,26 @@ interface CreatorStudioViewProps {
 }
 
 export function CreatorStudioView(props: CreatorStudioViewProps) {
+  const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
+  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [liveUrls, setLiveUrls] = useState<Record<string, string>>({});
+  const [disclosureChecks, setDisclosureChecks] = useState<Record<string, boolean>>({});
+  const [orderBusyCode, setOrderBusyCode] = useState("");
+
+  async function runCreatorOrderStep(
+    order: RealLedgerOrder,
+    targetStatus: OrderStatus,
+    reason: string,
+    extra?: Record<string, unknown>
+  ) {
+    setOrderBusyCode(order.orderCode);
+    try {
+      await props.onOrderTransition(order, targetStatus, reason, extra);
+    } finally {
+      setOrderBusyCode("");
+    }
+  }
+
   const displayName = props.isAdminPreview
     ? "Gül Koç"
     : props.creatorProfile.displayName || "Kurucu İçerik Üreticisi";
@@ -701,56 +742,277 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
       {(props.activeTab === "overview" || props.activeTab === "delivery") && (
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
           <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-            Gerçek Sipariş Odası ({props.ledgerOrders.length} Kayıt)
+            Gerçek Sipariş ve Teslimat Odası ({props.ledgerOrders.length} Kayıt)
           </span>
           <h2 className="mt-1 text-lg font-black text-slate-950">
-            İçerik Teslimi ve #reklam Paylaşım Linki Gönderimi
+            Çekim Başlatma, Taslak Video Onayı ve #reklam Canlı Yayın Teslimi
           </h2>
           {props.ledgerOrders.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-xs text-slate-600">
               Henüz adınıza açılmış aktif bir sipariş bulunmuyor. Markalar
-              hizmet paketlerinizi satın aldığında gerçek siparişleriniz burada
-              listelenir.
+              hizmet paketlerinizi satın aldığında veya teklifinizi onayladığında
+              tüm sipariş adımları ve sözleşme PDF&apos;iniz burada listelenir.
             </div>
           ) : (
-            <form
-              onSubmit={props.onDeliverySubmit}
-              className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3"
-            >
-              <select
-                required
-                value={props.selectedOrderCodeForDelivery}
-                onChange={(e) =>
-                  props.setSelectedOrderCodeForDelivery(e.target.value)
-                }
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2"
-              >
-                <option value="">Teslim Edilecek Siparişi Seçin</option>
-                {props.ledgerOrders.map((o) => (
-                  <option key={o.orderCode} value={o.orderCode}>
-                    {o.orderCode} — {o.brandName} ({o.grossTl} TL)
-                  </option>
-                ))}
-              </select>
-              <input
-                type="url"
-                required
-                value={props.creatorPublishUrl}
-                onChange={(e) => props.setCreatorPublishUrl(e.target.value)}
-                placeholder="https://www.instagram.com/reel/... (#reklam)"
-                className="rounded-xl border border-slate-300 px-3.5 py-2"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-indigo-600 px-5 py-2.5 font-bold text-white hover:bg-indigo-700"
-              >
-                Paylaşım Linkini Gönder &amp; Tamamla
-              </button>
-            </form>
+            <div className="mt-4 space-y-3">
+              {props.ledgerOrders.map((ord) => {
+                const effStatus = ord.rawStatus || ord.state;
+                const creatorNetTl = Math.round(ord.grossTl * 0.85);
+                const maxRev = ord.maxRevisions ?? 2;
+                const usedRev = ord.revisionsUsed ?? 0;
+                const isBusy = orderBusyCode === ord.orderCode;
+                const isDisclosureChecked =
+                  disclosureChecks[ord.orderCode] ?? true;
+
+                return (
+                  <div
+                    key={ord.orderCode}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong className="font-mono text-sm text-indigo-950">
+                          {ord.orderCode}
+                        </strong>{" "}
+                        <span className="text-slate-600">
+                          • {ord.brandName} • {ord.serviceTitle}
+                        </span>
+                        <p className="mt-0.5 font-semibold text-slate-800">
+                          Brüt: {ord.grossTl.toLocaleString("tr-TR")} TL → Net %85
+                          Hakediş:{" "}
+                          <strong className="text-emerald-700">
+                            {creatorNetTl.toLocaleString("tr-TR")} TL
+                          </strong>{" "}
+                          <span className="text-slate-500">
+                            • Revizyon: {usedRev}/{maxRev}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void props.onOpenOrderContract(ord)}
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-100"
+                        >
+                          <FileText size={13} />
+                          Sözleşme / PDF
+                        </button>
+                        <span className="rounded-full bg-indigo-100 px-3 py-1 font-extrabold text-indigo-900">
+                          {effStatus === "PAYMENT_PENDING" ||
+                          effStatus === "PAYMENT_REVIEW"
+                            ? "Ödeme Onayı Bekleniyor"
+                            : effStatus === "PAID"
+                              ? "Emanet Onaylandı — Çekime Başla"
+                              : effStatus === "IN_PROGRESS"
+                                ? "Çekim / Prodüksiyonda"
+                                : effStatus === "CONTENT_SUBMITTED"
+                                  ? "Taslak Marka Onayında"
+                                  : effStatus === "REVISION_REQUESTED"
+                                    ? "Revizyon İsteniyor"
+                                    : effStatus === "CONTENT_APPROVED"
+                                      ? "Taslak Onaylı — Canlı Yayın Bekleniyor"
+                                      : effStatus === "PUBLISHED"
+                                        ? "Canlı Yayında — Marka Onayı Bekleniyor"
+                                        : effStatus === "PAYOUT_COMPLETED"
+                                          ? "%85 Hakediş Ödendi"
+                                          : effStatus === "COMPLETED" ||
+                                              effStatus === "PAYOUT_PENDING"
+                                            ? "%85 Hakediş Kuyruğunda"
+                                            : effStatus}
+                        </span>
+                      </div>
+                    </div>
+
+                    {effStatus === "PAID" && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
+                        <span className="font-semibold text-indigo-950">
+                          Marka ödemesi emanette güvence altında. Çekimi başlattığınızı bildirin:
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void runCreatorOrderStep(
+                              ord,
+                              "IN_PROGRESS",
+                              "İçerik üreticisi çekim ve prodüksiyon sürecini başlattı."
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                          <PlayCircle size={14} />
+                          {isBusy ? "Başlatılıyor..." : "Çekime Başla"}
+                        </button>
+                      </div>
+                    )}
+
+                    {(effStatus === "IN_PROGRESS" ||
+                      effStatus === "REVISION_REQUESTED") && (
+                      <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                        {effStatus === "REVISION_REQUESTED" &&
+                        ord.lastRevisionReason ? (
+                          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 font-bold text-amber-950">
+                            Marka Revizyon Notu ({usedRev}/{maxRev}):{" "}
+                            {ord.lastRevisionReason}
+                          </p>
+                        ) : null}
+                        <p className="font-bold text-slate-800">
+                          1. Adım: Taslak Video / Önizleme Bağlantısı Gönderin
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <input
+                            type="url"
+                            value={draftUrls[ord.orderCode] || ""}
+                            onChange={(e) =>
+                              setDraftUrls((prev) => ({
+                                ...prev,
+                                [ord.orderCode]: e.target.value,
+                              }))
+                            }
+                            placeholder="https://drive.google.com/... veya liste dışı taslak linki"
+                            className="rounded-xl border border-slate-300 px-3 py-2"
+                          />
+                          <input
+                            type="text"
+                            value={draftNotes[ord.orderCode] || ""}
+                            onChange={(e) =>
+                              setDraftNotes((prev) => ({
+                                ...prev,
+                                [ord.orderCode]: e.target.value,
+                              }))
+                            }
+                            placeholder="Markaya taslak notu (opsiyonel)"
+                            className="rounded-xl border border-slate-300 px-3 py-2"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              isBusy ||
+                              !(draftUrls[ord.orderCode] || "")
+                                .trim()
+                                .startsWith("http")
+                            }
+                            onClick={() =>
+                              void runCreatorOrderStep(
+                                ord,
+                                "CONTENT_SUBMITTED",
+                                (draftNotes[ord.orderCode] || "").trim() ||
+                                  "Taslak içerik marka onayı için gönderildi.",
+                                {
+                                  submittedContentUrl: (
+                                    draftUrls[ord.orderCode] || ""
+                                  ).trim(),
+                                }
+                              )
+                            }
+                            className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {isBusy
+                              ? "Gönderiliyor..."
+                              : "Taslak İçeriği Gönder"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {effStatus === "CONTENT_APPROVED" && (
+                      <div className="mt-3 space-y-2 rounded-xl border border-emerald-300 bg-emerald-50/70 p-3">
+                        <p className="font-bold text-emerald-950">
+                          2. Adım: Taslağınız onaylandı! Canlı paylaşımı yapıp linki girin:
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <input
+                            type="url"
+                            value={liveUrls[ord.orderCode] || ""}
+                            onChange={(e) =>
+                              setLiveUrls((prev) => ({
+                                ...prev,
+                                [ord.orderCode]: e.target.value,
+                              }))
+                            }
+                            placeholder="https://www.instagram.com/reel/... (Canlı URL)"
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 sm:col-span-2"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              isBusy ||
+                              !isDisclosureChecked ||
+                              !(liveUrls[ord.orderCode] || "")
+                                .trim()
+                                .startsWith("http")
+                            }
+                            onClick={() =>
+                              void runCreatorOrderStep(
+                                ord,
+                                "PUBLISHED",
+                                "Canlı yayın #reklam etiketiyle paylaşıldı.",
+                                {
+                                  publishedPostUrl: (
+                                    liveUrls[ord.orderCode] || ""
+                                  ).trim(),
+                                  sponsorDisclosureConfirmed: isDisclosureChecked,
+                                }
+                              )
+                            }
+                            className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {isBusy
+                              ? "Kaydediliyor..."
+                              : "Canlı Yayın Linkini Gönder (#reklam)"}
+                          </button>
+                        </div>
+                        <label className="flex items-center gap-2 text-[11px] font-semibold text-emerald-950">
+                          <input
+                            type="checkbox"
+                            checked={isDisclosureChecked}
+                            onChange={(e) =>
+                              setDisclosureChecks((prev) => ({
+                                ...prev,
+                                [ord.orderCode]: e.target.checked,
+                              }))
+                            }
+                          />
+                          Ticaret Bakanlığı gereği paylaşımda görünür #reklam / #işbirliği etiketi eklendiğini onaylıyorum.
+                        </label>
+                      </div>
+                    )}
+
+                    {ord.submittedContentUrl ? (
+                      <p className="mt-2 text-slate-600">
+                        Taslak Linki:{" "}
+                        <a
+                          href={ord.submittedContentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-indigo-700 underline"
+                        >
+                          {ord.submittedContentUrl}
+                        </a>
+                      </p>
+                    ) : null}
+
+                    {ord.publishedPostUrl ? (
+                      <p className="mt-1 font-semibold text-emerald-800">
+                        Canlı Yayın Linki:{" "}
+                        <a
+                          href={ord.publishedPostUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                        >
+                          {ord.publishedPostUrl}
+                        </a>
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           )}
           {props.creatorDeliveryMsg ? (
             <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
-              ✓ {props.creatorDeliveryMsg}
+              {props.creatorDeliveryMsg}
             </p>
           ) : null}
         </div>
@@ -793,7 +1055,14 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   <option value="">Kampanya Seçin...</option>
                   {props.openCampaigns.map((cmp) => (
                     <option key={cmp.id} value={cmp.id}>
-                      {cmp.brandName} — {cmp.title} (Bütçe:{" "}
+                      [
+                      {
+                        (
+                          CAMPAIGN_TYPE_LABELS[cmp.campaignType || "PAID"] ||
+                          CAMPAIGN_TYPE_LABELS.PAID
+                        ).tr
+                      }
+                      ] {cmp.brandName} — {cmp.title} (
                       {cmp.budgetTl.toLocaleString("tr-TR")} TL • {cmp.platform})
                     </option>
                   ))}

@@ -34,7 +34,7 @@ import {
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
-import { globalOrderEngine } from "@/app/api/v1/orders/route";
+import { globalOrderEngine } from "@/lib/orders/repository";
 import { GET as getOrderByIdRoute, POST as postOrderByIdRoute } from "@/app/api/v1/orders/[id]/route";
 
 describe("InfluNex Order State Machine, Data Isolation & Security Controls", () => {

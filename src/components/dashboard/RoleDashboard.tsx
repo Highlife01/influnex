@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { CampaignType, OrderStatus } from "@/lib/types/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -200,6 +201,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC"
   >("INSTAGRAM");
   const [advCategorySlug, setAdvCategorySlug] = useState<string>("guzellik");
+  const [advCampaignType, setAdvCampaignType] = useState<CampaignType>("PAID");
+  const [advProductDetails, setAdvProductDetails] = useState<string>("");
+  const [advAffiliatePercent, setAdvAffiliatePercent] = useState<number>(12);
   const [advAiResult, setAdvAiResult] = useState<Record<string, unknown> | null>(
     null
   );
@@ -1097,12 +1101,160 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setNewOrdBankRef("");
   }
 
+  async function handleOrderWorkflowTransition(
+    order: RealLedgerOrder,
+    targetStatus: OrderStatus,
+    reason: string,
+    extra?: Record<string, unknown>
+  ) {
+    if (!user) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    setCreatorDeliveryMsg("");
+
+    try {
+      const idToken = await user.getIdToken();
+      const targetId = order.id || order.orderCode;
+      const res = await fetch(`/api/v1/orders/${encodeURIComponent(targetId)}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          targetStatus,
+          reason,
+          ...(extra || {}),
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        order?: Record<string, unknown>;
+        error?: string;
+      };
+      if (!res.ok || !payload.order) {
+        const msg =
+          payload.error || "Sipariş durumu güncellenirken hata oluştu.";
+        setAdvStatusError(msg);
+        setCreatorDeliveryMsg(msg);
+        return;
+      }
+
+      const [normalized] = normalizeRemoteOrders([
+        payload.order as Partial<RealLedgerOrder>,
+      ]);
+      if (normalized) {
+        setLedgerOrders((prev) =>
+          prev.map((item) =>
+            item.orderCode === order.orderCode ||
+            (order.id && item.id === order.id)
+              ? normalized
+              : item
+          )
+        );
+      }
+
+      const successText = `${order.orderCode} siparişi güncellendi (${normalized?.rawStatus || targetStatus}).`;
+      setCreatorDeliveryMsg(successText);
+      setAdvStatusNotice(successText);
+    } catch {
+      const netErr = "Sipariş durumu güncellenirken bağlantı hatası oluştu.";
+      setAdvStatusError(netErr);
+      setCreatorDeliveryMsg(netErr);
+    }
+  }
+
+  async function handleOpenOrderContract(order: RealLedgerOrder) {
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      const targetId = order.id || order.orderCode;
+      const res = await fetch(
+        `/api/v1/orders/${encodeURIComponent(targetId)}/contract`,
+        {
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+        }
+      );
+      if (!res.ok) {
+        const errPayload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        setAdvStatusError(
+          errPayload.error || "Sözleşme PDF görünümü yüklenemedi."
+        );
+        return;
+      }
+      const html = await res.text();
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
+      if (!win) {
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = `influnex-sozlesme-${order.orderCode}.html`;
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch {
+      setAdvStatusError("Sözleşme açılırken bağlantı hatası oluştu.");
+    }
+  }
+
   async function handleAdvanceOrderState(orderCode: string) {
+    const targetOrder = ledgerOrders.find((o) => o.orderCode === orderCode);
+    if (targetOrder?.id && user) {
+      const effStatus = targetOrder.rawStatus || targetOrder.state;
+      if (effStatus === "PAYMENT_REVIEW") {
+        await handleOrderWorkflowTransition(
+          targetOrder,
+          "PAID",
+          `Admin banka dekontunu onayladı (${targetOrder.bankTransactionRef || "MANUEL-ONAY"}).`,
+          {
+            bankTransactionRef:
+              targetOrder.bankTransactionRef || "MANUEL-ADMIN-ONAY",
+            paidAmountMinorUnits: Math.round(targetOrder.grossTl * 100),
+          }
+        );
+        pushLog(
+          `${orderCode} banka dekontu onaylandı; tutar güvenli emanete alındı.`
+        );
+        return;
+      }
+      if (effStatus === "PUBLISHED") {
+        await handleOrderWorkflowTransition(
+          targetOrder,
+          "COMPLETED",
+          "Admin canlı yayını onayladı; %85 hakediş ödeme kuyruğuna alındı."
+        );
+        pushLog(`${orderCode} tamamlandı ve %85 hakediş açıldı.`);
+        return;
+      }
+      if (effStatus === "COMPLETED" || effStatus === "PAYOUT_PENDING") {
+        const payoutRef = targetOrder.bankTransactionRef
+          ? `PAY-${targetOrder.bankTransactionRef}`
+          : `PAY-${orderCode}`;
+        await handleOrderWorkflowTransition(
+          targetOrder,
+          "PAYOUT_COMPLETED",
+          `Admin %85 üretici hakediş ödemesini tamamladı (${payoutRef}).`,
+          { payoutTransactionRef: payoutRef }
+        );
+        pushLog(`${orderCode} için %85 üretici hakedişi ödendi.`);
+        return;
+      }
+    }
+
     let updatedItem: RealLedgerOrder | null = null;
     const next = ledgerOrders.map((ord) => {
       if (ord.orderCode !== orderCode) return ord;
       if (ord.state === "PAYMENT_PENDING" || ord.state === "PAYMENT_REVIEW") {
-        updatedItem = { ...ord, state: "PAID" };
+        updatedItem = {
+          ...ord,
+          state: "PAID",
+          rawStatus: "PAID",
+          bankTransactionRef: ord.bankTransactionRef || "MANUEL-ADMIN-ONAY",
+        };
         pushLog(
           `${orderCode} banka dekontu (${ord.bankTransactionRef || "manuel onay"}) onaylandı; tutar güvenli blokeye alındı.`
         );
@@ -1112,6 +1264,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         updatedItem = {
           ...ord,
           state: "COMPLETED",
+          rawStatus: "COMPLETED",
           adDisclosureVerified: true,
         };
         pushLog(
@@ -1120,7 +1273,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         return updatedItem;
       }
       if (ord.state === "COMPLETED") {
-        updatedItem = { ...ord, state: "PAYOUT_COMPLETED" };
+        updatedItem = {
+          ...ord,
+          state: "PAYOUT_COMPLETED",
+          rawStatus: "PAYOUT_COMPLETED",
+        };
         pushLog(
           `${orderCode} için %85 üretici hakedişi (${(ord.grossTl * 0.85).toLocaleString("tr-TR")} TL) ödendi.`
         );
@@ -1130,7 +1287,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     });
     setLedgerOrders(next);
     if (updatedItem) {
-      await postAdminWorkspace({ action: "UPSERT_ORDER", order: updatedItem });
+      await postAdminWorkspace({
+        action: "UPSERT_ORDER",
+        order: updatedItem,
+      });
     }
   }
 
@@ -1366,6 +1526,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   ? "TikTok Tanıtım Videosu"
                   : "Instagram Reels + Hikâye",
           categorySlug: advCategorySlug || "guzellik",
+          campaignType: advCampaignType,
+          ...(advProductDetails.trim()
+            ? { productDetails: advProductDetails.trim() }
+            : {}),
+          ...(advCampaignType === "AFFILIATE"
+            ? { affiliateCommissionPercent: advAffiliatePercent }
+            : {}),
           budgetMinorUnits: Math.max(50_000, Math.round(advBudgetTl * 100)),
           currency: "TRY",
           minFollowers: advPlatform === "UGC" ? 0 : 2000,
@@ -1399,6 +1566,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           id: payload.id || `cmp_${Date.now()}`,
           brandName: cleanBrand,
           title: payload.title || aiTitle,
+          campaignType: advCampaignType,
+          ...(advProductDetails.trim()
+            ? { productDetails: advProductDetails.trim() }
+            : {}),
+          ...(advCampaignType === "AFFILIATE"
+            ? { affiliateCommissionPercent: advAffiliatePercent }
+            : {}),
           city: "Türkiye",
           category: catObj?.nameTr || "Güzellik & Kozmetik",
           platform: advPlatform,
@@ -1413,6 +1587,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         `Kampanyanız "${payload.title || aiTitle}" başarıyla yayınlandı ve /${locale}/kampanyalar vitrininde başvuruya açıldı!`
       );
       setAdvBriefDesc("");
+      setAdvProductDetails("");
       setAdvAiResult(null);
     } catch {
       setAdvStatusError("Kampanya yayınlanırken bağlantı hatası oluştu.");
@@ -1461,6 +1636,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         grossTl: selectedServiceDraft.priceTl,
         bankTransactionRef: "",
         state: "PAYMENT_PENDING",
+        rawStatus: "PAYMENT_PENDING",
+        revisionsUsed: 0,
+        maxRevisions: 2,
         adDisclosureVerified: false,
         createdAt: new Date().toLocaleDateString("tr-TR"),
       };
@@ -1516,6 +1694,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         grossTl: proposal.priceTl,
         bankTransactionRef: "",
         state: "PAYMENT_PENDING",
+        rawStatus: "PAYMENT_PENDING",
+        revisionsUsed: 0,
+        maxRevisions: 2,
         adDisclosureVerified: false,
         createdAt: new Date().toLocaleDateString("tr-TR"),
       };
@@ -1553,7 +1734,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setLedgerOrders((prev) =>
       prev.map((o) =>
         o.orderCode === orderCode
-          ? { ...o, bankTransactionRef: bankRef, state: "PAYMENT_REVIEW" }
+          ? {
+              ...o,
+              bankTransactionRef: bankRef,
+              state: "PAYMENT_REVIEW",
+              rawStatus: "PAYMENT_REVIEW",
+            }
           : o
       )
     );
@@ -2886,6 +3072,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onAddPackage={handleAddCreatorPackage}
                 onDeletePackage={handleDeleteServicePackage}
                 onDeliverySubmit={handleCreatorDeliverySubmit}
+                onOrderTransition={handleOrderWorkflowTransition}
+                onOpenOrderContract={handleOpenOrderContract}
                 openCampaigns={adminCampaigns.filter(
                   (c) => c.status === "OPEN"
                 )}
@@ -2925,6 +3113,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 setAdvPlatform={setAdvPlatform}
                 advCategorySlug={advCategorySlug}
                 setAdvCategorySlug={setAdvCategorySlug}
+                advCampaignType={advCampaignType}
+                setAdvCampaignType={setAdvCampaignType}
+                advProductDetails={advProductDetails}
+                setAdvProductDetails={setAdvProductDetails}
+                advAffiliatePercent={advAffiliatePercent}
+                setAdvAffiliatePercent={setAdvAffiliatePercent}
                 advAiResult={advAiResult}
                 advPublishing={advPublishing}
                 advStatusNotice={advStatusNotice}
@@ -2936,6 +3130,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onCreateDirectServiceOrder={handleCreateDirectServiceOrder}
                 onAcceptProposalOrder={handleAcceptProposalOrder}
                 onSubmitOrderBankRef={handleSubmitOrderBankRef}
+                onOrderTransition={handleOrderWorkflowTransition}
+                onOpenOrderContract={handleOpenOrderContract}
               />
             ) : null}
           </div>

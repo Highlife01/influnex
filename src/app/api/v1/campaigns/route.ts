@@ -63,7 +63,10 @@ export async function POST(req: Request) {
     try {
       const db = getInfluNexAdminServices().firestore;
       if (typeof db?.collection === "function") {
-        await db.collection("influnex_campaigns").doc(created.id).set(created);
+        const cleanPayload = Object.fromEntries(
+          Object.entries(created).filter(([, value]) => value !== undefined)
+        );
+        await db.collection("influnex_campaigns").doc(created.id).set(cleanPayload);
         invalidateLiveStoreCache("influnex_campaigns");
       }
     } catch {

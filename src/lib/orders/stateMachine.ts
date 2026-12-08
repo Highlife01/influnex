@@ -367,6 +367,7 @@ export class OrderStateMachineEngine {
         );
       }
       order.revisionsUsed += 1;
+      order.lastRevisionReason = req.reason;
     }
 
     if (req.targetStatus === "PUBLISHED") {

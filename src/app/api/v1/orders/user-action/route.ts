@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import {
+  globalOrderEngine,
+  persistOrderAndEffects,
+} from "@/lib/orders/repository";
+import type { OrderRecord } from "@/lib/types/domain";
 import {
   appendApiMutationAuditLog,
   verifyApiMutationRequest,
@@ -130,6 +136,48 @@ export async function POST(req: Request) {
         { merge: true }
       );
 
+      if (
+        orderData.id &&
+        orderData.snapshot &&
+        guard.actorRole === "ADVERTISER" &&
+        orderData.status === "PAYMENT_PENDING"
+      ) {
+        const hydrated = {
+          ...(orderData as unknown as OrderRecord),
+          revisionsUsed: Number(orderData.revisionsUsed ?? 0),
+          sponsorDisclosureTagVerified: Boolean(
+            orderData.sponsorDisclosureTagVerified
+          ),
+        };
+        globalOrderEngine.hydrateOrder(hydrated, true);
+        const prevEventCount = globalOrderEngine.getOrderEvents(hydrated.id).length;
+        try {
+          const transitioned = globalOrderEngine.transition({
+            orderId: hydrated.id,
+            actorId: guard.actorUid,
+            actorRole: "ADVERTISER",
+            targetStatus: "PAYMENT_REVIEW",
+            reason: `Banka havalesi / FAST dekont referansı bildirildi: ${cleanRef}`,
+            receiptFilePath:
+              typeof orderData.receiptFilePath === "string" &&
+              orderData.receiptFilePath.startsWith("influnex/private/receipts/")
+                ? orderData.receiptFilePath
+                : `influnex/private/receipts/${hydrated.advertiserId}/${hydrated.orderCode}-bankref.txt`,
+            bankTransactionRef: cleanRef,
+          });
+          transitioned.bankTransactionRef = cleanRef;
+          await persistOrderAndEffects({
+            order: transitioned,
+            events: globalOrderEngine
+              .getOrderEvents(hydrated.id)
+              .slice(prevEventCount),
+          });
+        } catch {
+          // Direct Firestore update above already saved PAYMENT_REVIEW ref
+        }
+      }
+      invalidateLiveStoreCache("influnex_orders");
+
       appendApiMutationAuditLog({
         endpoint: "/api/v1/orders/user-action",
         actorUid: guard.actorUid,
@@ -175,6 +223,7 @@ export async function POST(req: Request) {
       },
       { merge: true }
     );
+    invalidateLiveStoreCache("influnex_orders");
 
     appendApiMutationAuditLog({
       endpoint: "/api/v1/orders/user-action",

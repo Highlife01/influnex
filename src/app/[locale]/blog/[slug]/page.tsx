@@ -5,6 +5,7 @@ import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { buildBreadcrumbJsonLd } from "@/lib/seo/jsonLd";
 import { buildHreflangAlternates, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export async function generateMetadata({
   params,
@@ -65,14 +66,8 @@ export default async function BlogPostDetailPage({
 
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLd data={articleJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
 
       <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
         <Link href={`/${locale}`} className="hover:text-indigo-600">

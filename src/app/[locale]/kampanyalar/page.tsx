@@ -8,6 +8,10 @@ import {
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import {
+  CAMPAIGN_TYPE_LABELS,
+  type CampaignType,
+} from "@/lib/types/domain";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +86,17 @@ export default async function CampaignsPage({
               cmp.budgetMinorUnits,
               cmp.currency
             );
+            const cmpType: CampaignType = cmp.campaignType || "PAID";
+            const typeMeta = CAMPAIGN_TYPE_LABELS[cmpType] || CAMPAIGN_TYPE_LABELS.PAID;
+            const isBarterType = cmpType === "PRODUCT" || cmpType === "EXPERIENCE";
+            const typeBadgeClass = isBarterType
+              ? "border-amber-200 bg-amber-50 text-amber-900"
+              : cmpType === "UGC" || cmpType === "HYBRID"
+                ? "border-violet-200 bg-violet-50 text-violet-900"
+                : cmpType === "AFFILIATE"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-slate-200 bg-slate-100 text-slate-800";
+
             return (
               <article
                 key={cmp.id}
@@ -89,11 +104,24 @@ export default async function CampaignsPage({
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-900">
-                      {cmp.brandName}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-bold text-indigo-900">
+                        {cmp.brandName}
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 font-semibold ${typeBadgeClass}`}
+                      >
+                        {locale === "tr" ? typeMeta.tr : typeMeta.en}
+                      </span>
+                    </div>
                     <span className="rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-900">
-                      {locale === "tr" ? "Brüt Bütçe:" : "Gross Budget:"}{" "}
+                      {isBarterType
+                        ? locale === "tr"
+                          ? "Ürün/Deneyim Değeri:"
+                          : "Gift/Exp. Value:"
+                        : locale === "tr"
+                          ? "Brüt Bütçe:"
+                          : "Gross Budget:"}{" "}
                       {formatMinorUnits(cmp.budgetMinorUnits)}
                     </span>
                   </div>
@@ -111,6 +139,24 @@ export default async function CampaignsPage({
                       </dt>
                       <dd className="inline">{cmp.requestedContentType}</dd>
                     </div>
+                    {cmp.productDetails ? (
+                      <div>
+                        <dt className="inline font-semibold">
+                          {locale === "tr" ? "Ürün / Deneyim: " : "Product / Experience: "}
+                        </dt>
+                        <dd className="inline">{cmp.productDetails}</dd>
+                      </div>
+                    ) : null}
+                    {cmp.affiliateCommissionPercent ? (
+                      <div>
+                        <dt className="inline font-semibold text-emerald-800">
+                          {locale === "tr" ? "Satış Payı (Affiliate): " : "Affiliate Share: "}
+                        </dt>
+                        <dd className="inline font-bold text-emerald-800">
+                          %{cmp.affiliateCommissionPercent}
+                        </dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt className="inline font-semibold">
                         {locale === "tr" ? "Hedef Kitle: " : "Target Audience: "}

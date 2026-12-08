@@ -11,6 +11,7 @@ import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import { buildServicePageJsonLd } from "@/lib/seo/jsonLd";
 import { buildCanonicalUrl } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +55,7 @@ export default async function ServiceDetailPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
-      />
+      <JsonLd data={serviceJsonLd} />
 
       <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
         {tpl.platform} Hizmet Kategorisi • Onaylı Hizmet Paketleri
