@@ -46,7 +46,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
+import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import {
@@ -636,9 +636,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       }).catch(() => null);
       await cred.user.getIdToken(true);
       if (!isSuperAdminEmail(cred.user.email)) {
-        setAuthError(
-          `Bu alana yalnızca doğrulanmış Süperadmin (${SUPER_ADMIN_EMAIL}) erişebilir.`
-        );
+        setAuthError("Bu alana yalnızca yetkili Süperadmin hesapları erişebilir.");
       }
     } catch (err) {
       setAuthError(
@@ -2077,9 +2075,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Bu panel yalnızca doğrulanmış{" "}
-            <strong className="font-mono">{SUPER_ADMIN_EMAIL}</strong> Google
-            hesabı ile erişilebilir. Maliyet, dekont ve influencer yönetim
-            araçlarını açmak için Google hesabınızla doğrulama yapın.
+            <strong>yetkili Süperadmin</strong> Google hesapları ile
+            erişilebilir. Maliyet, dekont ve influencer yönetim araçlarını
+            açmak için Google hesabınızla doğrulama yapın.
           </p>
 
           <div className="mt-6 flex flex-col gap-3">
@@ -2575,7 +2573,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-300 ring-1 ring-amber-400/30">
                               <Crown size={14} />
-                              Süperadmin: {SUPER_ADMIN_EMAIL}
+                              Süperadmin: {user?.email || "Yetkili Hesap"}
                             </span>
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
                               <Database size={13} />

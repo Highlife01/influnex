@@ -4,7 +4,7 @@ import {
   FirebaseAdminConfigurationError,
   getInfluNexAdminServices,
 } from "@/lib/firebase/admin";
-import { resolveAccountRole } from "@/lib/auth/roles";
+import { resolveAccountRole, SUPER_ADMIN_EMAIL } from "@/lib/auth/roles";
 import { sendWelcomeEmailViaSmtp } from "@/lib/email/welcomeEmail";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
@@ -44,7 +44,7 @@ function slugifyHandle(raw: string, fallbackUid: string): string {
 }
 
 const SUPERADMIN_EMAIL = (
-  process.env.SUPERADMIN_EMAIL || "cebrailkara@gmail.com"
+  process.env.SUPERADMIN_EMAIL || SUPER_ADMIN_EMAIL
 ).trim().toLowerCase();
 
 function dashboardPath(locale: string, role: string): string {

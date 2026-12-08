@@ -5,7 +5,7 @@ import Link from "next/link";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { Crown, LayoutDashboard, LogOut } from "lucide-react";
-import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
+import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   getInfluNexAuth,
   getInfluNexFirestore,
@@ -78,8 +78,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
       setSession({
         email: fbUser.email,
         displayName:
-          fbUser.displayName ||
-          (superMatch ? "Cebrail Kara (Süperadmin)" : fbUser.email),
+          fbUser.displayName || (superMatch ? "Süperadmin" : fbUser.email),
         role: resolvedRole,
         isSuperAdmin: superMatch,
       });
@@ -110,7 +109,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
             <Crown size={14} className="text-amber-300" />
             <span>Süperadmin</span>
             <span className="hidden text-[11px] font-normal text-emerald-300 xl:inline">
-              ({SUPER_ADMIN_EMAIL})
+              ({session.email})
             </span>
           </summary>
           <div className="absolute right-0 top-11 z-50 w-72 rounded-2xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
@@ -120,7 +119,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
               </span>
               <p className="mt-1 truncate font-bold">{session.displayName}</p>
               <p className="truncate text-[11px] text-slate-300">
-                {SUPER_ADMIN_EMAIL}
+                {session.email}
               </p>
             </div>
             <div className="grid gap-1 font-semibold text-slate-700">

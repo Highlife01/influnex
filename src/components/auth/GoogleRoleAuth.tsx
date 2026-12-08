@@ -27,7 +27,7 @@ import {
   getInfluNexGoogleProvider,
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
-import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
+import { isSuperAdminEmail } from "@/lib/auth/roles";
 import type { UserRole } from "@/lib/types/domain";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { UserRegistrationSchema } from "@/lib/validators/schemas";
@@ -328,7 +328,7 @@ export function GoogleRoleAuth({
 
     if (isSuperAdminEmail(normalizedEmail)) {
       setErrorMessage(
-        `Süperadmin (${SUPER_ADMIN_EMAIL}) erişimi için yukarıdaki "Google ile devam et" butonunu kullanın.`
+        'Süperadmin erişimi için yukarıdaki "Google ile devam et" butonunu kullanın.'
       );
       return;
     }

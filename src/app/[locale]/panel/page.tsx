@@ -5,7 +5,7 @@ import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { TlAmountInput } from "@/components/TlAmountInput";
-import { SUPER_ADMIN_EMAIL, isSuperAdminEmail } from "@/lib/auth/roles";
+import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   calculateCommissionBreakdown,
   formatMinorUnits,

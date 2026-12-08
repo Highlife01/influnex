@@ -79,6 +79,18 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_services");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_users");
     expect(Array.isArray(body.users)).toBe(true);
+
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "gul_superadmin_uid",
+      email: "guldanekoc04@gmail.com",
+      email_verified: true,
+    });
+    const gulOkGet = await GET(
+      new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
+        headers: { authorization: "Bearer gul-superadmin-token" },
+      })
+    );
+    expect(gulOkGet.status).toBe(200);
   });
 
   it("allows SuperAdmin to upsert and delete real orders in influnex_orders with tenantId", async () => {

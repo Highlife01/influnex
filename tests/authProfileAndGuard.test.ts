@@ -201,4 +201,62 @@ describe("Auth profile sync and verification guard", () => {
       expect(blockedExplicitGuard.error).toBe("VERIFIED_EMAIL_REQUIRED");
     }
   });
+
+  it("assigns ADMIN claims and workspace access to verified guldanekoc04@gmail.com", async () => {
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "gul_superadmin_uid",
+      email: "guldanekoc04@gmail.com",
+      email_verified: true,
+      name: "Gül Koç",
+      firebase: { sign_in_provider: "google.com" },
+    });
+    docGetMock.mockResolvedValueOnce({
+      exists: false,
+      get: () => undefined,
+    });
+    getUserMock.mockResolvedValueOnce({
+      displayName: "Gül Koç",
+      photoURL: null,
+      customClaims: {},
+    });
+    setCustomUserClaimsMock.mockResolvedValueOnce(undefined);
+    docSetMock.mockResolvedValue(undefined);
+
+    const profileRes = await syncAuthProfile(
+      new Request("https://www.influnex.com.tr/api/auth/profile", {
+        method: "POST",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer gul-google-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ role: "CREATOR", displayName: "Gül Koç" }),
+      })
+    );
+    expect(profileRes.status).toBe(200);
+    const profileJson = await profileRes.json();
+    expect(profileJson.role).toBe("ADMIN");
+    expect(profileJson.dashboardPath).toBe("/tr/yonetim");
+    expect(setCustomUserClaimsMock).toHaveBeenCalledWith(
+      "gul_superadmin_uid",
+      expect.objectContaining({ role: "ADMIN", admin: true })
+    );
+
+    verifyIdTokenMock.mockResolvedValueOnce({
+      uid: "gul_superadmin_uid",
+      email: "guldanekoc04@gmail.com",
+      email_verified: true,
+    });
+    const adminGuard = await verifyApiTokenRequest(
+      new Request("https://www.influnex.com.tr/api/v1/admin/workspace", {
+        headers: { authorization: "Bearer gul-google-token" },
+      }),
+      { allowedRoles: ["ADMIN"] }
+    );
+    expect(adminGuard).toEqual({
+      allowed: true,
+      actorUid: "gul_superadmin_uid",
+      actorRole: "ADMIN",
+    });
+  });
 });

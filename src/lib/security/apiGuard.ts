@@ -123,7 +123,7 @@ export async function verifyApiTokenRequest(
     };
   }
 
-  // SuperAdmin (cebrailkara@gmail.com / ADMIN) has universal access across all endpoints
+  // SuperAdmin (ADMIN / configured superadmin emails) has universal access across all endpoints
   if (
     options?.allowedRoles &&
     actorRole !== "ADMIN" &&
