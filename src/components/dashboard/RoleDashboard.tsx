@@ -12,12 +12,10 @@ import {
 } from "firebase/auth";
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
-  setDoc,
   where,
 } from "firebase/firestore";
 import {
@@ -1083,21 +1081,48 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     };
 
     if (verifiedAdmin) {
-      setCreatorServices([item, ...creatorServices]);
-      if (!(await postAdminWorkspace({
-        action: "UPSERT_SERVICE",
-        service: servicePayload,
-      })).ok) return;
+      if (
+        !(
+          await postAdminWorkspace({
+            action: "UPSERT_SERVICE",
+            service: servicePayload,
+          })
+        ).ok
+      ) {
+        return;
+      }
+      setCreatorServices((prev) => [item, ...prev]);
     } else if (user) {
       try {
-        await setDoc(doc(getInfluNexFirestore(), "influnex_services", item.id), {
-          ...servicePayload,
-          ...item,
-          currency: "TRY",
-          updatedAt: new Date().toISOString(),
-          tenantId: INFLUNEX_TENANT_ID,
+        const idToken = await user.getIdToken();
+        const res = await fetch("/api/v1/services", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            id: item.id,
+            title: item.title,
+            platform: item.platform,
+            priceMinorUnits: servicePayload.priceMinorUnits,
+            deliveryDays: item.deliveryDays,
+            revisionCount: item.revisions,
+            usageScope: item.usageScope,
+            isActive: true,
+          }),
         });
-        setCreatorServices([item, ...creatorServices]);
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!res.ok) {
+          setPackageError(
+            payload.error ||
+              "Paket veritabanına kaydedilemedi. Lütfen tekrar deneyin."
+          );
+          return;
+        }
+        setCreatorServices((prev) => [item, ...prev]);
       } catch (err) {
         setPackageError(
           err instanceof Error
@@ -1116,15 +1141,36 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleDeleteServicePackage(id: string) {
     setPackageError("");
     if (verifiedAdmin) {
-      setCreatorServices(creatorServices.filter((s) => s.id !== id));
-      if (!(await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id })).ok) return;
+      if (
+        !(await postAdminWorkspace({ action: "DELETE_SERVICE", serviceId: id })).ok
+      ) {
+        return;
+      }
+      setCreatorServices((prev) => prev.filter((s) => s.id !== id));
       pushLog("Hizmet paketi silindi.");
       return;
     }
     if (user) {
       try {
-        await deleteDoc(doc(getInfluNexFirestore(), "influnex_services", id));
-        setCreatorServices(creatorServices.filter((s) => s.id !== id));
+        const idToken = await user.getIdToken();
+        const res = await fetch("/api/v1/services", {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ serviceId: id }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (!res.ok) {
+          setPackageError(
+            payload.error || "Paket silinirken bir hata oluştu."
+          );
+          return;
+        }
+        setCreatorServices((prev) => prev.filter((s) => s.id !== id));
         pushLog("Hizmet paketi silindi.");
       } catch (err) {
         setPackageError(
@@ -1161,7 +1207,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       socialUrl: `https://www.instagram.com/${cleanUsername}/`,
       status: "APPROVED",
     };
-    setAdminCreators([newItem, ...adminCreators]);
 
     if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR",
@@ -1192,6 +1237,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         status: "APPROVED",
       },
     })).ok) return;
+
+    setAdminCreators((prev) => [newItem, ...prev]);
 
     if (newItem.email) {
       if (!(await postAdminWorkspace({
@@ -1259,8 +1306,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   async function handleDeleteCreator(id: string) {
     const target = adminCreators.find((c) => c.id === id);
-    setAdminCreators(adminCreators.filter((c) => c.id !== id));
     if (!(await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id })).ok) return;
+    setAdminCreators((prev) => prev.filter((c) => c.id !== id));
     pushLog(`${target?.name || id} profili listeden silindi.`);
   }
 
@@ -1582,7 +1629,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       status: "OPEN",
       createdAt: new Date().toLocaleDateString("tr-TR"),
     };
-    setAdminCampaigns([item, ...adminCampaigns]);
     if (!(await postAdminWorkspace({
       action: "UPSERT_CAMPAIGN",
       campaign: {
@@ -1597,6 +1643,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         status: "OPEN",
       },
     })).ok) return;
+    setAdminCampaigns((prev) => [item, ...prev]);
     pushLog(
       `Yeni reklam kampanyası yayınlandı: "${item.title}" (${item.brandName} • ${item.budgetTl.toLocaleString("tr-TR")} TL).`
     );
@@ -1605,39 +1652,33 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleToggleCampaignStatus(id: string) {
-    const next = adminCampaigns.map((c) =>
-      c.id === id
-        ? {
-            ...c,
-            status: (c.status === "OPEN" ? "CLOSED" : "OPEN") as
-              | "OPEN"
-              | "CLOSED",
-          }
-        : c
+    const current = adminCampaigns.find((c) => c.id === id);
+    if (!current) return;
+    const nextStatus = (current.status === "OPEN" ? "CLOSED" : "OPEN") as
+      | "OPEN"
+      | "CLOSED";
+    if (!(await postAdminWorkspace({
+      action: "UPSERT_CAMPAIGN",
+      campaign: {
+        id: current.id,
+        title: current.title,
+        brandName: current.brandName,
+        requestedPlatforms: [current.platform],
+        requestedContentType: `${current.platform} İçerik İş Birliği`,
+        categorySlug: resolveCategorySlugFromName(current.category),
+        budgetMinorUnits: Math.round(current.budgetTl * 100),
+        status: nextStatus,
+      },
+    })).ok) return;
+    setAdminCampaigns((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, status: nextStatus } : c))
     );
-    setAdminCampaigns(next);
-    const updated = next.find((c) => c.id === id);
-    if (updated) {
-      if (!(await postAdminWorkspace({
-        action: "UPSERT_CAMPAIGN",
-        campaign: {
-          id: updated.id,
-          title: updated.title,
-          brandName: updated.brandName,
-          requestedPlatforms: [updated.platform],
-          requestedContentType: `${updated.platform} İçerik İş Birliği`,
-          categorySlug: resolveCategorySlugFromName(updated.category),
-          budgetMinorUnits: Math.round(updated.budgetTl * 100),
-          status: updated.status,
-        },
-      })).ok) return;
-    }
     pushLog("Kampanya durumu güncellendi.");
   }
 
   async function handleDeleteCampaign(id: string) {
-    setAdminCampaigns(adminCampaigns.filter((c) => c.id !== id));
     if (!(await postAdminWorkspace({ action: "DELETE_CAMPAIGN", campaignId: id })).ok) return;
+    setAdminCampaigns((prev) => prev.filter((c) => c.id !== id));
     pushLog("Kampanya ilanı silindi.");
   }
 
@@ -2174,10 +2215,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       status: "APPROVED",
     };
 
-    setAdminCreators((prev) =>
-      prev.some((c) => c.id === newItem.id) ? prev : [newItem, ...prev]
-    );
-
     if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR",
       creator: {
@@ -2202,6 +2239,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         status: "APPROVED",
       },
     })).ok) return;
+    setAdminCreators((prev) =>
+      prev.some((c) => c.id === newItem.id) ? prev : [newItem, ...prev]
+    );
     if (member.email) {
       if (!(await postAdminWorkspace({
         action: "UPSERT_CREATOR_EMAIL",
@@ -2221,8 +2261,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   async function handleDeleteMember(uid: string) {
     const target = registeredMembers.find((m) => m.uid === uid);
-    setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
     if (!(await postAdminWorkspace({ action: "DELETE_USER", userId: uid })).ok) return;
+    setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
     pushLog(`${target?.displayName || target?.email || uid} üye kaydı silindi.`);
   }
 

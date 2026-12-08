@@ -4,6 +4,8 @@ import {
   normalizePhoneNumber,
   PHONE_VALIDATION_ERROR_TR,
 } from "@/lib/contact/phone";
+import { isSuperAdminEmail } from "@/lib/auth/roles";
+import { syncCreatorStartingPrice } from "@/lib/data/creatorServices";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
@@ -87,7 +89,7 @@ const CampaignInputSchema = z.object({
     .min(1),
   requestedContentType: z.string().trim().min(2).max(140),
   categorySlug: z.string().regex(/^[a-z0-9-]+$/).optional(),
-  budgetMinorUnits: z.number().int().min(50_000),
+  budgetMinorUnits: z.number().int().min(50_000).max(500_000_000),
   deliveryDeadline: z.string().min(4).max(80).optional(),
   status: z.enum(["OPEN", "IN_REVIEW", "CLOSED"]),
 });
@@ -101,7 +103,7 @@ const ServiceInputSchema = z.object({
   serviceTypeSlug: z.string().regex(/^[a-z0-9-]+$/),
   platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
   descriptionTr: z.string().trim().min(10).max(1500),
-  priceMinorUnits: z.number().int().min(10_000),
+  priceMinorUnits: z.number().int().min(10_000).max(500_000_000),
   deliveryDays: z.number().int().min(1).max(60),
   revisionCount: z.number().int().min(0).max(10),
   usageRightsTr: z.string().trim().min(4).max(400),
@@ -138,6 +140,33 @@ const WorkspaceMutationSchema = z.object({
   serviceId: z.string().min(3).max(128).optional(),
   userId: z.string().min(3).max(128).optional(),
 });
+
+async function rejectCreatorPendingProposals(
+  db: ReturnType<typeof getInfluNexAdminServices>["firestore"],
+  creatorId: string,
+  actorUid: string,
+  now: string
+): Promise<number> {
+  const proposalsSnap = await db
+    .collection("influnex_proposals")
+    .where("creatorId", "==", creatorId)
+    .get();
+  let rejectedCount = 0;
+  for (const proposalDoc of proposalsSnap.docs || []) {
+    const proposalData = proposalDoc.data() as { status?: unknown };
+    if (proposalData?.status === "PENDING") {
+      await db
+        .collection("influnex_proposals")
+        .doc(proposalDoc.id)
+        .set(
+          { status: "REJECTED", updatedBy: actorUid, updatedAt: now },
+          { merge: true }
+        );
+      rejectedCount += 1;
+    }
+  }
+  return rejectedCount;
+}
 
 export async function GET(req: Request) {
   const auth = await verifyApiTokenRequest(req, { allowedRoles: ["ADMIN"] });
@@ -630,10 +659,17 @@ export async function POST(req: Request) {
       for (const serviceDoc of ownedServices.docs) {
         await db.collection("influnex_services").doc(serviceDoc.id).delete();
       }
+      const rejectedProposals = await rejectCreatorPendingProposals(
+        db,
+        data.creatorId,
+        guard.actorUid,
+        now
+      );
       invalidateLiveStoreCache();
       await audit("DELETE_CREATOR", {
         creatorId: data.creatorId,
         deletedServices: ownedServices.docs.length,
+        rejectedProposals,
       });
       return NextResponse.json({ ok: true, deletedCreatorId: data.creatorId });
     }
@@ -693,13 +729,25 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+      await syncCreatorStartingPrice(db, data.service.creatorId, now);
       invalidateLiveStoreCache();
       await audit("UPSERT_SERVICE", { serviceId: data.service.id });
       return NextResponse.json({ ok: true, serviceId: data.service.id });
     }
 
     if (data.action === "DELETE_SERVICE" && data.serviceId) {
-      await db.collection("influnex_services").doc(data.serviceId).delete();
+      const serviceRef = db.collection("influnex_services").doc(data.serviceId);
+      const serviceSnap = await serviceRef.get();
+      const ownerCreatorId = serviceSnap.exists
+        ? String(
+            (serviceSnap.data() as { creatorId?: unknown } | undefined)
+              ?.creatorId || ""
+          )
+        : "";
+      await serviceRef.delete();
+      if (ownerCreatorId) {
+        await syncCreatorStartingPrice(db, ownerCreatorId, now);
+      }
       invalidateLiveStoreCache();
       await audit("DELETE_SERVICE", { serviceId: data.serviceId });
       return NextResponse.json({ ok: true, deletedServiceId: data.serviceId });
@@ -709,6 +757,24 @@ export async function POST(req: Request) {
       const userId = data.userId;
       if (userId === guard.actorUid) {
         return conflict("Kendi yönetici hesabınızı silemezsiniz.");
+      }
+
+      const [targetUserSnap, targetAuthRecord] = await Promise.all([
+        db.collection("influnex_users").doc(userId).get(),
+        typeof services.auth?.getUser === "function"
+          ? Promise.resolve(services.auth.getUser(userId)).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      const targetUserData = targetUserSnap.exists
+        ? (targetUserSnap.data() as { email?: unknown; role?: unknown } | undefined)
+        : undefined;
+      const targetEmail = String(
+        targetAuthRecord?.email || targetUserData?.email || ""
+      )
+        .trim()
+        .toLowerCase();
+      if (targetUserData?.role === "ADMIN" || isSuperAdminEmail(targetEmail)) {
+        return conflict("Süper yönetici veya yönetici hesabı silinemez.");
       }
 
       // Money in flight belongs to this account; settle or refund it first.
@@ -733,6 +799,12 @@ export async function POST(req: Request) {
       for (const serviceDoc of ownedServices.docs) {
         await db.collection("influnex_services").doc(serviceDoc.id).delete();
       }
+      const rejectedProposals = await rejectCreatorPendingProposals(
+        db,
+        userId,
+        guard.actorUid,
+        now
+      );
       const ownedCampaigns = await db
         .collection("influnex_campaigns")
         .where("advertiserId", "==", userId)
@@ -750,6 +822,7 @@ export async function POST(req: Request) {
       }
       await db.collection("influnex_publicCreatorProfiles").doc(userId).delete();
       await db.collection("influnex_privateCreatorProfiles").doc(userId).delete();
+      await db.collection("influnex_advertiserProfiles").doc(userId).delete();
       await db.collection("influnex_users").doc(userId).delete();
 
       // Without this the person could still sign in with a deleted membership.
@@ -767,6 +840,7 @@ export async function POST(req: Request) {
       await audit("DELETE_USER", {
         userId,
         deletedServices: ownedServices.docs.length,
+        rejectedProposals,
       });
       return NextResponse.json({ ok: true, deletedUserId: userId });
     }

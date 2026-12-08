@@ -7,7 +7,7 @@ import {
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
-  appendApiMutationAuditLog,
+  recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
 import { RequiredPhoneSchema } from "@/lib/validators/schemas";
@@ -57,9 +57,12 @@ export async function POST(req: Request) {
 
     const services = getInfluNexAdminServices();
     const db = services.firestore;
-    const authUser = await services.auth
-      .getUser(guard.actorUid)
-      .catch(() => null);
+    const authUser =
+      typeof services.auth?.getUser === "function"
+        ? await Promise.resolve(services.auth.getUser(guard.actorUid)).catch(
+            () => null
+          )
+        : null;
     const userEmail = authUser?.email?.trim().toLowerCase() || "";
     const cleanBrandName = parsed.data.brandName?.trim() || "";
     const cleanWebsite = parsed.data.website?.trim() || "";
@@ -98,7 +101,7 @@ export async function POST(req: Request) {
         ),
     ]);
 
-    appendApiMutationAuditLog({
+    await recordApiMutationAudit({
       endpoint: "/api/v1/advertisers/me",
       actorUid: guard.actorUid,
       actorRole: guard.actorRole,
@@ -115,12 +118,10 @@ export async function POST(req: Request) {
       ...(cleanBrandName ? { brandName: cleanBrandName } : {}),
     });
   } catch (error) {
+    console.error("[ADVERTISER_CONTACT_UPSERT_FAILED]", error);
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : "İletişim bilgileri kaydedilirken sunucu hatası oluştu.",
+        error: "İletişim bilgileri kaydedilirken sunucu hatası oluştu.",
       },
       { status: 500 }
     );

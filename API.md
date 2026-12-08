@@ -11,6 +11,8 @@ Tüm uç noktalar JSON döndürür, Zod ile doğrulanır ve `Cache-Control: no-s
 | `GET` | `/api/v1/categories` | Public | 25 kategori ve SEO metadata listesi |
 | `GET` | `/api/v1/campaigns` | Public | Açık reklam kampanyaları listesi |
 | `POST` | `/api/v1/campaigns` | Advertiser | Yeni reklam kampanyası oluşturma (Zod doğrulamalı) |
+| `POST` / `DELETE` | `/api/v1/services` | Creator / Admin | Yayıncı hizmet paketi ekleme/silme, en düşük başlangıç fiyatını (`startingPriceMinorUnits`) otomatik güncelleme ve canlı vitrin önbelleğini temizleme |
+| `POST` | `/api/v1/advertisers/me` | Advertiser / Admin | Marka sahibinin gizli telefon ve firma iletişim bilgilerini kaydetme (`influnex_advertiserProfiles` / `influnex_users`) |
 | `POST` | `/api/v1/proposals` | Creator | Kampanyaya fiyat (kuruş), teslim süresi ve açıklama ile teklif verme. Teklif, yayıncının onaylı profilindeki kullanıcı adıyla imzalanır; istemcinin gönderdiği ad kullanılmaz |
 | `POST` | `/api/v1/orders` | Advertiser | Doğrudan hizmet satın alma veya teklif kabulü ile sipariş oluşturma. Kod Firestore sayacından gelir (`INF-YYYY-XXXXXX`). Yalnızca Firestore'daki, onaylı bir profile ait aktif paket sipariş edilebilir; bir teklif yalnızca bir kez siparişe dönüşür |
 | `GET` | `/api/v1/orders/:id` | Participant / Admin | Sipariş detayı, %15 komisyon / %85 hakediş dökümü ve state machine geçmişi |

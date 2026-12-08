@@ -25,6 +25,10 @@ import { POST as adminWorkspace } from "@/app/api/v1/admin/workspace/route";
 import { POST as saveOwnProfile } from "@/app/api/v1/creators/me/route";
 import { POST as submitProposal } from "@/app/api/v1/proposals/route";
 import {
+  DELETE as deleteServicePackage,
+  POST as upsertServicePackage,
+} from "@/app/api/v1/services/route";
+import {
   getLiveCreatorServices,
   getLiveOpenCampaigns,
   invalidateLiveStoreCache,
@@ -392,7 +396,14 @@ describe("Proposals and admin moderation", () => {
   it("deletes a member completely, but not while their paid order is still open", async () => {
     seedDoc("influnex_users", "uid_1", { uid: "uid_1", tenantId: "influnex", role: "CREATOR" });
     seedDoc("influnex_publicCreatorProfiles", "uid_1", approvedProfile("uid_1", "gercek-yayinci"));
+    seedDoc("influnex_advertiserProfiles", "uid_1", { advertiserId: "uid_1", phone: "+905514549432" });
     seedDoc("influnex_services", "srv_1", { id: "srv_1", creatorId: "uid_1" });
+    seedDoc("influnex_proposals", "prp_1", {
+      id: "prp_1",
+      creatorId: "uid_1",
+      advertiserId: "adv_brand",
+      status: "PENDING",
+    });
     seedDoc("influnex_orders", "ord_1", {
       id: "ord_1",
       tenantId: "influnex",
@@ -406,6 +417,20 @@ describe("Proposals and admin moderation", () => {
     expect(fakeAuth.deleteUser).not.toHaveBeenCalled();
     expect(readDoc("influnex_users", "uid_1")).toBeDefined();
 
+    // SuperAdmin account cannot be deleted by another admin either.
+    seedDoc("influnex_users", "other_super", {
+      uid: "other_super",
+      tenantId: "influnex",
+      role: "ADMIN",
+      email: "guldanekoc04@gmail.com",
+    });
+    const superBlocked = await adminAction({
+      action: "DELETE_USER",
+      userId: "other_super",
+    });
+    expect(superBlocked.status).toBe(409);
+    expect(fakeAuth.deleteUser).not.toHaveBeenCalled();
+
     seedDoc("influnex_orders", "ord_1", {
       ...readDoc("influnex_orders", "ord_1"),
       status: "PAYOUT_COMPLETED",
@@ -415,8 +440,113 @@ describe("Proposals and admin moderation", () => {
     expect(fakeAuth.deleteUser).toHaveBeenCalledWith("uid_1");
     expect(readDoc("influnex_users", "uid_1")).toBeUndefined();
     expect(readDoc("influnex_publicCreatorProfiles", "uid_1")).toBeUndefined();
+    expect(readDoc("influnex_advertiserProfiles", "uid_1")).toBeUndefined();
     expect(readDoc("influnex_services", "srv_1")).toBeUndefined();
+    expect(readDoc("influnex_proposals", "prp_1")?.status).toBe("REJECTED");
     expect(readDoc("influnex_orders", "ord_1")).toBeDefined();
+  });
+
+  it("manages creator packages via /api/v1/services with ownership, starting price sync, and audit logs", async () => {
+    signInAs("no_profile_uid", "CREATOR");
+    const noProfileRes = await upsertServicePackage(
+      jsonRequest("/api/v1/services", {
+        title: "Instagram Reels Paketi",
+        platform: "INSTAGRAM",
+        priceMinorUnits: 250_000,
+        deliveryDays: 3,
+        revisionCount: 1,
+      })
+    );
+    expect(noProfileRes.status).toBe(403);
+
+    seedDoc(
+      "influnex_publicCreatorProfiles",
+      "uid_1",
+      approvedProfile("uid_1", "gercek-yayinci", { startingPriceMinorUnits: 0 })
+    );
+    seedDoc(
+      "influnex_publicCreatorProfiles",
+      "uid_2",
+      approvedProfile("uid_2", "ikinci-yayinci", { startingPriceMinorUnits: 0 })
+    );
+
+    // Owner creates two packages -> startingPriceMinorUnits reflects cheapest active price.
+    signInAs("uid_1", "CREATOR");
+    const createHigh = await upsertServicePackage(
+      jsonRequest("/api/v1/services", {
+        id: "srv_high",
+        title: "TikTok + Reels Combo",
+        platform: "TIKTOK",
+        priceMinorUnits: 450_000,
+        deliveryDays: 4,
+        revisionCount: 2,
+      })
+    );
+    expect(createHigh.status).toBe(201);
+    expect(readDoc("influnex_publicCreatorProfiles", "uid_1")?.startingPriceMinorUnits).toBe(
+      450_000
+    );
+
+    signInAs("uid_1", "CREATOR");
+    const createLow = await upsertServicePackage(
+      jsonRequest("/api/v1/services", {
+        id: "srv_low",
+        title: "Tekli Reels Paketi",
+        platform: "INSTAGRAM",
+        priceMinorUnits: 200_000,
+        deliveryDays: 3,
+        revisionCount: 1,
+      })
+    );
+    expect(createLow.status).toBe(201);
+    expect(readDoc("influnex_publicCreatorProfiles", "uid_1")?.startingPriceMinorUnits).toBe(
+      200_000
+    );
+
+    // Non-owner creator cannot delete uid_1's package (IDOR blocked).
+    signInAs("uid_2", "CREATOR");
+    const idorDelete = await deleteServicePackage(
+      new Request("https://www.influnex.com.tr/api/v1/services", {
+        method: "DELETE",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer test-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ serviceId: "srv_low" }),
+      })
+    );
+    expect(idorDelete.status).toBe(403);
+    expect(readDoc("influnex_services", "srv_low")).toBeDefined();
+
+    // Owner deletes cheaper package -> startingPriceMinorUnits automatically rises to 450_000.
+    signInAs("uid_1", "CREATOR");
+    const ownerDelete = await deleteServicePackage(
+      new Request("https://www.influnex.com.tr/api/v1/services", {
+        method: "DELETE",
+        headers: {
+          origin: "https://www.influnex.com.tr",
+          authorization: "Bearer test-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ serviceId: "srv_low" }),
+      })
+    );
+    expect(ownerDelete.status).toBe(200);
+    expect(readDoc("influnex_services", "srv_low")).toBeUndefined();
+    expect(readDoc("influnex_publicCreatorProfiles", "uid_1")?.startingPriceMinorUnits).toBe(
+      450_000
+    );
+    expect(
+      listDocs("influnex_adminAuditLogs").some(
+        (entry) => entry.action === "UPSERT_CREATOR_SERVICE"
+      )
+    ).toBe(true);
+    expect(
+      listDocs("influnex_adminAuditLogs").some(
+        (entry) => entry.action === "DELETE_CREATOR_SERVICE"
+      )
+    ).toBe(true);
   });
 });
 

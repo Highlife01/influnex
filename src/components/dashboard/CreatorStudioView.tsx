@@ -1074,6 +1074,20 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             Marka İlanlarına Ücretsiz Teklif Ver (%85 Net Hakediş)
           </h2>
 
+          {!hasLiveProfile ? (
+            <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              <p className="font-bold">
+                Teklif göndermek için yayıncı profilinizi tamamlayın
+              </p>
+              <p className="mt-1">
+                Açık marka kampanyalarına başvurabilmek için önce yukarıdaki{" "}
+                <span className="font-semibold">Profilim</span> bölümünden şehir,
+                kategori ve iletişim bilgilerinizi kaydederek profilinizi yayına
+                almanız gerekir.
+              </p>
+            </div>
+          ) : null}
+
           {props.openCampaigns.length === 0 ? (
             <p className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-5 text-xs text-slate-600">
               Şu anda başvuruya açık yeni marka kampanyası bekleniyor. Hizmet

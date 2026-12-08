@@ -290,6 +290,17 @@ describe("Private Phone Collection & SuperAdmin-Only Visibility", () => {
       }),
       { merge: true }
     );
+    expect(docSetMock).toHaveBeenCalledWith(
+      "influnex_adminAuditLogs",
+      expect.any(String),
+      expect.objectContaining({
+        endpoint: "/api/v1/advertisers/me",
+        actorUid: "adv_phone_1",
+        action: "UPSERT_OWN_ADVERTISER_CONTACT",
+        tenantId: "influnex",
+      }),
+      undefined
+    );
   });
 
   it("saves signup phone during /api/auth/profile without leaking to publicCreatorProfiles", async () => {
