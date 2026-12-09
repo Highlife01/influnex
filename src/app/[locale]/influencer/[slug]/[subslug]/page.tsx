@@ -17,7 +17,7 @@ import {
   buildFaqJsonLd,
 } from "@/lib/seo/jsonLd";
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import type { SupportedPlatform } from "@/lib/types/domain";
 import { JsonLd } from "@/components/JsonLd";
 
@@ -31,12 +31,20 @@ export async function generateMetadata({
   const { locale: rawLocale, slug, subslug } = await params;
   const locale = normalizeLocale(rawLocale);
   const city = INITIAL_CITIES.find((c) => c.slug === slug.toLowerCase());
+  const lowerSub = subslug.toLowerCase();
   const category = INITIAL_CATEGORIES.find(
-    (c) =>
-      c.slugTr === subslug.toLowerCase() || c.slugEn === subslug.toLowerCase()
+    (c) => c.slugTr === lowerSub || c.slugEn === lowerSub
   );
+  let platformKey: SupportedPlatform | undefined;
+  let platformSlug: string | undefined;
+  for (const [k, v] of Object.entries(PLATFORM_LABELS)) {
+    if (v.slug === lowerSub) {
+      platformKey = k as SupportedPlatform;
+      platformSlug = v.slug;
+    }
+  }
 
-  if (!city || !category) {
+  if (!city || (!category && !platformKey)) {
     return {
       title: "Sayfa Bulunamadı",
       robots: { index: false, follow: false },
@@ -45,32 +53,43 @@ export async function generateMetadata({
 
   const { items } = await searchLiveCreators({
     citySlug: city.slug,
-    categorySlug: category.slugTr,
+    categorySlug: category?.slugTr,
+    platform: platformKey,
     authenticOnly: true,
   });
 
-  const descriptionText = `${city.nameTr} bölgesindeki ${category.nameTr.toLowerCase()} yayıncılarını inceleyin. Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`;
+  const subNameTr = category
+    ? category.nameTr
+    : PLATFORM_LABELS[platformKey!].nameTr;
+  const subNameEn = category
+    ? category.nameEn
+    : PLATFORM_LABELS[platformKey!].nameEn;
+  const descriptionText =
+    locale === "tr"
+      ? `${city.nameTr} bölgesindeki ${subNameTr.toLowerCase()} yayıncılarını inceleyin. Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`
+      : `Explore verified ${subNameEn.toLowerCase()} creators in ${city.nameEn}. Brands pay the listed price and creators keep 85%.`;
+
+  const trSub = category ? category.slugTr : platformSlug!;
+  const enSub = category ? category.slugEn : platformSlug!;
 
   const gate = evaluateIndexQualityGate({
-    path: `/tr/influencer/${city.slug}/${category.slugTr}`,
+    path: `/tr/influencer/${city.slug}/${trSub}`,
     approvedCreatorCount: items.length,
     activeServiceCount: items.length,
     uniqueDescriptionText: descriptionText,
   });
 
-  return {
-    title: `${city.nameTr} ${category.nameTr} Influencer ve İçerik Üreticileri`,
+  return buildBilingualPageMetadata({
+    title:
+      locale === "tr"
+        ? `${city.nameTr} ${subNameTr} Influencer ve İçerik Üreticileri`
+        : `${city.nameEn} ${subNameEn} Influencers & Content Creators`,
     description: descriptionText,
-    alternates: buildHreflangAlternates(
-      `/tr/influencer/${city.slug}/${category.slugTr}`,
-      `/en/creators/${city.slug}/${category.slugEn}`,
-      locale
-    ),
-    robots: {
-      index: gate.indexable,
-      follow: true,
-    },
-  };
+    trPath: `/tr/influencer/${city.slug}/${trSub}`,
+    enPath: `/en/creators/${city.slug}/${enSub}`,
+    locale,
+    indexable: gate.indexable,
+  });
 }
 
 export default async function CityAndCategoryCombinationPage({

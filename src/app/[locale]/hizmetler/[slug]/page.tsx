@@ -9,8 +9,12 @@ import {
 } from "@/lib/finance/commission";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
-import { buildServicePageJsonLd } from "@/lib/seo/jsonLd";
-import { buildCanonicalUrl } from "@/lib/seo/routeRegistry";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildServicePageJsonLd,
+} from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -20,18 +24,31 @@ export async function generateMetadata({
 }: {
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
-  const tpl = SERVICE_TEMPLATES.find((s) => s.slug === slug.toLowerCase());
+  const { locale: rawLocale, slug } = await params;
+  const locale = normalizeLocale(rawLocale);
+  const lowerSlug = slug.toLowerCase();
+  const tpl = SERVICE_TEMPLATES.find(
+    (s) => s.slug === lowerSlug || s.slugEn === lowerSlug
+  );
   if (!tpl) {
     return { title: "Bulunamadı", robots: { index: false, follow: false } };
   }
-  return {
-    title: `${tpl.nameTr} Reklam Hizmeti ve Fiyatları`,
-    description: `${tpl.nameTr}: ${tpl.descriptionTr} Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`,
-    alternates: {
-      canonical: buildCanonicalUrl(`/tr/hizmetler/${tpl.slug}`),
-    },
-  };
+  const title =
+    locale === "tr"
+      ? `${tpl.nameTr} Reklam Hizmeti ve Fiyatları`
+      : `${tpl.nameEn} Ad Services & Rates`;
+  const description =
+    locale === "tr"
+      ? `${tpl.nameTr}: ${tpl.descriptionTr} Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`
+      : `${tpl.nameEn}: ${tpl.descriptionEn} Brands pay the listed price and creators keep 85%.`;
+
+  return buildBilingualPageMetadata({
+    title,
+    description,
+    trPath: `/tr/hizmetler/${tpl.slug}`,
+    enPath: `/en/hizmetler/${tpl.slugEn}`,
+    locale,
+  });
 }
 
 export default async function ServiceDetailPage({
@@ -42,20 +59,60 @@ export default async function ServiceDetailPage({
   const { locale: rawLocale, slug } = await params;
   const locale = normalizeLocale(rawLocale);
   const creatorsBase = localizedPath(locale, "creators");
-  const tpl = SERVICE_TEMPLATES.find((s) => s.slug === slug.toLowerCase());
+  const lowerSlug = slug.toLowerCase();
+  const tpl = SERVICE_TEMPLATES.find(
+    (s) => s.slug === lowerSlug || s.slugEn === lowerSlug
+  );
   if (!tpl) notFound();
 
   const matchingServices = await getLiveServicesByTypeSlug(tpl.slug);
+  const pagePath =
+    locale === "tr" ? `/tr/hizmetler/${tpl.slug}` : `/en/hizmetler/${tpl.slugEn}`;
+  const serviceTitle =
+    locale === "tr" ? `${tpl.nameTr} Reklam Hizmeti` : `${tpl.nameEn} Ad Service`;
+  const serviceDesc = locale === "tr" ? tpl.descriptionTr : tpl.descriptionEn;
   const serviceJsonLd = buildServicePageJsonLd({
-    title: `${tpl.nameTr} Reklam Hizmeti`,
-    description: tpl.descriptionTr,
-    path: `/tr/hizmetler/${tpl.slug}`,
+    title: serviceTitle,
+    description: serviceDesc,
+    path: pagePath,
     services: matchingServices,
   });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    {
+      name: locale === "tr" ? "Hizmetler" : "Services",
+      path: creatorsBase,
+    },
+    { name: locale === "tr" ? tpl.nameTr : tpl.nameEn, path: pagePath },
+  ]);
+  const faqJsonLd = buildFaqJsonLd([
+    {
+      question:
+        locale === "tr"
+          ? `${tpl.nameTr} paketi fiyatı nasıl belirlenir?`
+          : `How are ${tpl.nameEn} package prices set?`,
+      answer:
+        locale === "tr"
+          ? `${tpl.nameTr} fiyatını her içerik üreticisi kendisi belirler. Marka ekranda gördüğü tutarı öder, iş tamamlanınca üretici %85 hakediş alır.`
+          : `Each creator sets their own ${tpl.nameEn} package rate. Brands pay the listed price and creators keep 85% after approval.`,
+    },
+    {
+      question:
+        locale === "tr"
+          ? `${tpl.nameTr} iş birliğinde telif ve #reklam uyumu sağlanıyor mu?`
+          : `Are usage rights and ad disclosures included for ${tpl.nameEn}?`,
+      answer:
+        locale === "tr"
+          ? "Evet. Kullanım süresi, kanal kapsamı, ücretli reklam (Paid Ads) izni ve zorunlu #reklam / #işbirliği bildirimi sipariş özetinde sabitlenir."
+          : "Yes. Usage duration, channel license, paid ads rights, and mandatory ad disclosures are locked in every order snapshot.",
+    },
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <JsonLd data={serviceJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={faqJsonLd} />
 
       <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
         {tpl.platform} Hizmet Kategorisi • Onaylı Hizmet Paketleri

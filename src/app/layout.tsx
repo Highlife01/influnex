@@ -15,7 +15,28 @@ export const metadata: Metadata = {
   description:
     "Markanız için Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini keşfedin. Yayıncı işin %85'ini alır, reklamveren gördüğü paket fiyatını öder.",
   applicationName: "InfluNex",
+  category: "marketing",
+  keywords: [
+    "influencer pazarlama",
+    "ugc içerik üreticisi",
+    "instagram influencer",
+    "tiktok reklam",
+    "youtube iş birliği",
+    "influencer reklam fiyatları",
+    "türkiye influencer pazaryeri",
+  ],
   manifest: "/manifest.webmanifest",
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   icons: {
     icon: [
       { url: "/favicon.png?v=2", sizes: "512x512", type: "image/png" },
@@ -27,7 +48,15 @@ export const metadata: Metadata = {
   },
   openGraph: {
     siteName: "InfluNex",
-    images: [{ url: "/logo.png?v=2", width: 898, height: 170, alt: "InfluNex" }],
+    type: "website",
+    locale: "tr_TR",
+    alternateLocale: ["en_US"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "InfluNex | Markalar, Influencer ve UGC İçerik Üreticileri Pazaryeri",
+    description:
+      "Markanız için Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini keşfedin. Yayıncı işin %85'ini alır, reklamveren gördüğü paket fiyatını öder.",
   },
 };
 

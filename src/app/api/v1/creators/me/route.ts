@@ -17,6 +17,7 @@ import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
+import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
 import {
   normalizeCreatorSocialLinks,
@@ -332,6 +333,32 @@ export async function POST(req: Request) {
             },
       status:
         existingData.status === "SUSPENDED" ? "SUSPENDED" : "APPROVED",
+      qualityScore: computeCreatorQualityScore({
+        displayName: input.displayName,
+        username: cleanUsername,
+        citySlug: cityObj?.slug || input.citySlug,
+        categorySlugs: mergedCategorySlugs,
+        bioTr: input.bio,
+        headlineTr: customHeadlineTr,
+        hasSocialLink:
+          Boolean(cleanSocialUrl) ||
+          Boolean(
+            mergedSocialLinks &&
+              Object.values(mergedSocialLinks).some((u) => Boolean(u))
+          ),
+        totalFollowers: input.followers,
+        startingPriceMinorUnits:
+          input.startingPriceMinorUnits ??
+          (hasOwnedServicesSnapshot
+            ? cheapestActiveServicePrice
+            : typeof existingData.startingPriceMinorUnits === "number"
+              ? existingData.startingPriceMinorUnits
+              : 0),
+        isInfluencerLeader: Boolean(existingData.isInfluencerLeader),
+        offersUgc:
+          input.platform === "UGC" || Boolean(existingData.offersUgc),
+        verifiedCount: guard.emailVerified ? 1 : 0,
+      }),
       updatedAt: now,
     };
 

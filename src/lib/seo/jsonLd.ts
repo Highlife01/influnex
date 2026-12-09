@@ -12,7 +12,7 @@ import type {
 } from "../types/domain";
 import { SITE_CONTACT } from "../config/contact";
 import { resolveCreatorSocialLinks } from "../social/creatorSocialLinks";
-import { SITE_BASE_URL } from "./routeRegistry";
+import { getCategoryNameBySlug, SITE_BASE_URL } from "./routeRegistry";
 
 const JSON_LD_ESCAPES: Record<string, string> = {
   "<": "\\u003c",
@@ -57,6 +57,13 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
           locale === "tr"
             ? "İş birliği yap. Birlikte kazan."
             : "Connect. Collaborate. Earn.",
+        areaServed: {
+          "@type": "Country",
+          name: "Türkiye",
+        },
+        knowsLanguage: ["tr", "en"],
+        publishingPrinciples: `${SITE_BASE_URL}/tr/hukuki/komisyon-politikasi`,
+        termsOfService: `${SITE_BASE_URL}/tr/hukuki/kullanim-kosullari`,
         description:
           locale === "tr"
             ? "Markaları Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileriyle buluşturan pazaryeri. Yayıncı tamamlanan işin %85'ini alır, reklamveren gördüğü paket fiyatını öder."
@@ -69,6 +76,14 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
         name: "InfluNex",
         publisher: { "@id": `${SITE_BASE_URL}/#organization` },
         inLanguage: locale === "tr" ? "tr-TR" : "en-US",
+        potentialAction: {
+          "@type": "SearchAction",
+          target: {
+            "@type": "EntryPoint",
+            urlTemplate: `${SITE_BASE_URL}/${locale === "tr" ? "tr/influencer" : "en/creators"}?q={search_term_string}`,
+          },
+          "query-input": "required name=search_term_string",
+        },
       },
     ],
   };
@@ -93,7 +108,7 @@ export function buildBreadcrumbJsonLd(
 
 export function buildCreatorProfileJsonLd(
   profile: PublicCreatorProfile,
-  _services: CreatorServiceRecord[],
+  services: CreatorServiceRecord[],
   locale: SupportedLocale
 ) {
   const profileUrl =
@@ -101,6 +116,32 @@ export function buildCreatorProfileJsonLd(
       ? `${SITE_BASE_URL}/tr/influencer/${profile.username}`
       : `${SITE_BASE_URL}/en/creators/${profile.username}`;
   const sameAsUrls = resolveCreatorSocialLinks(profile).map((link) => link.url);
+  const avatarImage =
+    profile.avatarUrl && !profile.avatarUrl.startsWith("data:")
+      ? profile.avatarUrl.startsWith("http")
+        ? profile.avatarUrl
+        : `${SITE_BASE_URL}${profile.avatarUrl.startsWith("/") ? profile.avatarUrl : `/${profile.avatarUrl}`}`
+      : undefined;
+  const knowsAbout = profile.categorySlugs.map((slug) =>
+    getCategoryNameBySlug(slug, locale)
+  );
+  const offers = services
+    .filter((s) => s.isActive && s.priceMinorUnits > 0)
+    .map((s) => ({
+      "@type": "Offer",
+      name: locale === "tr" ? s.titleTr : s.titleEn || s.titleTr,
+      description:
+        locale === "tr" ? s.descriptionTr : s.descriptionEn || s.descriptionTr,
+      price: (s.priceMinorUnits / 100).toFixed(2),
+      priceCurrency: s.currency || "TRY",
+      availability: "https://schema.org/InStock",
+      url: profileUrl,
+      itemOffered: {
+        "@type": "Service",
+        name: locale === "tr" ? s.titleTr : s.titleEn || s.titleTr,
+        serviceType: s.platform,
+      },
+    }));
 
   return {
     "@context": "https://schema.org",
@@ -108,6 +149,7 @@ export function buildCreatorProfileJsonLd(
     "@id": `${profileUrl}#profilepage`,
     url: profileUrl,
     name: `${profile.displayName} (@${profile.username}) | InfluNex`,
+    inLanguage: locale === "tr" ? "tr-TR" : "en-US",
     dateModified: profile.updatedAt,
     mainEntity: {
       "@type": "Person",
@@ -115,13 +157,17 @@ export function buildCreatorProfileJsonLd(
       name: profile.displayName,
       alternateName: profile.username,
       description: locale === "tr" ? profile.bioTr : profile.bioEn,
+      ...(avatarImage ? { image: avatarImage } : {}),
+      ...(knowsAbout.length > 0 ? { knowsAbout } : {}),
       address: {
         "@type": "PostalAddress",
         addressLocality: profile.cityNameTr,
         addressCountry: profile.countryCode,
       },
       knowsLanguage: profile.spokenLanguages,
+      memberOf: { "@id": `${SITE_BASE_URL}/#organization` },
       ...(sameAsUrls.length > 0 ? { sameAs: sameAsUrls } : {}),
+      ...(offers.length > 0 ? { makesOffer: offers } : {}),
       url: profileUrl,
     },
   };
@@ -165,15 +211,124 @@ export function buildServicePageJsonLd(params: {
   services: CreatorServiceRecord[];
 }) {
   const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  const offers = params.services
+    .filter((s) => s.isActive && s.priceMinorUnits > 0)
+    .slice(0, 12)
+    .map((s) => ({
+      "@type": "Offer",
+      name: s.titleTr,
+      price: (s.priceMinorUnits / 100).toFixed(2),
+      priceCurrency: s.currency || "TRY",
+      url: `${SITE_BASE_URL}/tr/influencer/${s.creatorUsername}`,
+      availability: "https://schema.org/InStock",
+    }));
+
   return {
     "@context": "https://schema.org",
     "@type": "Service",
     "@id": `${pageUrl}#service`,
+    url: pageUrl,
     name: params.title,
     description: params.description,
+    areaServed: {
+      "@type": "Country",
+      name: "Türkiye",
+    },
     provider: {
       "@id": `${SITE_BASE_URL}/#organization`,
     },
+    ...(offers.length > 0
+      ? {
+          hasOfferCatalog: {
+            "@type": "OfferCatalog",
+            name: params.title,
+            itemListElement: offers,
+          },
+        }
+      : {}),
+  };
+}
+
+export function buildHowToJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  steps: Array<{ name: string; text: string }>;
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "HowTo",
+    "@id": `${pageUrl}#howto`,
+    url: pageUrl,
+    name: params.name,
+    description: params.description,
+    step: params.steps.map((step, index) => ({
+      "@type": "HowToStep",
+      position: index + 1,
+      name: step.name,
+      text: step.text,
+    })),
+  };
+}
+
+export function buildWebApplicationJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  locale: SupportedLocale;
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "@id": `${pageUrl}#webapp`,
+    url: pageUrl,
+    name: params.name,
+    description: params.description,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "All",
+    inLanguage: params.locale === "tr" ? "tr-TR" : "en-US",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "TRY",
+    },
+    provider: {
+      "@id": `${SITE_BASE_URL}/#organization`,
+    },
+  };
+}
+
+export function buildBlogIndexJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  locale: SupportedLocale;
+  posts: Array<{
+    slug: string;
+    title: string;
+    datePublished: string;
+    dateModified: string;
+  }>;
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${pageUrl}#blog`,
+    url: pageUrl,
+    name: params.name,
+    description: params.description,
+    inLanguage: params.locale === "tr" ? "tr-TR" : "en-US",
+    publisher: { "@id": `${SITE_BASE_URL}/#organization` },
+    blogPost: params.posts.map((post) => ({
+      "@type": "BlogPosting",
+      headline: post.title,
+      url: `${SITE_BASE_URL}/${params.locale}/blog/${post.slug}`,
+      datePublished: post.datePublished,
+      dateModified: post.dateModified,
+    })),
   };
 }
 

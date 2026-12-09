@@ -5,7 +5,13 @@ import { INITIAL_CITIES } from "@/lib/data/catalog";
 import { searchLiveCreators } from "@/lib/data/liveStore";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import {
+  buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
+  buildFaqJsonLd,
+} from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +22,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
         ? "UGC İçerik Üreticileri ve Reklam Videosu Hizmetleri"
@@ -25,8 +31,10 @@ export async function generateMetadata({
       locale === "tr"
         ? "Markanızın Meta, TikTok ve YouTube reklamlarında kullanabileceği yüksek dönüşümlü UGC ürün ve reklam videoları üreten içerik üreticileri."
         : "Hire verified UGC creators for high-converting Meta, TikTok, and YouTube ad creatives.",
-    alternates: buildHreflangAlternates("/tr/ugc", "/en/ugc-creators", locale),
-  };
+    trPath: "/tr/ugc",
+    enPath: "/en/ugc-creators",
+    locale,
+  });
 }
 
 export default async function UgcDirectoryPage({
@@ -40,9 +48,42 @@ export default async function UgcDirectoryPage({
     ugcOnly: true,
     authenticOnly: true,
   });
+  const pagePath = locale === "tr" ? "/tr/ugc" : "/en/ugc-creators";
+  const collectionJsonLd = buildCollectionPageJsonLd({
+    title:
+      locale === "tr"
+        ? "UGC İçerik Üreticileri ve Reklam Videosu Hizmetleri"
+        : "UGC Content Creators & Ad Video Services",
+    description:
+      locale === "tr"
+        ? "Markanızın Meta Ads, TikTok Ads ve organik sosyal kanallarında kullanabileceği ürün deneyim ve reklam videoları."
+        : "Authentic user-generated product and ad creatives for Meta Ads, TikTok Ads, and brand channels.",
+    path: pagePath,
+    creators: ugcCreators,
+    locale,
+  });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    { name: locale === "tr" ? "UGC İçerik Üreticileri" : "UGC Creators", path: pagePath },
+  ]);
+  const faqJsonLd = buildFaqJsonLd([
+    {
+      question:
+        locale === "tr"
+          ? "UGC videosu ile influencer paylaşımı arasındaki fark nedir?"
+          : "What is the difference between UGC videos and influencer posts?",
+      answer:
+        locale === "tr"
+          ? "UGC üreticisi markanın kendi sosyal medya hesaplarında ve reklam yöneticisinde (Meta/TikTok Ads) kullanması için yüksek dönüşümlü ürün videosu teslim eder; kendi profilinde yayınlamak zorunda değildir."
+          : "UGC creators produce licensed product videos for the brand's own channels and paid ad accounts without requiring publication on the creator's feed.",
+    },
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <JsonLd data={collectionJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={faqJsonLd} />
       <h1 className="text-3xl font-extrabold text-slate-900">
         {locale === "tr"
           ? "UGC İçerik Üreticileri ve Reklam Videosu Hizmetleri"

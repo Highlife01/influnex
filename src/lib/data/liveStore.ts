@@ -8,6 +8,7 @@ import {
   enforcePublicProfileDataIsolation,
   INFLUNEX_TENANT_ID,
 } from "@/lib/firebase/isolation";
+import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
 import {
   type ResolvedSlugTarget,
   resolveDiscoverySlug,
@@ -228,12 +229,17 @@ function normalizeCreatorRecord(
         : platforms.includes("UGC"),
     verificationBadges,
     status,
-    qualityScore: Number(raw.qualityScore ?? 50),
+    qualityScore: 0,
     portfolio: Array.isArray(raw.portfolio)
       ? (raw.portfolio as CreatorPortfolioItem[])
       : [],
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
   };
+  const storedScore =
+    typeof raw.qualityScore === "number" && Number.isFinite(raw.qualityScore)
+      ? Math.max(0, Math.round(raw.qualityScore))
+      : 0;
+  profile.qualityScore = scoreCreatorProfile(profile, storedScore);
 
   try {
     enforcePublicProfileDataIsolation(
@@ -244,6 +250,37 @@ function normalizeCreatorRecord(
   }
 
   return profile;
+}
+
+function scoreCreatorProfile(
+  profile: PublicCreatorProfile,
+  existingScore: number = 0
+): number {
+  const hasSocialLink =
+    Boolean(profile.socialProfileUrl) ||
+    Boolean(
+      profile.socialLinks &&
+        Object.values(profile.socialLinks).some((u) => Boolean(u))
+    );
+  const verifiedCount = Object.values(profile.verificationBadges || {}).filter(
+    Boolean
+  ).length;
+  const computed = computeCreatorQualityScore({
+    displayName: profile.displayName,
+    username: profile.username,
+    citySlug: profile.citySlug,
+    categorySlugs: profile.categorySlugs,
+    bioTr: profile.bioTr,
+    headlineTr: profile.headlineTr,
+    hasSocialLink,
+    totalFollowers: profile.totalFollowers,
+    startingPriceMinorUnits: profile.startingPriceMinorUnits,
+    isInfluencerLeader: profile.isInfluencerLeader,
+    offersUgc: profile.offersUgc,
+    verifiedCount,
+    portfolioCount: profile.portfolio?.length ?? 0,
+  });
+  return Math.min(100, Math.max(computed, existingScore));
 }
 
 /** Stored kuruş amount, or a legacy TL field converted to kuruş. Never a made-up default. */
@@ -594,9 +631,13 @@ async function withLivePackageStartingPrices(
 
   return creators.map((creator) => {
     const cheapest = cheapestByCreatorId.get(creator.id);
-    return {
+    const updated: PublicCreatorProfile = {
       ...creator,
       startingPriceMinorUnits: cheapest ?? 0,
+    };
+    return {
+      ...updated,
+      qualityScore: scoreCreatorProfile(updated, creator.qualityScore),
     };
   });
 }

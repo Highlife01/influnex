@@ -85,3 +85,62 @@ export function evaluateIndexQualityGate(
     reasons,
   };
 }
+
+export interface CreatorQualityScoreInput {
+  displayName?: string;
+  username?: string;
+  citySlug?: string;
+  categorySlugs?: string[];
+  bioTr?: string;
+  headlineTr?: string;
+  hasSocialLink?: boolean;
+  totalFollowers?: number;
+  startingPriceMinorUnits?: number;
+  isInfluencerLeader?: boolean;
+  offersUgc?: boolean;
+  verifiedCount?: number;
+  portfolioCount?: number;
+}
+
+/**
+ * Deterministically scores a creator profile (0-100) from real stored attributes
+ * so complete real profiles reach the indexable sitemap threshold (>= 70) even if
+ * older Firestore documents lack an explicit stored `qualityScore`.
+ */
+export function computeCreatorQualityScore(
+  input: CreatorQualityScoreInput
+): number {
+  const hasPlacement =
+    String(input.displayName || "").trim().length >= 2 &&
+    String(input.username || "").trim().length >= 3 &&
+    Boolean(String(input.citySlug || "").trim()) &&
+    Array.isArray(input.categorySlugs) &&
+    input.categorySlugs.length > 0;
+
+  if (!hasPlacement) return 30;
+
+  let score = 40;
+  if (input.hasSocialLink) score += 15;
+  if (
+    String(input.bioTr || "").trim().length >= 20 ||
+    String(input.headlineTr || "").trim().length >= 15
+  ) {
+    score += 15;
+  }
+  if ((input.startingPriceMinorUnits ?? 0) > 0) {
+    score += 15;
+  }
+  if ((input.totalFollowers ?? 0) > 0) {
+    score += 10;
+  }
+  if (
+    input.isInfluencerLeader ||
+    input.offersUgc ||
+    (input.verifiedCount ?? 0) > 0 ||
+    (input.portfolioCount ?? 0) > 0
+  ) {
+    score += 5;
+  }
+
+  return Math.min(score, 100);
+}

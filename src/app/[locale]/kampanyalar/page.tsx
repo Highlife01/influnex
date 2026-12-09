@@ -7,7 +7,12 @@ import {
 } from "@/lib/finance/commission";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+} from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 import {
   CAMPAIGN_TYPE_LABELS,
   type CampaignType,
@@ -22,7 +27,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
         ? "Açık Influencer ve UGC Reklam Kampanyaları"
@@ -31,12 +36,10 @@ export async function generateMetadata({
       locale === "tr"
         ? "Markaların yayınladığı açık reklam kampanyalarını, kapsam ve kullanım haklarını inceleyin; ücretsiz brief hazırlayın veya teklif verin."
         : "Browse open brand campaigns, usage rights, and commission breakdowns, or apply for free.",
-    alternates: buildHreflangAlternates(
-      "/tr/kampanyalar",
-      "/en/campaigns",
-      locale
-    ),
-  };
+    trPath: "/tr/kampanyalar",
+    enPath: "/en/campaigns",
+    locale,
+  });
 }
 
 export default async function CampaignsPage({
@@ -48,9 +51,52 @@ export default async function CampaignsPage({
   const locale = normalizeLocale(rawLocale);
   const signupHref = localizedPath(locale, "signup");
   const campaigns = await getLiveOpenCampaigns();
+  const pagePath = locale === "tr" ? "/tr/kampanyalar" : "/en/campaigns";
+  const collectionJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${SITE_BASE_URL}${pagePath}#campaigns`,
+    url: `${SITE_BASE_URL}${pagePath}`,
+    name:
+      locale === "tr"
+        ? "Açık Influencer ve UGC Reklam Kampanyaları"
+        : "Open Influencer & UGC Advertising Campaigns",
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: campaigns.length,
+      itemListElement: campaigns.slice(0, 20).map((cmp, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: `${cmp.brandName} — ${cmp.title}`,
+        url: `${SITE_BASE_URL}${pagePath}`,
+      })),
+    },
+  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    {
+      name: locale === "tr" ? "Açık Kampanyalar" : "Campaigns",
+      path: pagePath,
+    },
+  ]);
+  const faqJsonLd = buildFaqJsonLd([
+    {
+      question:
+        locale === "tr"
+          ? "Markalar kampanya ilanı açmak için ücret öder mi?"
+          : "Do brands pay a listing fee to post campaigns?",
+      answer:
+        locale === "tr"
+          ? "Hayır. Üyelik, brief oluşturma ve yayıncılardan teklif toplama tamamen ücretsizdir. Ön ödemeli kampanya bütçesinde tutar onaylı havuzda korunur ve yayıncı iş bitiminde %85'ini alır."
+          : "No. Membership, campaign briefs, and collecting creator proposals are 100% free.",
+    },
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <JsonLd data={collectionJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={faqJsonLd} />
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-800">

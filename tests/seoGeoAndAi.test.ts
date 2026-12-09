@@ -1,4 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/firebase/admin", async () => {
+  const { fakeAuth, fakeFirestore } = await import("./helpers/fakeAdmin");
+  return {
+    FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
+    getInfluNexAdminServices: () => ({ auth: fakeAuth, firestore: fakeFirestore }),
+  };
+});
+
+import { GET as getLlmsFullTxt } from "@/app/llms-full.txt/route";
+import { GET as getLlmsTxt } from "@/app/llms.txt/route";
+import { GET as getRobotsTxt } from "@/app/robots.txt/route";
+import { GET as getSitemapXml } from "@/app/sitemap.xml/route";
+import { GET as getSubSitemap } from "@/app/sitemaps/[type]/route";
+import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
+import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { SITE_CONTACT } from "@/lib/config/contact";
 import {
   generateAiCampaignDraft,
@@ -8,15 +24,23 @@ import { INITIAL_CITIES } from "@/lib/data/catalog";
 import { marketplaceStore } from "@/lib/data/marketplaceStore";
 import {
   buildCreatorProfileJsonLd,
+  buildHowToJsonLd,
   buildOrganizationAndWebsiteJsonLd,
+  buildServicePageJsonLd,
+  buildWebApplicationJsonLd,
 } from "@/lib/seo/jsonLd";
-import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import {
+  computeCreatorQualityScore,
+  evaluateIndexQualityGate,
+} from "@/lib/seo/qualityGate";
+import {
+  buildBilingualPageMetadata,
   buildCanonicalUrl,
   buildHreflangAlternates,
   getCategoryNameBySlug,
   resolveDiscoverySlug,
 } from "@/lib/seo/routeRegistry";
+import { resetFakeAdmin, seedDoc } from "./helpers/fakeAdmin";
 import {
   buildInstagramProfileUrlFromInput,
   getPlatformContentActionLabel,
@@ -281,5 +305,205 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
       ["INSTAGRAM", "Instagram (@aliosmanuz)", "https://www.instagram.com/aliosmanuz/"],
       ["YOUTUBE", "YouTube (@cihaztvvideo)", "https://www.youtube.com/@cihaztvvideo"],
     ]);
+  });
+
+  it("scores complete creator profiles >= 70 for sitemap inclusion and embeds real offers and search action in JSON-LD", () => {
+    const completeWithoutStoredScore = computeCreatorQualityScore({
+      displayName: "Ali Osman Uz",
+      username: "cihaztv",
+      citySlug: "istanbul",
+      categorySlugs: ["teknoloji"],
+      bioTr: "Donanım, akıllı telefon ve teknoloji incelemeleri üreten YouTube kanalı.",
+      hasSocialLink: true,
+      totalFollowers: 75322,
+      startingPriceMinorUnits: 1_500_000,
+    });
+    expect(completeWithoutStoredScore).toBeGreaterThanOrEqual(70);
+
+    const incompleteDraft = computeCreatorQualityScore({
+      displayName: "Eksik Hesap",
+      username: "eksik-hesap",
+      citySlug: "istanbul",
+      categorySlugs: ["moda"],
+      bioTr: "",
+      headlineTr: "",
+      hasSocialLink: false,
+      totalFollowers: 0,
+      startingPriceMinorUnits: 0,
+    });
+    expect(incompleteDraft).toBeLessThan(70);
+
+    const orgGraph = buildOrganizationAndWebsiteJsonLd("tr");
+    expect(orgGraph["@graph"][1]).toMatchObject({
+      "@type": "WebSite",
+      potentialAction: {
+        "@type": "SearchAction",
+      },
+    });
+
+    const creator = marketplaceStore.resolveCreatorByUsername("emre-toros-oto");
+    expect(creator.type).toBe("FOUND");
+    if (creator.type === "FOUND") {
+      const services = marketplaceStore.getCreatorServices(creator.profile.id);
+      const profileJsonLd = buildCreatorProfileJsonLd(
+        creator.profile,
+        services,
+        "tr"
+      );
+      expect(profileJsonLd.mainEntity).not.toHaveProperty("aggregateRating");
+      expect(profileJsonLd.mainEntity.makesOffer?.length).toBeGreaterThan(0);
+      expect(profileJsonLd.mainEntity.makesOffer?.[0]).toMatchObject({
+        "@type": "Offer",
+        priceCurrency: "TRY",
+      });
+
+      const serviceJsonLd = buildServicePageJsonLd({
+        title: "Instagram Reels Reklam Hizmeti",
+        description: "Instagram Reels test açıklaması",
+        path: "/tr/hizmetler/instagram-reels",
+        services,
+      });
+      expect(serviceJsonLd.hasOfferCatalog).toMatchObject({
+        "@type": "OfferCatalog",
+      });
+    }
+
+    const howTo = buildHowToJsonLd({
+      name: "Nasıl Çalışır",
+      description: "Adım adım rehber",
+      path: "/tr/nasil-calisir",
+      steps: [{ name: "Adım 1", text: "Açıklama" }],
+    });
+    expect(howTo["@type"]).toBe("HowTo");
+
+    const webApp = buildWebApplicationJsonLd({
+      name: "Marka Tarama",
+      description: "Ücretsiz araç",
+      path: "/tr/marka-tarama",
+      locale: "tr",
+    });
+    expect(webApp["@type"]).toBe("WebApplication");
+  });
+
+  beforeEach(() => {
+    resetFakeAdmin();
+    invalidateLiveStoreCache();
+  });
+
+  it("builds consistent bilingual metadata, GEO endpoints (/robots.txt, /llms.txt, /llms-full.txt), blog XML/EN, and sub-sitemaps", async () => {
+    resetFakeAdmin();
+    invalidateLiveStoreCache();
+    seedDoc("influnex_publicCreatorProfiles", "cr_cihaztv", {
+      id: "cr_cihaztv",
+      tenantId: "influnex",
+      username: "cihaztv",
+      displayName: "Ali Osman Uz",
+      citySlug: "istanbul",
+      cityNameTr: "İstanbul",
+      categorySlugs: ["teknoloji"],
+      platforms: ["YOUTUBE", "INSTAGRAM"],
+      primaryPlatform: "YOUTUBE",
+      totalFollowers: 75322,
+      bioTr: "Donanım, akıllı telefon ve teknoloji incelemeleri üreten YouTube kanalı.",
+      socialProfileUrl: "https://www.youtube.com/@cihaztvvideo",
+      avatarUrl: "https://www.influnex.com.tr/creators/cihaztv.jpg",
+      status: "APPROVED",
+      updatedAt: "2026-12-09T10:00:00.000Z",
+    });
+    seedDoc("influnex_services", "srv_cihaztv_1", {
+      id: "srv_cihaztv_1",
+      tenantId: "influnex",
+      creatorId: "cr_cihaztv",
+      creatorUsername: "cihaztv",
+      titleTr: "YouTube Özel İnceleme Videosu",
+      serviceTypeSlug: "youtube-entegrasyon",
+      platform: "YOUTUBE",
+      priceMinorUnits: 1_500_000,
+      isActive: true,
+    });
+    seedDoc("influnex_privateCreatorProfiles", "cr_cihaztv", {
+      creatorId: "cr_cihaztv",
+      phone: "+905514549432",
+      privateEmail: "gizli@cihaztv.com",
+    });
+    seedDoc("influnex_campaigns", "cmp_live_1", {
+      id: "cmp_live_1",
+      tenantId: "influnex",
+      advertiserId: "adv_1",
+      title: "Teknoloji Lansman Kampanyası",
+      brandName: "TechMarka",
+      campaignType: "PAID",
+      categorySlug: "teknoloji",
+      requestedPlatforms: ["YOUTUBE"],
+      budgetMinorUnits: 1_500_000,
+      status: "OPEN",
+      createdAt: "2026-12-09T09:00:00.000Z",
+    });
+
+    const meta = buildBilingualPageMetadata({
+      title: "Adana Instagram Influencer'ları",
+      description: "Adana onaylı Instagram içerik üreticileri",
+      trPath: "/tr/influencer/adana/instagram",
+      enPath: "/en/creators/adana/instagram",
+      locale: "tr",
+      indexable: true,
+    });
+    expect(meta.alternates?.canonical).toBe(
+      "https://www.influnex.com.tr/tr/influencer/adana/instagram"
+    );
+    expect(meta.twitter).toMatchObject({ card: "summary_large_image" });
+    expect(meta.openGraph).toMatchObject({ locale: "tr_TR" });
+
+    for (const post of EDITORIAL_BLOG_POSTS) {
+      expect(post.contentTr.length).toBeGreaterThanOrEqual(2);
+      expect(post.contentEn.length).toBeGreaterThanOrEqual(2);
+    }
+
+    const robotsText = await (await getRobotsTxt()).text();
+    expect(robotsText).toContain("OAI-SearchBot");
+    expect(robotsText).toContain("Claude-SearchBot");
+    expect(robotsText).toContain("Allow: /llms-full.txt");
+    expect(robotsText).toContain("Disallow: /tr/admin");
+
+    const llmsText = await (await getLlmsTxt()).text();
+    expect(llmsText).toContain("/llms-full.txt");
+    expect(llmsText).toContain("Published Approved Creators: 1");
+    expect(llmsText).toContain("Active Open Campaigns: 1");
+    expect(llmsText).toContain("5 Supported Collaboration Models");
+
+    const llmsFullText = await (await getLlmsFullTxt()).text();
+    expect(llmsFullText).toContain("Complete Public GEO Knowledge Document");
+    expect(llmsFullText).toContain("@cihaztv");
+    expect(llmsFullText).toContain("Teknoloji Lansman Kampanyası");
+    expect(llmsFullText).not.toContain("+905514549432");
+    expect(llmsFullText).not.toContain("gizli@cihaztv.com");
+
+    const profilesXml = await (
+      await getSubSitemap(
+        new Request("https://www.influnex.com.tr/sitemaps/profiles-1.xml"),
+        { params: Promise.resolve({ type: "profiles-1.xml" }) }
+      )
+    ).text();
+    expect(profilesXml).toContain("https://www.influnex.com.tr/tr/influencer/cihaztv");
+    expect(profilesXml).toContain("https://www.influnex.com.tr/en/creators/cihaztv");
+    expect(profilesXml).toContain("<image:image>");
+
+    const sitemapIndexXml = await (await getSitemapXml()).text();
+    expect(sitemapIndexXml).toContain("2026-12-09T10:00:00.000Z");
+
+    const blogXmlRes = await getSubSitemap(
+      new Request("https://www.influnex.com.tr/sitemaps/blog.xml"),
+      { params: Promise.resolve({ type: "blog.xml" }) }
+    );
+    expect(blogXmlRes.status).toBe(200);
+    const blogXml = await blogXmlRes.text();
+    expect(blogXml).toContain("/tr/blog/");
+    expect(blogXml).toContain("/en/blog/");
+
+    const notFoundXml = await getSubSitemap(
+      new Request("https://www.influnex.com.tr/sitemaps/unknown.xml"),
+      { params: Promise.resolve({ type: "unknown.xml" }) }
+    );
+    expect(notFoundXml.status).toBe(404);
   });
 });

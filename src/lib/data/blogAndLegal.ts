@@ -15,6 +15,7 @@ export interface EditorialBlogPost {
   summaryTr: string;
   summaryEn: string;
   contentTr: string[];
+  contentEn: string[];
   categorySlug: string;
   authorName: string;
   publishedAt: string;
@@ -48,6 +49,12 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
       "InfluNex üzerinde reklamveren üyeliği ve kampanya oluşturma tamamen ücretsizdir. Doğrudan influencer profilinden hizmet seçerek veya açık kampanya ilanı yayınlayıp teklif toplayarak sipariş oluşturabilirsiniz.",
       "Ticaret Bakanlığı düzenlemeleri uyarınca tüm sponsorlu paylaşımlarda tüketicinin ilk bakışta fark edebileceği #reklam veya #işbirliği ibaresinin yer alması yasal zorunluluktur.",
     ],
+    contentEn: [
+      "The first step when launching an influencer campaign for your brand is deciding which channel fits your audience best (Instagram, TikTok, YouTube) and choosing the right deliverable format (Reels, Story, YouTube integration, or UGC ad creative).",
+      "Instead of focusing solely on follower count, evaluate category relevance, engagement quality, and metric attribution—every InfluNex creator profile explicitly discloses whether stats are API-verified, admin-verified, or self-declared.",
+      "Joining InfluNex and publishing a campaign brief are completely free for brands. You can order a fixed-price service package directly or invite creators to submit proposals on your brief.",
+      "Under Turkish advertising regulations, all sponsored publications must include visible #reklam or #işbirliği disclosures verified prior to completion.",
+    ],
     categorySlug: "e-ticaret",
     authorName: "InfluNex Editoryal Ekibi",
     publishedAt: "2026-11-15T10:00:00.000Z",
@@ -72,6 +79,11 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
       "InfluNex'te abonelik, jeton veya ek fatura yoktur. Yayıncı paket fiyatını kendisi yazar. Reklamveren bu fiyatı öder. İş tamamlanınca yayıncı bedelin %85'ini alır.",
       "Örneğin 10.000 TL'lik bir pakette marka 10.000 TL öder. Yayıncıya 8.500 TL kalır. Ayrıntılı ticari şartlar komisyon politikasında yer alır.",
     ],
+    contentEn: [
+      "Influencer rates reflect content format (Story, Reels, TikTok, YouTube dedicated integration), production effort, average reach, niche expertise, and usage rights (organic posting vs. paid ad licensing).",
+      "InfluNex has zero subscriptions, zero tokens, and zero surprise invoices. Creators write their own package price, brands pay that exact price, and creators keep 85% upon job completion.",
+      "For example, on a TRY 10,000 package the brand pays TRY 10,000 in total and the creator earns TRY 8,500 net gross payout. Full terms are published in our commission policy.",
+    ],
     categorySlug: "is-dunyasi",
     authorName: "InfluNex Editoryal Ekibi",
     publishedAt: "2026-11-16T10:00:00.000Z",
@@ -95,6 +107,11 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
       "Klasik influencer iş birliğinde temel değer influencer'ın kendi takipçi kitlesine erişmek iken, UGC iş birliğinde temel değer yüksek dönüşüm sağlayan doğal reklam kreatifi ve kullanım haklarıdır.",
       "InfluNex üzerinde her hizmet kartında Yayın Kanalı, Süre, Coğrafya, Münhasırlık ve Ücretli Reklamlarda (Paid Ads) Yeniden Kullanım İzni ayrı satırlarda belirtilir.",
     ],
+    contentEn: [
+      "UGC (User-Generated Content) creators produce authentic product experience videos designed for the brand's own channels and paid Meta/TikTok ad accounts rather than requiring publication on the creator's personal feed.",
+      "While influencer posts leverage audience reach, UGC focuses on high-converting ad creative, hook variation, and explicit commercial licensing.",
+      "Every InfluNex service card clearly displays usage channel, license duration, geography, exclusivity, and paid ads reuse permission before an order begins.",
+    ],
     categorySlug: "ugc-icerik-uretimi",
     authorName: "InfluNex Editoryal Ekibi",
     publishedAt: "2026-11-17T10:00:00.000Z",
@@ -116,6 +133,10 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
     contentTr: [
       "Otomotiv sektöründe izleyiciler teknik doğruluk ve gerçek uygulama görmek ister. Araç üzerinde yapılan canlı testler, öncesi/sonrası detaylandırma videoları ve sürüş izlenimleri en yüksek kaydetme ve paylaşım oranına ulaşır.",
       "Özellikle Adana, İstanbul, Ankara ve Bursa gibi otomotiv ticaretinin güçlü olduğu şehirlerde yerel içerik üreticileriyle çalışmak doğrudan bayi ve servis trafiğine katkı sağlar.",
+    ],
+    contentEn: [
+      "Automotive audiences look for hands-on technical clarity and real-world demonstrations. Before-and-after detailing clips, maintenance walkarounds, and real road impressions drive strong saves and shares.",
+      "Collaborating with regional creators across major automotive hubs such as Istanbul, Adana, Ankara, and Bursa converts online views directly into showroom and service visits.",
     ],
     categorySlug: "otomotiv",
     authorName: "InfluNex Editoryal Ekibi",
@@ -140,6 +161,11 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
       "InfluNex üzerinde hiçbir kullanıcının kendi beyan ettiği takipçi verisi doğrulanmış veri gibi sunulmaz; tüm profillerde 'API Üzerinden Doğrulanmış', 'Yönetici Tarafından Doğrulanmış' veya 'Kullanıcı Tarafından Beyan Edilmiş' etiketi ve son güncelleme tarihi şeffafça gösterilir.",
       "Sipariş oluşturulduğunda hizmet fiyatı, teslim süresi, revizyon hakkı ve kullanım şartlarının değiştirilemez anlık görüntüsü (snapshot) kayıt altına alınır.",
     ],
+    contentEn: [
+      "Large mismatches between follower count, average video views, and genuine comment quality are the clearest signs of artificial audience inflation.",
+      "On InfluNex, self-declared numbers are never disguised as verified metrics. Profiles clearly state API_VERIFIED, ADMIN_VERIFIED, or USER_DECLARED attribution alongside update timestamps.",
+      "Every order locks an immutable snapshot of price, delivery timeline, revision count, and usage rights, protecting funds in escrow until content is approved and published with #reklam disclosure.",
+    ],
     categorySlug: "is-dunyasi",
     authorName: "InfluNex Editoryal Ekibi",
     publishedAt: "2026-11-19T10:00:00.000Z",
@@ -149,6 +175,35 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
     relatedPaths: [
       { label: "Nasıl Çalışır?", href: "/tr/nasil-calisir" },
       { label: "Açık Kampanyalar", href: "/tr/kampanyalar" },
+    ],
+  },
+  {
+    id: "post_06",
+    slug: "on-odemeli-kampanya-butcesi-ve-is-birligi-modelleri",
+    titleTr: "Ön Ödemeli Kampanya Bütçesi ve 5 Farklı Influencer İş Birliği Modeli",
+    titleEn: "Prepaid Campaign Budgets & 5 Influencer Collaboration Models",
+    summaryTr: "Markaların kampanya bütçesini önceden güvenceye alarak çoklu üreticiden teklif topladığı ön ödemeli sistem ile Ücretli, UGC, Barter, Deneyim ve Hibrit modellerin rehberi.",
+    summaryEn: "How brands lock prepaid campaign budgets in escrow and collaborate across Paid, UGC, Barter, Experience, and Hybrid/Affiliate models.",
+    contentTr: [
+      "InfluNex artık markaların yalnızca tekli hizmet paketi satın almasını değil, kampanya bütçesini banka havalesi / EFT / FAST ile önceden güvenceye alarak birden çok üreticiye hızlıca sipariş dağıtabilmesini de destekler.",
+      "Markalar kampanya oluştururken hedeflerine uygun 5 farklı modelden birini seçebilir: Sabit Ücretli (PAID), UGC Reklam Videosu (UGC), Ürün Karşılığı / Barter (PRODUCT), Mekan / Deneyim Ziyareti (EXPERIENCE) ve Performans / Satış Ortaklıklı Hibrit (HYBRID / AFFILIATE).",
+      "Ön ödemeli kampanya bütçesinde onaylanan tutar kampanya kasasında bloke edilir; reklamveren yayıncı teklifini kabul ettiği anda yeni sipariş otomatik olarak PAID (ödemesi onaylı) aşamasından başlar ve üretici güvenle içeriğe geçer.",
+    ],
+    contentEn: [
+      "InfluNex enables brands not only to purchase standalone packages, but also to pre-fund campaign budgets via verified bank transfer so accepted creator proposals start immediately in protected PAID status.",
+      "Advertisers can choose among 5 collaboration models when launching a campaign: fixed-fee PAID posts, usage-licensed UGC videos, PRODUCT barter collaborations, venue EXPERIENCE visits, and HYBRID / AFFILIATE performance partnerships.",
+      "Prepaid funds stay safeguarded until deliverables match the locked order snapshot and mandatory advertising disclosures (#reklam / #işbirliği) are verified.",
+    ],
+    categorySlug: "is-dunyasi",
+    authorName: "InfluNex Editoryal Ekibi",
+    publishedAt: "2026-12-09T10:00:00.000Z",
+    updatedAt: "2026-12-09T10:00:00.000Z",
+    status: "PUBLISHED",
+    indexable: true,
+    relatedPaths: [
+      { label: "Açık Kampanyalar", href: "/tr/kampanyalar" },
+      { label: "Marka Taraması Başlat", href: "/tr/marka-tarama" },
+      { label: "Tahsilat ve Hakediş Politikası", href: "/tr/hukuki/komisyon-politikasi" },
     ],
   },
 ];

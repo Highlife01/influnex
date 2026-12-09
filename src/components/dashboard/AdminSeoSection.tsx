@@ -46,6 +46,14 @@ export function AdminSeoSection({
             /sitemap.xml ↗
           </a>
           <a
+            href="/sitemaps/profiles-1.xml"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            /sitemaps/profiles-1.xml ↗
+          </a>
+          <a
             href="/sitemaps/cities.xml"
             target="_blank"
             rel="noreferrer"
@@ -60,6 +68,22 @@ export function AdminSeoSection({
             className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             /robots.txt ↗
+          </a>
+          <a
+            href="/llms.txt"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+          >
+            /llms.txt ↗
+          </a>
+          <a
+            href="/llms-full.txt"
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+          >
+            /llms-full.txt ↗
           </a>
         </div>
       </div>

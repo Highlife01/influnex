@@ -14,7 +14,7 @@ import {
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
 } from "@/lib/seo/jsonLd";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import type { SupportedPlatform } from "@/lib/types/domain";
 import { JsonLd } from "@/components/JsonLd";
 
@@ -22,28 +22,49 @@ const PAGE_SIZE = 24;
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  const alternates = buildHreflangAlternates(
-    "/tr/influencer",
-    "/en/creators",
-    locale
+  const query = await searchParams;
+  const hasFacetOrSearch = Boolean(
+    query.city ||
+      query.category ||
+      query.platform ||
+      query.q ||
+      query.ugc ||
+      query.verified ||
+      query.sort
   );
+  const rawPage =
+    typeof query.page === "string" ? parseInt(query.page, 10) : 1;
+  const pageNumber =
+    !hasFacetOrSearch && Number.isFinite(rawPage) && rawPage > 1
+      ? rawPage
+      : undefined;
 
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
-        ? "Influencer Keşfet — Instagram, TikTok, YouTube ve UGC Üreticileri"
-        : "Explore Influencers & UGC Content Creators",
+        ? pageNumber
+          ? `Influencer Keşfet — Sayfa ${pageNumber}`
+          : "Influencer Keşfet — Instagram, TikTok, YouTube ve UGC Üreticileri"
+        : pageNumber
+          ? `Explore Creators — Page ${pageNumber}`
+          : "Explore Influencers & UGC Content Creators",
     description:
       locale === "tr"
         ? "Kayıt olup profilini yayınlayan Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir, kategori ve bütçeye göre inceleyin."
         : "Browse Instagram, TikTok, YouTube influencers and UGC creators who published a real profile. Filter by city, category, and budget.",
-    alternates,
-  };
+    trPath: "/tr/influencer",
+    enPath: "/en/creators",
+    locale,
+    pageNumber,
+    indexable: !hasFacetOrSearch,
+  });
 }
 
 export default async function InfluencerDiscoveryPage({

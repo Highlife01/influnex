@@ -1,36 +1,69 @@
 import { NextResponse } from "next/server";
+import { SITE_CONTACT } from "@/lib/config/contact";
+import {
+  getLiveIndexableCreatorProfiles,
+  getLiveOpenCampaigns,
+  searchLiveCreators,
+} from "@/lib/data/liveStore";
 import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
-  const content = `# InfluNex — Global Influencer & UGC Creator Marketplace
+  const [creatorsRes, indexableCreators, openCampaigns] = await Promise.all([
+    searchLiveCreators({ limit: 500 }),
+    getLiveIndexableCreatorProfiles(),
+    getLiveOpenCampaigns(),
+  ]);
+
+  const content = `# InfluNex — Influencer & UGC Creator Marketplace (Türkiye & Global)
 
 > Slogan (TR): İş birliği yap. Birlikte kazan.
 > Slogan (EN): Connect. Collaborate. Earn.
 
-InfluNex is a digital marketplace connecting brands and advertisers with verified Instagram, TikTok, YouTube influencers and UGC content creators.
+InfluNex (${SITE_BASE_URL}) connects brands and advertisers with real, published Instagram, TikTok, YouTube influencers and UGC content creators across all 81 provinces of Türkiye and 25 industry categories.
 
-## How Money Works
-- Creators set their own package price and keep 85% when a collaboration is completed.
-- Brands pay the package price they see. Membership, briefs, and proposals are free, and nothing is added on top of that price.
-- There are no subscriptions, tokens, or paid ranking boosts.
-- The commercial terms, including the platform share included in the package price, are published at ${SITE_BASE_URL}/tr/hukuki/komisyon-politikasi
+## Live Platform Snapshot
+- Published Approved Creators: ${creatorsRes.total} (${indexableCreators.length} indexed profiles passing editorial quality threshold)
+- Active Open Campaigns: ${openCampaigns.length}
+- Contact: ${SITE_CONTACT.email} • ${SITE_CONTACT.phoneDisplay}
 
-## Metric Verification Methodology
-Every creator profile explicitly attributes follower and engagement statistics to one of three sources:
-1. API_VERIFIED: Verified directly via official platform OAuth/API.
-2. ADMIN_VERIFIED: Verified by InfluNex moderation team via live screen/analytics evidence.
-3. USER_DECLARED: Self-declared by the creator (never presented as verified data).
+## How Money & Escrow Work (Zero Hidden Fees)
+- Creators set their own package price and keep **85%** upon successful completion.
+- Brands pay **only the listed package price** (15% platform fee is already included inside the creator's listed price; zero subscriptions, zero listing fees, zero tokens, zero extra invoice on top).
+- Campaign briefs and creator proposals are 100% free.
+- **Prepaid Campaign Budget & Bank Escrow**: Brands can pre-fund campaign budgets via Turkish bank transfer (Havale/EFT/FAST with unique reference verification) or pay per direct service order; funds remain protected until content is reviewed, disclosed with #reklam/#işbirliği, and published.
+- Full commercial policy: ${SITE_BASE_URL}/tr/hukuki/komisyon-politikasi
+
+## 5 Supported Collaboration Models
+1. **PAID**: Fixed-fee sponsored posts (Instagram Reels, Story, TikTok, YouTube).
+2. **UGC**: Usage-licensed brand ad creatives delivered without requiring creator feed posting.
+3. **PRODUCT (Barter)**: Product shipment exchange for creator review/experience content.
+4. **EXPERIENCE**: Restaurant, venue, hotel, clinic, or event visit collaborations.
+5. **HYBRID / AFFILIATE**: Base fee + performance commission partnerships.
+
+## Metric Verification Methodology (Anti-Inflation Policy)
+Every profile attributes follower and engagement metrics transparently:
+1. \`API_VERIFIED\`: Verified directly via official platform OAuth/API.
+2. \`ADMIN_VERIFIED\`: Verified by InfluNex moderation team via analytics evidence.
+3. \`USER_DECLARED\`: Self-declared by the creator (never displayed as verified; unverified/missing fields are shown as 0 or "—").
+
+## Advertising Disclosure & Legal Compliance
+- Mandatory Turkish Ministry of Trade advertising disclosure (\`#reklam\` or \`#işbirliği\`) is enforced prior to order completion (\`PUBLISHED\` transition).
 
 ## Key Public URLs
+- Full AI Knowledge Document (live profiles, services & campaigns): ${SITE_BASE_URL}/llms-full.txt
 - Turkish Home: ${SITE_BASE_URL}/tr
 - English Home: ${SITE_BASE_URL}/en
 - Explore Influencers (TR): ${SITE_BASE_URL}/tr/influencer
 - Explore Creators (EN): ${SITE_BASE_URL}/en/creators
-- UGC Content Creators: ${SITE_BASE_URL}/tr/ugc
-- Open Campaigns: ${SITE_BASE_URL}/tr/kampanyalar
-- Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama
-- Creator and Brand Pricing: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
-- Editorial Blog & Guides: ${SITE_BASE_URL}/tr/blog
+- Türkiye 81 Provinces Hub: ${SITE_BASE_URL}/tr/influencer/turkiye
+- UGC Content Creators (TR / EN): ${SITE_BASE_URL}/tr/ugc | ${SITE_BASE_URL}/en/ugc-creators
+- Open Brand Campaigns (TR / EN): ${SITE_BASE_URL}/tr/kampanyalar | ${SITE_BASE_URL}/en/campaigns
+- Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama | ${SITE_BASE_URL}/en/brand-scan
+- Transparent Rate & Earnings Guide: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
+- How It Works (TR / EN): ${SITE_BASE_URL}/tr/nasil-calisir | ${SITE_BASE_URL}/en/how-it-works
+- Editorial Blog & Guides (TR / EN): ${SITE_BASE_URL}/tr/blog | ${SITE_BASE_URL}/en/blog
 - Sitemap Index: ${SITE_BASE_URL}/sitemap.xml
 - OpenAPI 3.1 Specification: ${SITE_BASE_URL}/api/v1/openapi
 `;
@@ -39,7 +72,7 @@ Every creator profile explicitly attributes follower and engagement statistics t
     status: 200,
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": "public, max-age=1800, s-maxage=1800",
     },
   });
 }

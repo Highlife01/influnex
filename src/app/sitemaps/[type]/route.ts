@@ -15,21 +15,65 @@ import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
 export const dynamic = "force-dynamic";
 
+const DEFAULT_LASTMOD = "2026-12-09T00:00:00.000Z";
+
 interface SitemapUrlEntry {
   loc: string;
   lastmod: string;
   changefreq: "daily" | "weekly" | "monthly";
   priority: string;
+  image?: {
+    loc: string;
+    title: string;
+  };
 }
 
-function renderUrlSetXml(entries: SitemapUrlEntry[]): string {
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function latestTimestamp(items: Array<{ updatedAt?: string }>): string {
+  let maxTime = Date.parse(DEFAULT_LASTMOD);
+  let iso = DEFAULT_LASTMOD;
+  for (const item of items) {
+    if (!item.updatedAt) continue;
+    const t = Date.parse(item.updatedAt);
+    if (Number.isFinite(t) && t > maxTime) {
+      maxTime = t;
+      iso = new Date(t).toISOString();
+    }
+  }
+  return iso;
+}
+
+function resolvePublicImageUrl(avatarUrl?: string): string | undefined {
+  if (!avatarUrl || avatarUrl.startsWith("data:")) return undefined;
+  if (avatarUrl.startsWith("https://")) return avatarUrl;
+  if (avatarUrl.startsWith("/")) return `${SITE_BASE_URL}${avatarUrl}`;
+  return undefined;
+}
+
+function renderUrlSetXml(
+  entries: SitemapUrlEntry[],
+  withImages: boolean = false
+): string {
+  const imageNs = withImages
+    ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"'
+    : "";
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...entries.map(
-      (e) =>
-        `  <url>\n    <loc>${e.loc}</loc>\n    <lastmod>${e.lastmod}</lastmod>\n    <changefreq>${e.changefreq}</changefreq>\n    <priority>${e.priority}</priority>\n  </url>`
-    ),
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${imageNs}>`,
+    ...entries.map((e) => {
+      const imageBlock = e.image
+        ? `\n    <image:image>\n      <image:loc>${escapeXml(e.image.loc)}</image:loc>\n      <image:title>${escapeXml(e.image.title)}</image:title>\n    </image:image>`
+        : "";
+      return `  <url>\n    <loc>${escapeXml(e.loc)}</loc>\n    <lastmod>${escapeXml(e.lastmod)}</lastmod>\n    <changefreq>${e.changefreq}</changefreq>\n    <priority>${e.priority}</priority>${imageBlock}\n  </url>`;
+    }),
     "</urlset>",
   ].join("\n");
 }
@@ -40,24 +84,34 @@ export async function GET(
 ) {
   const { type } = await context.params;
   const entries: SitemapUrlEntry[] = [];
+  let includeImageNs = false;
 
   // Listing pages decide index/noindex from real Firestore profiles, so the
-  // sitemap must count the same profiles. Counting the bundled sample catalogue
-  // would advertise pages that tell crawlers not to index them.
+  // sitemap must count the same profiles.
   const liveCreators =
     type === "categories.xml" || type === "cities.xml"
       ? (await searchLiveCreators({ limit: 1000 })).items
       : [];
 
   if (type === "profiles-1.xml") {
+    includeImageNs = true;
     const approved = await getLiveIndexableCreatorProfiles();
     for (const c of approved) {
       if (c.status === "APPROVED" && c.qualityScore >= 70) {
+        const publicImg = resolvePublicImageUrl(c.avatarUrl);
         entries.push({
           loc: `${SITE_BASE_URL}/tr/influencer/${c.username}`,
           lastmod: c.updatedAt,
           changefreq: "weekly",
           priority: "0.8",
+          ...(publicImg
+            ? {
+                image: {
+                  loc: publicImg,
+                  title: `${c.displayName} (@${c.username}) — InfluNex`,
+                },
+              }
+            : {}),
         });
         entries.push({
           loc: `${SITE_BASE_URL}/en/creators/${c.username}`,
@@ -69,9 +123,10 @@ export async function GET(
     }
   } else if (type === "categories.xml") {
     for (const cat of INITIAL_CATEGORIES) {
-      const total = liveCreators.filter((c) =>
+      const catCreators = liveCreators.filter((c) =>
         c.categorySlugs.includes(cat.slugTr)
-      ).length;
+      );
+      const total = catCreators.length;
       const gate = evaluateIndexQualityGate({
         path: `/tr/influencer/${cat.slugTr}`,
         approvedCreatorCount: total,
@@ -79,31 +134,33 @@ export async function GET(
         uniqueDescriptionText: `${cat.descriptionTr} ${cat.seoDescriptionTr}`,
       });
       if (gate.includeInSitemap) {
+        const lastmod = latestTimestamp(catCreators);
         entries.push({
           loc: `${SITE_BASE_URL}/tr/influencer/${cat.slugTr}`,
-          lastmod: "2026-11-26T12:00:00.000Z",
+          lastmod,
           changefreq: "daily",
           priority: "0.8",
         });
         entries.push({
           loc: `${SITE_BASE_URL}/en/creators/${cat.slugEn}`,
-          lastmod: "2026-11-26T12:00:00.000Z",
+          lastmod,
           changefreq: "daily",
           priority: "0.7",
         });
       }
     }
   } else if (type === "cities.xml") {
+    const hubLastmod = latestTimestamp(liveCreators);
     // 1. Türkiye 81 Province Master Hub
     entries.push({
       loc: `${SITE_BASE_URL}/tr/influencer/turkiye`,
-      lastmod: "2026-11-26T12:00:00.000Z",
+      lastmod: hubLastmod,
       changefreq: "daily",
       priority: "0.9",
     });
     entries.push({
       loc: `${SITE_BASE_URL}/en/creators/turkiye`,
-      lastmod: "2026-11-26T12:00:00.000Z",
+      lastmod: hubLastmod,
       changefreq: "daily",
       priority: "0.8",
     });
@@ -114,6 +171,7 @@ export async function GET(
         (c) => c.citySlug === city.slug
       );
       const total = cityCreators.length;
+      const cityLastmod = latestTimestamp(cityCreators);
       const gate = evaluateIndexQualityGate({
         path: `/tr/influencer/${city.slug}`,
         approvedCreatorCount: total,
@@ -123,19 +181,20 @@ export async function GET(
       if (gate.includeInSitemap) {
         entries.push({
           loc: `${SITE_BASE_URL}/tr/influencer/${city.slug}`,
-          lastmod: "2026-11-26T12:00:00.000Z",
+          lastmod: cityLastmod,
           changefreq: "daily",
           priority: "0.8",
         });
         entries.push({
           loc: `${SITE_BASE_URL}/en/creators/${city.slug}`,
-          lastmod: "2026-11-26T12:00:00.000Z",
+          lastmod: cityLastmod,
           changefreq: "daily",
           priority: "0.7",
         });
       }
 
-      const ugcTotal = cityCreators.filter((c) => c.offersUgc).length;
+      const ugcCreators = cityCreators.filter((c) => c.offersUgc);
+      const ugcTotal = ugcCreators.length;
       const ugcGate = evaluateIndexQualityGate({
         path: `/tr/ugc/${city.slug}`,
         approvedCreatorCount: ugcTotal,
@@ -143,19 +202,27 @@ export async function GET(
         uniqueDescriptionText: `${city.nameTr} UGC içerik üreticileri. ${city.descriptionTr}`,
       });
       if (ugcGate.includeInSitemap) {
+        const ugcLastmod = latestTimestamp(ugcCreators);
         entries.push({
           loc: `${SITE_BASE_URL}/tr/ugc/${city.slug}`,
-          lastmod: "2026-11-26T12:00:00.000Z",
+          lastmod: ugcLastmod,
           changefreq: "daily",
           priority: "0.8",
+        });
+        entries.push({
+          loc: `${SITE_BASE_URL}/en/ugc/${city.slug}`,
+          lastmod: ugcLastmod,
+          changefreq: "daily",
+          priority: "0.7",
         });
       }
 
       // City x Category programmatic combinations passing the Index Quality Gate (>= 3 approved creators)
       for (const cat of INITIAL_CATEGORIES) {
-        const comboTotal = cityCreators.filter((c) =>
+        const comboCreators = cityCreators.filter((c) =>
           c.categorySlugs.includes(cat.slugTr)
-        ).length;
+        );
+        const comboTotal = comboCreators.length;
         const comboGate = evaluateIndexQualityGate({
           path: `/tr/influencer/${city.slug}/${cat.slugTr}`,
           approvedCreatorCount: comboTotal,
@@ -163,11 +230,18 @@ export async function GET(
           uniqueDescriptionText: `${city.nameTr} ${cat.nameTr} influencer ve UGC içerik üreticileri. ${city.descriptionTr}`,
         });
         if (comboGate.includeInSitemap) {
+          const comboLastmod = latestTimestamp(comboCreators);
           entries.push({
             loc: `${SITE_BASE_URL}/tr/influencer/${city.slug}/${cat.slugTr}`,
-            lastmod: "2026-11-26T12:00:00.000Z",
+            lastmod: comboLastmod,
             changefreq: "daily",
             priority: "0.8",
+          });
+          entries.push({
+            loc: `${SITE_BASE_URL}/en/creators/${city.slug}/${cat.slugEn}`,
+            lastmod: comboLastmod,
+            changefreq: "daily",
+            priority: "0.7",
           });
         }
       }
@@ -176,11 +250,18 @@ export async function GET(
     for (const srv of SERVICE_TEMPLATES) {
       const activeServices = await getLiveServicesByTypeSlug(srv.slug);
       if (activeServices.length > 0) {
+        const lastmod = latestTimestamp(activeServices);
         entries.push({
           loc: `${SITE_BASE_URL}/tr/hizmetler/${srv.slug}`,
-          lastmod: "2026-11-24T12:00:00.000Z",
+          lastmod,
           changefreq: "weekly",
           priority: "0.7",
+        });
+        entries.push({
+          loc: `${SITE_BASE_URL}/en/hizmetler/${srv.slugEn}`,
+          lastmod,
+          changefreq: "weekly",
+          priority: "0.6",
         });
       }
     }
@@ -192,6 +273,12 @@ export async function GET(
           lastmod: post.updatedAt,
           changefreq: "monthly",
           priority: "0.7",
+        });
+        entries.push({
+          loc: `${SITE_BASE_URL}/en/blog/${post.slug}`,
+          lastmod: post.updatedAt,
+          changefreq: "monthly",
+          priority: "0.6",
         });
       }
     }
@@ -210,12 +297,14 @@ export async function GET(
       { path: "/tr/marka-tarama", priority: "0.8" },
       { path: "/en/brand-scan", priority: "0.7" },
       { path: "/tr/influencer-reklam-fiyatlari", priority: "0.8" },
+      { path: "/en/influencer-reklam-fiyatlari", priority: "0.7" },
       { path: "/tr/blog", priority: "0.7" },
+      { path: "/en/blog", priority: "0.7" },
     ];
     for (const p of corePaths) {
       entries.push({
         loc: `${SITE_BASE_URL}${p.path}`,
-        lastmod: "2026-11-25T00:00:00.000Z",
+        lastmod: DEFAULT_LASTMOD,
         changefreq: "daily",
         priority: p.priority,
       });
@@ -224,11 +313,11 @@ export async function GET(
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  return new NextResponse(renderUrlSetXml(entries), {
+  return new NextResponse(renderUrlSetXml(entries, includeImageNs), {
     status: 200,
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      "Cache-Control": "public, max-age=1800, s-maxage=1800",
     },
   });
 }

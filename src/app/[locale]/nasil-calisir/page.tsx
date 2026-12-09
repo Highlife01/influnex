@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { CommissionCalculatorWidget } from "@/components/CommissionCalculatorWidget";
+import { JsonLd } from "@/components/JsonLd";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildHowToJsonLd,
+} from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 
 export async function generateMetadata({
   params,
@@ -10,7 +16,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
         ? "InfluNex Nasıl Çalışır? Reklamveren ve Influencer Rehberi"
@@ -19,12 +25,10 @@ export async function generateMetadata({
       locale === "tr"
         ? "Yayıncı paket fiyatını belirler ve işin %85'ini alır. Reklamveren gördüğü fiyatı öder, brief açmak ücretsizdir."
         : "Creators set the package price and keep 85%. Brands pay the listed price, and posting a brief is free.",
-    alternates: buildHreflangAlternates(
-      "/tr/nasil-calisir",
-      "/en/how-it-works",
-      locale
-    ),
-  };
+    trPath: "/tr/nasil-calisir",
+    enPath: "/en/how-it-works",
+    locale,
+  });
 }
 
 export default async function HowItWorksPage({
@@ -35,9 +39,63 @@ export default async function HowItWorksPage({
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
   const isTurkish = locale === "tr";
+  const pagePath = isTurkish ? "/tr/nasil-calisir" : "/en/how-it-works";
+  const howToJsonLd = buildHowToJsonLd({
+    name: isTurkish
+      ? "InfluNex Üzerinde Influencer İş Birliği Başlatma Adımları"
+      : "How to Run a Creator Collaboration on InfluNex",
+    description: isTurkish
+      ? "Üç adımda doğrulanmış influencer veya UGC üreticisi seçin, güvenli ödeme ile içerik teslim alın."
+      : "Pick verified creators, lock terms in escrow, and receive ad-disclosed deliverables in three steps.",
+    path: pagePath,
+    steps: [
+      {
+        name: isTurkish
+          ? "1. Doğrulanmış Profilleri Keşfedin"
+          : "1. Discover Verified Creators",
+        text: isTurkish
+          ? "Şehir, kategori, platform ve bütçeye göre gerçek profilleri karşılaştırın."
+          : "Compare published creator profiles and service packages by city, category, and budget.",
+      },
+      {
+        name: isTurkish ? "2. Hızlı Teklif & İş Birliği" : "2. Brief & Proposal",
+        text: isTurkish
+          ? "Doğrudan paket siparişi oluşturun veya ücretsiz kampanya ilanı açıp teklif toplayın."
+          : "Order a fixed-price service package directly or publish a free campaign brief.",
+      },
+      {
+        name: isTurkish
+          ? "3. Güvenli Ödeme ve %85 Üretici Kazancı"
+          : "3. Secure Payment & 85% Creator Payout",
+        text: isTurkish
+          ? "İçerik onaylanıp #reklam/#işbirliği ile yayınlandığında tutarın %85'i yayıncıya aktarılır."
+          : "Once approved content goes live with required disclosures, 85% is released to the creator.",
+      },
+    ],
+  });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    {
+      name: isTurkish ? "Nasıl Çalışır?" : "How It Works",
+      path: pagePath,
+    },
+  ]);
+  const faqJsonLd = buildFaqJsonLd([
+    {
+      question: isTurkish
+        ? "Abonelik veya gizli ek ücret var mı?"
+        : "Are there any subscriptions or hidden fees?",
+      answer: isTurkish
+        ? "Hayır. Yayıncı paket fiyatını kendisi yazar, iş bitince %85'ini alır. Reklamveren yalnızca gördüğü paket fiyatını öder."
+        : "No. Creators set their package price and keep 85%. Brands pay only the listed price.",
+    },
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+      <JsonLd data={howToJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
+      <JsonLd data={faqJsonLd} />
       <h1 className="text-3xl font-extrabold text-slate-900">
         {isTurkish ? "InfluNex Nasıl Çalışır?" : "How InfluNex Works"}
       </h1>

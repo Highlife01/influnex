@@ -5,6 +5,7 @@ import { formatIbanDisplay } from "@/lib/finance/iban";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { syncCreatorStartingPrice } from "@/lib/data/creatorServices";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -629,6 +630,19 @@ export async function POST(req: Request) {
             identityVerified: false,
             socialVerified: false,
           },
+          qualityScore: computeCreatorQualityScore({
+            displayName: data.creator.displayName,
+            username: data.creator.username,
+            citySlug: data.creator.citySlug,
+            categorySlugs: data.creator.categorySlugs,
+            bioTr: data.creator.bioTr,
+            headlineTr: data.creator.headlineTr,
+            hasSocialLink: Boolean(normalizedSocialLinks),
+            totalFollowers: data.creator.totalFollowers,
+            startingPriceMinorUnits: data.creator.startingPriceMinorUnits,
+            isInfluencerLeader: Boolean(data.creator.isInfluencerLeader),
+            offersUgc: data.creator.offersUgc,
+          }),
           updatedBy: guard.actorUid,
           updatedAt: now,
         });

@@ -30,8 +30,7 @@ import {
 } from "@/lib/seo/jsonLd";
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import {
-  buildCanonicalUrl,
-  buildHreflangAlternates,
+  buildBilingualPageMetadata,
   getCategoryNameBySlug,
 } from "@/lib/seo/routeRegistry";
 import { JsonLd } from "@/components/JsonLd";
@@ -54,7 +53,7 @@ export async function generateMetadata({
 
   if (resolved.kind === "CREATOR_PROFILE") {
     const p = resolved.profile;
-    return {
+    return buildBilingualPageMetadata({
       title:
         locale === "tr"
           ? `${p.displayName} (@${p.username}) — ${p.cityNameTr} Influencer Profili`
@@ -63,17 +62,13 @@ export async function generateMetadata({
         locale === "tr"
           ? `${p.displayName} influencer profili: ${p.headlineTr}.${p.startingPriceMinorUnits > 0 ? ` Paket başlangıcı ${formatMinorUnits(p.startingPriceMinorUnits)}.` : ""} Marka paket fiyatını öder, yayıncı iş bitince %85'ini alır.`
           : `${p.displayName} creator profile: ${p.headlineEn}.${p.startingPriceMinorUnits > 0 ? ` Packages from ${formatMinorUnits(p.startingPriceMinorUnits)}.` : ""} The brand pays the package price and the creator keeps 85%.`,
-      alternates: buildHreflangAlternates(
-        `/tr/influencer/${p.username}`,
-        `/en/creators/${p.username}`,
-        locale
-      ),
-      openGraph: {
-        title: `${p.displayName} (@${p.username}) | InfluNex`,
-        description: locale === "tr" ? p.headlineTr : p.headlineEn,
-        images: [{ url: p.avatarUrl }],
-      },
-    };
+      trPath: `/tr/influencer/${p.username}`,
+      enPath: `/en/creators/${p.username}`,
+      locale,
+      ogType: "profile",
+      imageUrl: p.avatarUrl,
+      indexable: true,
+    });
   }
 
   if (resolved.kind === "CITY") {
@@ -88,7 +83,7 @@ export async function generateMetadata({
       activeServiceCount: items.length,
       uniqueDescriptionText: c.descriptionTr + " " + c.descriptionEn,
     });
-    return {
+    return buildBilingualPageMetadata({
       title:
         locale === "tr"
           ? `${c.nameTr} Influencer ve İçerik Üreticileri`
@@ -97,16 +92,11 @@ export async function generateMetadata({
         locale === "tr"
           ? `${c.nameTr}'daki influencer ve UGC içerik üreticilerini keşfedin. Instagram, TikTok ve YouTube reklam hizmetlerini karşılaştırın ve markanıza uygun iş birlikleri oluşturun.`
           : `Discover verified influencers and UGC creators in ${c.nameEn}. Compare Instagram, TikTok, and YouTube ad packages with transparent pricing.`,
-      alternates: buildHreflangAlternates(
-        `/tr/influencer/${c.slug}`,
-        `/en/creators/${c.slug}`,
-        locale
-      ),
-      robots: {
-        index: gate.indexable,
-        follow: true,
-      },
-    };
+      trPath: `/tr/influencer/${c.slug}`,
+      enPath: `/en/creators/${c.slug}`,
+      locale,
+      indexable: gate.indexable,
+    });
   }
 
   if (resolved.kind === "CATEGORY") {
@@ -121,23 +111,18 @@ export async function generateMetadata({
       activeServiceCount: items.length,
       uniqueDescriptionText: cat.descriptionTr + " " + cat.seoDescriptionTr,
     });
-    return {
+    return buildBilingualPageMetadata({
       title:
         locale === "tr"
           ? cat.seoTitleTr.replace(" | InfluNex", "")
           : cat.seoTitleEn.replace(" | InfluNex", ""),
       description:
         locale === "tr" ? cat.seoDescriptionTr : cat.seoDescriptionEn,
-      alternates: buildHreflangAlternates(
-        `/tr/influencer/${cat.slugTr}`,
-        `/en/creators/${cat.slugEn}`,
-        locale
-      ),
-      robots: {
-        index: gate.indexable,
-        follow: true,
-      },
-    };
+      trPath: `/tr/influencer/${cat.slugTr}`,
+      enPath: `/en/creators/${cat.slugEn}`,
+      locale,
+      indexable: gate.indexable,
+    });
   }
 
   if (resolved.kind === "PLATFORM") {
@@ -152,7 +137,7 @@ export async function generateMetadata({
       activeServiceCount: items.length,
       uniqueDescriptionText: `${label.nameTr} platformunda onaylı influencer ve içerik üreticileri listesi, reklam fiyatları ve iş birliği seçenekleri.`,
     });
-    return {
+    return buildBilingualPageMetadata({
       title:
         locale === "tr"
           ? `${label.nameTr} Influencer ve İçerik Üreticileri`
@@ -161,18 +146,15 @@ export async function generateMetadata({
         locale === "tr"
           ? `${label.nameTr} reklam iş birlikleri için doğrulanmış influencer profillerini, takipçi ve fiyat bilgilerini inceleyin.`
           : `Browse verified ${label.nameEn} creators, audience analytics, and transparent package pricing.`,
-      alternates: {
-        canonical: buildCanonicalUrl(`${basePath}/${resolved.slug}`),
-      },
-      robots: {
-        index: gate.indexable,
-        follow: true,
-      },
-    };
+      trPath: `/tr/influencer/${resolved.slug}`,
+      enPath: `/en/creators/${resolved.slug}`,
+      locale,
+      indexable: gate.indexable,
+    });
   }
 
   if (resolved.kind === "COUNTRY") {
-    return {
+    return buildBilingualPageMetadata({
       title:
         locale === "tr"
           ? "Türkiye 81 İl Influencer ve UGC İçerik Üreticileri Rehberi"
@@ -181,12 +163,10 @@ export async function generateMetadata({
         locale === "tr"
           ? "Türkiye'nin 7 coğrafi bölgesi ve 81 ilindeki doğrulanmış Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir ve kategoriye göre keşfedin."
           : "Explore verified Instagram, TikTok, YouTube influencers and UGC creators across all 81 Turkish provinces and 25 brand categories.",
-      alternates: buildHreflangAlternates(
-        "/tr/influencer/turkiye",
-        "/en/creators/turkiye",
-        locale
-      ),
-    };
+      trPath: "/tr/influencer/turkiye",
+      enPath: "/en/creators/turkiye",
+      locale,
+    });
   }
 
   return {

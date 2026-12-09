@@ -4,7 +4,10 @@ import { notFound } from "next/navigation";
 import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import { buildBreadcrumbJsonLd } from "@/lib/seo/jsonLd";
-import { buildHreflangAlternates, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
+import {
+  buildBilingualPageMetadata,
+  SITE_BASE_URL,
+} from "@/lib/seo/routeRegistry";
 import { JsonLd } from "@/components/JsonLd";
 
 export async function generateMetadata({
@@ -19,13 +22,25 @@ export async function generateMetadata({
     return { title: "Yazı Bulunamadı", robots: { index: false, follow: false } };
   }
   return {
-    title: locale === "tr" ? post.titleTr : post.titleEn,
-    description: locale === "tr" ? post.summaryTr : post.summaryEn,
-    alternates: buildHreflangAlternates(
-      `/tr/blog/${post.slug}`,
-      `/en/blog/${post.slug}`,
-      locale
-    ),
+    ...buildBilingualPageMetadata({
+      title: locale === "tr" ? post.titleTr : post.titleEn,
+      description: locale === "tr" ? post.summaryTr : post.summaryEn,
+      trPath: `/tr/blog/${post.slug}`,
+      enPath: `/en/blog/${post.slug}`,
+      locale,
+      ogType: "article",
+    }),
+    openGraph: {
+      title: `${locale === "tr" ? post.titleTr : post.titleEn} | InfluNex`,
+      description: locale === "tr" ? post.summaryTr : post.summaryEn,
+      url: `${SITE_BASE_URL}/${locale}/blog/${post.slug}`,
+      siteName: "InfluNex",
+      locale: locale === "tr" ? "tr_TR" : "en_US",
+      type: "article",
+      publishedTime: post.publishedAt,
+      modifiedTime: post.updatedAt,
+      authors: [post.authorName],
+    },
   };
 }
 
@@ -43,6 +58,12 @@ export default async function BlogPostDetailPage({
     "@context": "https://schema.org",
     "@type": "BlogPosting",
     "@id": `${SITE_BASE_URL}/${locale}/blog/${post.slug}#article`,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": `${SITE_BASE_URL}/${locale}/blog/${post.slug}`,
+    },
+    inLanguage: locale === "tr" ? "tr-TR" : "en-US",
+    articleSection: post.categorySlug,
     headline: locale === "tr" ? post.titleTr : post.titleEn,
     description: locale === "tr" ? post.summaryTr : post.summaryEn,
     datePublished: post.publishedAt,
@@ -87,14 +108,17 @@ export default async function BlogPostDetailPage({
         {locale === "tr" ? post.titleTr : post.titleEn}
       </h1>
       <p className="mt-2 text-xs text-slate-500">
-        Yazar: {post.authorName} • Son Güncelleme:{" "}
+        {locale === "tr" ? "Yazar:" : "Author:"} {post.authorName} •{" "}
+        {locale === "tr" ? "Son Güncelleme:" : "Updated:"}{" "}
         {post.updatedAt.slice(0, 10)}
       </p>
 
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-slate-700">
-        {post.contentTr.map((paragraph, index) => (
-          <p key={index}>{paragraph}</p>
-        ))}
+        {(locale === "tr" ? post.contentTr : post.contentEn).map(
+          (paragraph, index) => (
+            <p key={index}>{paragraph}</p>
+          )
+        )}
       </div>
 
       <section className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-5">

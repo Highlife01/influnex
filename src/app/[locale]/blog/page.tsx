@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import {
+  buildBlogIndexJsonLd,
+  buildBreadcrumbJsonLd,
+} from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+import { JsonLd } from "@/components/JsonLd";
 
 export async function generateMetadata({
   params,
@@ -11,7 +16,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
         ? "Influencer Pazarlama ve UGC Rehberi — Blog"
@@ -20,8 +25,10 @@ export async function generateMetadata({
       locale === "tr"
         ? "Influencer reklamı nasıl verilir, fiyatlar nasıl hesaplanır, UGC içerik üreticileriyle nasıl çalışılır ve Ticaret Bakanlığı reklam mevzuatı rehberleri."
         : "Guides on influencer marketing, creator earnings, brand pricing, UGC collaborations, and ad disclosure.",
-    alternates: buildHreflangAlternates("/tr/blog", "/en/blog", locale),
-  };
+    trPath: "/tr/blog",
+    enPath: "/en/blog",
+    locale,
+  });
 }
 
 export default async function BlogIndexPage({
@@ -31,9 +38,36 @@ export default async function BlogIndexPage({
 }) {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
+  const pagePath = locale === "tr" ? "/tr/blog" : "/en/blog";
+  const blogJsonLd = buildBlogIndexJsonLd({
+    name:
+      locale === "tr"
+        ? "InfluNex Blog & GEO Bilgi Merkezi"
+        : "InfluNex Blog & GEO Knowledge Hub",
+    description:
+      locale === "tr"
+        ? "Editoryal kontrolden geçmiş, gerçek platform kurallarına ve Türkiye reklam mevzuatına dayanan influencer pazarlama rehberleri."
+        : "Editorial guides grounded in real marketplace mechanics and digital advertising disclosure rules.",
+    path: pagePath,
+    locale,
+    posts: EDITORIAL_BLOG_POSTS.filter((p) => p.status === "PUBLISHED").map(
+      (p) => ({
+        slug: p.slug,
+        title: locale === "tr" ? p.titleTr : p.titleEn,
+        datePublished: p.publishedAt,
+        dateModified: p.updatedAt,
+      })
+    ),
+  });
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    { name: "Blog", path: pagePath },
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      <JsonLd data={blogJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
       <h1 className="text-3xl font-extrabold text-slate-900">
         {locale === "tr"
           ? "InfluNex Blog & GEO Bilgi Merkezi"

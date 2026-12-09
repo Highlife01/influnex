@@ -42,7 +42,7 @@ import {
   buildFaqJsonLd,
   buildOrganizationAndWebsiteJsonLd,
 } from "@/lib/seo/jsonLd";
-import { buildHreflangAlternates } from "@/lib/seo/routeRegistry";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +54,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
-  const alternates = buildHreflangAlternates("/tr", "/en", locale);
-
-  return {
+  return buildBilingualPageMetadata({
     title:
       locale === "tr"
         ? "Influencer ve UGC İçerik Üretici Pazaryeri"
@@ -65,8 +63,10 @@ export async function generateMetadata({
       locale === "tr"
         ? "Markanız için doğru Instagram, TikTok, YouTube influencer'ını ve UGC içerik üreticisini bulun. Ücretsiz katılın, kolayca iş birliği yapın."
         : "Find Instagram, TikTok, YouTube influencers and UGC creators. Creators keep 85% of each job. Brands pay the listed price, with nothing added on top.",
-    alternates,
-  };
+    trPath: "/tr",
+    enPath: "/en",
+    locale,
+  });
 }
 
 const HOME_FAQS = {

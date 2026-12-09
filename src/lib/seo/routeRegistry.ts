@@ -5,6 +5,7 @@
  * Builds reciprocal `tr-TR`, `en`, and `x-default` hreflang links only for existing pages.
  */
 
+import type { Metadata } from "next";
 import type {
   CategoryRecord,
   CityRecord,
@@ -171,6 +172,67 @@ export function buildHreflangAlternates(
       "tr-TR": trUrl,
       en: enUrl,
       "x-default": trUrl,
+    },
+  };
+}
+
+export interface BilingualPageMetadataInput {
+  title: string;
+  description: string;
+  trPath: string;
+  enPath: string;
+  locale: SupportedLocale;
+  pageNumber?: number;
+  indexable?: boolean;
+  ogType?: "website" | "article" | "profile";
+  imageUrl?: string;
+}
+
+/**
+ * Builds consistent canonical, reciprocal hreflang, OpenGraph, and Twitter card
+ * metadata across bilingual App Router pages without duplicating boilerplate.
+ */
+export function buildBilingualPageMetadata(
+  input: BilingualPageMetadataInput
+): Metadata {
+  const alternates = buildHreflangAlternates(
+    input.trPath,
+    input.enPath,
+    input.locale,
+    input.pageNumber
+  );
+  const fullTitle = `${input.title} | InfluNex`;
+  const resolvedImageUrl =
+    input.imageUrl && !input.imageUrl.startsWith("data:")
+      ? input.imageUrl.startsWith("http")
+        ? input.imageUrl
+        : `${SITE_BASE_URL}${input.imageUrl.startsWith("/") ? input.imageUrl : `/${input.imageUrl}`}`
+      : undefined;
+
+  return {
+    title: input.title,
+    description: input.description,
+    alternates,
+    ...(typeof input.indexable === "boolean"
+      ? { robots: { index: input.indexable, follow: true } }
+      : {}),
+    openGraph: {
+      title: fullTitle,
+      description: input.description,
+      url: alternates.canonical,
+      siteName: "InfluNex",
+      locale: input.locale === "tr" ? "tr_TR" : "en_US",
+      alternateLocale: input.locale === "tr" ? ["en_US"] : ["tr_TR"],
+      type: input.ogType ?? "website",
+      ...(resolvedImageUrl
+        ? { images: [{ url: resolvedImageUrl, alt: input.title }] }
+        : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: fullTitle,
+      description: input.description,
+      ...(resolvedImageUrl ? { images: [resolvedImageUrl] } : {}),
     },
   };
 }

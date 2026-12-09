@@ -1,23 +1,36 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { JsonLd } from "@/components/JsonLd";
 import { LEGAL_DOCUMENTS } from "@/lib/data/blogAndLegal";
-import { buildCanonicalUrl } from "@/lib/seo/routeRegistry";
+import { normalizeLocale } from "@/lib/i18n/dictionary";
+import { buildBreadcrumbJsonLd } from "@/lib/seo/jsonLd";
+import { buildBilingualPageMetadata, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ locale: string; slug: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale = normalizeLocale(rawLocale);
   const doc = LEGAL_DOCUMENTS.find((d) => d.slug === slug);
   if (!doc) {
     return { title: "Belge Bulunamadı", robots: { index: false, follow: false } };
   }
-  return {
-    title: `${doc.titleTr} (${doc.version})`,
-    description: `InfluNex ${doc.titleTr} metni ve KVKK/ticari mevzuat bilgilendirmesi.`,
-    alternates: { canonical: buildCanonicalUrl(`/tr/hukuki/${doc.slug}`) },
-  };
+  return buildBilingualPageMetadata({
+    title:
+      locale === "tr"
+        ? `${doc.titleTr} (${doc.version})`
+        : `${doc.titleEn} (${doc.version})`,
+    description:
+      locale === "tr"
+        ? `InfluNex ${doc.titleTr} metni ve KVKK/ticari mevzuat bilgilendirmesi.`
+        : `InfluNex ${doc.titleEn} and marketplace legal compliance notice.`,
+    trPath: `/tr/hukuki/${doc.slug}`,
+    enPath: `/en/hukuki/${doc.slug}`,
+    locale,
+  });
 }
 
 export default async function LegalDocumentPage({
@@ -25,14 +38,38 @@ export default async function LegalDocumentPage({
 }: {
   params: Promise<{ locale: string; slug: string }>;
 }) {
-  const { slug } = await params;
+  const { locale: rawLocale, slug } = await params;
+  const locale = normalizeLocale(rawLocale);
   const doc = LEGAL_DOCUMENTS.find((d) => d.slug === slug);
   if (!doc) notFound();
 
   const isLegalApproved = process.env.LEGAL_TERMS_APPROVED === "true";
+  const pagePath = `/${locale}/hukuki/${doc.slug}`;
+  const webPageJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE_BASE_URL}${pagePath}#legal`,
+    url: `${SITE_BASE_URL}${pagePath}`,
+    name: locale === "tr" ? doc.titleTr : doc.titleEn,
+    dateModified: doc.lastUpdated,
+    publisher: { "@id": `${SITE_BASE_URL}/#organization` },
+  };
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "InfluNex", path: `/${locale}` },
+    { name: locale === "tr" ? doc.titleTr : doc.titleEn, path: pagePath },
+  ]);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+      <JsonLd data={webPageJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
+
+      <nav aria-label="Breadcrumb" className="mb-4 text-xs text-slate-500">
+        <Link href={`/${locale}`} className="hover:text-indigo-600">
+          InfluNex
+        </Link>{" "}
+        / <span className="font-semibold text-slate-800">{doc.titleTr}</span>
+      </nav>
       {!isLegalApproved ? (
         <div
           role="alert"
