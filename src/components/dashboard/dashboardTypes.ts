@@ -5,7 +5,10 @@ import {
 import { calculateCommissionBreakdown } from "@/lib/finance/commission";
 import {
   CAMPAIGN_TYPES,
+  type CampaignFundingModel,
+  type CampaignFundingStatus,
   type CampaignType,
+  type OrderFundingSource,
   type OrderStatus,
   type UserRole,
 } from "@/lib/types/domain";
@@ -55,12 +58,24 @@ export interface RealCreatorItem {
 export interface RealLedgerOrder {
   id?: string;
   orderCode: string;
+  advertiserId?: string;
+  creatorId?: string;
   brandName: string;
   creatorName: string;
   serviceTitle: string;
   grossTl: number;
   bankTransactionRef: string;
-  state: "PAYMENT_PENDING" | "PAYMENT_REVIEW" | "PAID" | "COMPLETED" | "PAYOUT_COMPLETED";
+  payoutTransactionRef?: string;
+  fundingSource?: OrderFundingSource;
+  fundedFromCampaignCode?: string;
+  state:
+    | "PAYMENT_PENDING"
+    | "PAYMENT_REVIEW"
+    | "PAID"
+    | "COMPLETED"
+    | "PAYOUT_COMPLETED"
+    | "CANCELLED"
+    | "REFUNDED";
   rawStatus?: OrderStatus;
   /** True for orders driven by the order workflow, false for entries an admin recorded by hand. */
   isWorkflowOrder?: boolean;
@@ -74,6 +89,7 @@ export interface RealLedgerOrder {
   adDisclosureVerified: boolean;
   publishUrl?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface RealProposalItem {
@@ -92,9 +108,21 @@ export interface RealProposalItem {
 
 export interface RealCampaignItem {
   id: string;
+  campaignCode?: string;
   brandName: string;
   title: string;
   campaignType?: CampaignType;
+  fundingModel?: CampaignFundingModel;
+  fundingStatus?: CampaignFundingStatus;
+  fundedTl?: number;
+  allocatedTl?: number;
+  remainingTl?: number;
+  refundedTl?: number;
+  fundingBankTransactionRef?: string;
+  fundingSenderIban?: string;
+  fundingSenderName?: string;
+  fundingRejectedReason?: string;
+  refundBankTransactionRef?: string;
   productDetails?: string;
   affiliateCommissionPercent?: number;
   city: string;
@@ -102,8 +130,32 @@ export interface RealCampaignItem {
   platform: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC";
   budgetTl: number;
   proposalCount: number;
-  status: "OPEN" | "CLOSED";
+  status: "OPEN" | "IN_REVIEW" | "CLOSED";
   createdAt: string;
+}
+
+export interface CreatorPayoutSummary {
+  iban: string;
+  formattedIban: string;
+  bankName: string;
+  bankAccountHolder: string;
+  taxStatus: "INDIVIDUAL_WITHHOLDING" | "COMPANY_INVOICE";
+  taxOffice: string;
+  taxNumber: string;
+  updatedAt?: string;
+}
+
+export interface BankTransferDetailsInfo {
+  liveEnabled: boolean;
+  configured: boolean;
+  legalTitle: string;
+  bankName: string;
+  iban: string;
+  formattedIban: string;
+  supportPhone: string;
+  supportWhatsappUrl: string;
+  supportEmail: string;
+  reasonTr?: string;
 }
 
 export interface RegisteredMemberItem {
@@ -116,6 +168,58 @@ export interface RegisteredMemberItem {
   primaryCategory: string;
   creatorMode: string;
   socialHandle: string;
+  createdAt: string;
+}
+
+export interface AdvertiserProfileSummary {
+  brandName?: string;
+  companyName?: string;
+  website?: string;
+  privateEmail?: string;
+  phone?: string;
+  updatedAt?: string;
+}
+
+export interface AdminLedgerEntryItem {
+  id: string;
+  orderId?: string;
+  orderCode?: string;
+  campaignId?: string;
+  campaignCode?: string;
+  entryType: string;
+  amountMinorUnits: number;
+  currency?: string;
+  direction: "CREDIT" | "DEBIT";
+  bankReferenceId?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface AdminOrderEventItem {
+  id: string;
+  orderId: string;
+  orderCode?: string;
+  advertiserId?: string;
+  creatorId?: string;
+  actorId?: string;
+  actorRole?: string;
+  previousStatus?: string | null;
+  newStatus: string;
+  reason?: string;
+  referenceFileUrl?: string;
+  bankReferenceId?: string;
+  createdAt: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  endpoint?: string;
+  action: string;
+  actorUid?: string;
+  actorRole?: string;
+  ipKey?: string;
+  metadata?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -196,6 +300,7 @@ export function normalizeRemoteOrders(
     creatorId?: string;
     advertiserBrandName?: string;
     creatorUsername?: string;
+    payoutTransactionRef?: string;
     publishedPostUrl?: string;
     submittedContentUrl?: string;
     submittedContentNotes?: string;
@@ -205,12 +310,14 @@ export function normalizeRemoteOrders(
     revisionsUsed?: number;
     maxRevisions?: number;
     disputeReason?: string;
+    updatedAt?: string;
     snapshot?: {
       serviceTitle?: string;
       grossAmountMinorUnits?: number;
       maxRevisions?: number;
     };
-  })[]
+  })[],
+  options: { includeClosed?: boolean } = {}
 ): RealLedgerOrder[] {
   const byCode = new Map<string, RealLedgerOrder>();
   for (const data of docs) {
@@ -225,29 +332,40 @@ export function normalizeRemoteOrders(
           : 0)
     );
     const effectiveRaw = String(data.status || data.state || "PAYMENT_PENDING");
-    // A withdrawn or refunded order is closed; it must not reappear as an open payment.
-    if (effectiveRaw === "CANCELLED" || effectiveRaw === "REFUNDED") continue;
+    // A withdrawn or refunded order is closed; hide from standard buyer/seller lists unless Admin requested full visibility.
+    if (
+      !options.includeClosed &&
+      (effectiveRaw === "CANCELLED" || effectiveRaw === "REFUNDED")
+    ) {
+      continue;
+    }
     const normalizedState: RealLedgerOrder["state"] =
-      effectiveRaw === "PAYOUT_COMPLETED"
-        ? "PAYOUT_COMPLETED"
-        : effectiveRaw === "COMPLETED" || effectiveRaw === "PAYOUT_PENDING"
-          ? "COMPLETED"
-          : effectiveRaw === "PAID" ||
-              effectiveRaw === "IN_PROGRESS" ||
-              effectiveRaw === "CONTENT_SUBMITTED" ||
-              effectiveRaw === "REVISION_REQUESTED" ||
-              effectiveRaw === "CONTENT_APPROVED" ||
-              effectiveRaw === "PUBLISHED" ||
-              effectiveRaw === "DISPUTED" ||
-              effectiveRaw === "REFUND_PENDING"
-            ? "PAID"
-            : effectiveRaw === "PAYMENT_REVIEW"
-              ? "PAYMENT_REVIEW"
-              : "PAYMENT_PENDING";
+      effectiveRaw === "CANCELLED"
+        ? "CANCELLED"
+        : effectiveRaw === "REFUNDED"
+          ? "REFUNDED"
+          : effectiveRaw === "PAYOUT_COMPLETED"
+            ? "PAYOUT_COMPLETED"
+            : effectiveRaw === "COMPLETED" || effectiveRaw === "PAYOUT_PENDING"
+              ? "COMPLETED"
+              : effectiveRaw === "PAID" ||
+                  effectiveRaw === "IN_PROGRESS" ||
+                  effectiveRaw === "CONTENT_SUBMITTED" ||
+                  effectiveRaw === "REVISION_REQUESTED" ||
+                  effectiveRaw === "CONTENT_APPROVED" ||
+                  effectiveRaw === "PUBLISHED" ||
+                  effectiveRaw === "DISPUTED" ||
+                  effectiveRaw === "REFUND_PENDING"
+                ? "PAID"
+                : effectiveRaw === "PAYMENT_REVIEW"
+                  ? "PAYMENT_REVIEW"
+                  : "PAYMENT_PENDING";
 
     byCode.set(orderCode, {
       id: data.id,
       orderCode,
+      advertiserId: data.advertiserId,
+      creatorId: data.creatorId,
       isWorkflowOrder: Boolean(
         data.snapshot && data.advertiserId && data.creatorId
       ),
@@ -259,6 +377,9 @@ export function normalizeRemoteOrders(
         data.serviceTitle || data.snapshot?.serviceTitle || "Hizmet Paketi",
       grossTl,
       bankTransactionRef: data.bankTransactionRef || "",
+      payoutTransactionRef: data.payoutTransactionRef,
+      fundingSource: data.fundingSource,
+      fundedFromCampaignCode: data.fundedFromCampaignCode,
       state: normalizedState,
       rawStatus: effectiveRaw as OrderStatus,
       revisionsUsed: Number(data.revisionsUsed ?? 0),
@@ -276,6 +397,7 @@ export function normalizeRemoteOrders(
       publishUrl:
         data.publishUrl || data.publishedPostUrl || data.submittedContentUrl,
       createdAt: formatOrderCreatedAt(data.createdAt || ""),
+      updatedAt: data.updatedAt ? formatOrderCreatedAt(data.updatedAt) : undefined,
     });
   }
   return Array.from(byCode.values());
@@ -298,10 +420,16 @@ function formatOrderCreatedAt(value: string): string {
 export function normalizeRemoteCampaigns(
   docs: (Partial<RealCampaignItem> & {
     budgetMinorUnits?: number;
+    fundedAmountMinorUnits?: number;
+    allocatedAmountMinorUnits?: number;
+    remainingAmountMinorUnits?: number;
+    refundedAmountMinorUnits?: number;
     categorySlug?: string;
     requestedPlatforms?: string[];
     proposalsCount?: number;
     campaignType?: string;
+    fundingModel?: string;
+    fundingStatus?: string;
     productDetails?: string;
     affiliateCommissionPercent?: number;
   })[]
@@ -327,11 +455,64 @@ export function normalizeRemoteCampaigns(
       )
         ? (rawType as CampaignType)
         : "PAID";
+      const fundingModel =
+        data.fundingModel === "PREPAID" ||
+        data.fundingModel === "POSTPAID_PER_ORDER" ||
+        data.fundingModel === "NON_CASH_BARTER"
+          ? data.fundingModel
+          : undefined;
+      const fundingStatus =
+        data.fundingStatus === "PAYMENT_PENDING" ||
+        data.fundingStatus === "PAYMENT_REVIEW" ||
+        data.fundingStatus === "FUNDED" ||
+        data.fundingStatus === "CLOSED_REFUND_PENDING" ||
+        data.fundingStatus === "CLOSED_SETTLED" ||
+        data.fundingStatus === "CANCELLED"
+          ? data.fundingStatus
+          : undefined;
       return {
         id: data.id!,
+        ...(data.campaignCode ? { campaignCode: data.campaignCode } : {}),
         brandName: data.brandName || "",
         title: data.title!,
         campaignType,
+        ...(fundingModel ? { fundingModel } : {}),
+        ...(fundingStatus ? { fundingStatus } : {}),
+        ...(typeof data.fundedAmountMinorUnits === "number"
+          ? { fundedTl: Math.round(data.fundedAmountMinorUnits / 100) }
+          : typeof data.fundedTl === "number"
+            ? { fundedTl: data.fundedTl }
+            : {}),
+        ...(typeof data.allocatedAmountMinorUnits === "number"
+          ? { allocatedTl: Math.round(data.allocatedAmountMinorUnits / 100) }
+          : typeof data.allocatedTl === "number"
+            ? { allocatedTl: data.allocatedTl }
+            : {}),
+        ...(typeof data.remainingAmountMinorUnits === "number"
+          ? { remainingTl: Math.round(data.remainingAmountMinorUnits / 100) }
+          : typeof data.remainingTl === "number"
+            ? { remainingTl: data.remainingTl }
+            : {}),
+        ...(typeof data.refundedAmountMinorUnits === "number"
+          ? { refundedTl: Math.round(data.refundedAmountMinorUnits / 100) }
+          : typeof data.refundedTl === "number"
+            ? { refundedTl: data.refundedTl }
+            : {}),
+        ...(data.fundingBankTransactionRef
+          ? { fundingBankTransactionRef: data.fundingBankTransactionRef }
+          : {}),
+        ...(data.fundingSenderIban
+          ? { fundingSenderIban: data.fundingSenderIban }
+          : {}),
+        ...(data.fundingSenderName
+          ? { fundingSenderName: data.fundingSenderName }
+          : {}),
+        ...(data.fundingRejectedReason
+          ? { fundingRejectedReason: data.fundingRejectedReason }
+          : {}),
+        ...(data.refundBankTransactionRef
+          ? { refundBankTransactionRef: data.refundBankTransactionRef }
+          : {}),
         productDetails:
           typeof data.productDetails === "string" && data.productDetails.trim()
             ? data.productDetails.trim()
@@ -345,7 +526,12 @@ export function normalizeRemoteCampaigns(
         platform,
         budgetTl,
         proposalCount: Number(data.proposalCount ?? data.proposalsCount ?? 0),
-        status: data.status === "OPEN" ? "OPEN" : "CLOSED",
+        status:
+          data.status === "OPEN"
+            ? "OPEN"
+            : data.status === "IN_REVIEW"
+              ? "IN_REVIEW"
+              : "CLOSED",
         createdAt: data.createdAt || "",
       };
     });

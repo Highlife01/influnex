@@ -43,6 +43,6 @@
 | 26 | `redirects` | `influnex_redirects` | Herkese Açık Okuma / Admin Yazma | Kullanıcı adı değişikliklerinde eski URL'den yeni URL'ye 301 yönlendirme tablosu |
 | 27 | `platformSettings` | `influnex_platformSettings` | Yalnızca Admin | Hukuki onay, banka bilgileri ve AI/SEO bayrakları |
 | 28 | `adminAuditLogs` | `influnex_adminAuditLogs` | Yalnızca Admin (Append-Only) | Her başarılı API yazma işleminin silinemez denetim kaydı (`recordApiMutationAudit`) |
-| + | `counters` | `influnex_counters` | Yalnızca Backend | Sipariş kodu sayaçları (`orders_<yıl>`); kod yalnızca bu sayaçtan verilir |
+| + | `counters` | `influnex_counters` | Yalnızca Backend | Sipariş (`orders_<yıl>`) ve ön ödemeli kampanya (`campaigns_<yıl>`) kod sayaçları; kodlar yalnızca bu sayaçtan verilir |
 | + | `consentRecords` | `influnex_consentRecords` | Sahibi / Admin (Append-Only) | KVKK/GDPR ve sözleşme sürümü onay kayıtları |
 | + | `verificationRequests` | `influnex_verificationRequests` | Sahibi / Admin | Kimlik (18+) ve sosyal medya doğrulama talepleri |

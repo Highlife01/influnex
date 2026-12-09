@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  normalizePhoneNumber,
-  PHONE_VALIDATION_ERROR_TR,
-} from "@/lib/contact/phone";
+import { normalizePhoneNumber, PHONE_VALIDATION_ERROR_TR } from "@/lib/contact/phone";
+import { formatIbanDisplay } from "@/lib/finance/iban";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { syncCreatorStartingPrice } from "@/lib/data/creatorServices";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
@@ -186,6 +184,10 @@ export async function GET(req: Request) {
       advertiserProfilesSnap,
       servicesSnap,
       usersSnap,
+      proposalsSnap,
+      ledgerSnap,
+      orderEventsSnap,
+      auditLogsSnap,
     ] = await Promise.all([
       db.collection("influnex_orders").get(),
       db.collection("influnex_campaigns").get(),
@@ -194,32 +196,123 @@ export async function GET(req: Request) {
       db.collection("influnex_advertiserProfiles").get(),
       db.collection("influnex_services").get(),
       db.collection("influnex_users").get(),
+      db.collection("influnex_proposals").get(),
+      db.collection("influnex_financialLedger").get(),
+      db.collection("influnex_orderEvents").get(),
+      db.collection("influnex_adminAuditLogs").get(),
     ]);
 
     const privateEmails: Record<string, string> = {};
     const privatePhones: Record<string, string> = {};
+    const privatePayouts: Record<
+      string,
+      {
+        iban: string;
+        formattedIban: string;
+        bankName: string;
+        bankAccountHolder: string;
+        taxStatus: string;
+        taxOffice: string;
+        taxNumber: string;
+      }
+    > = {};
     for (const d of privateCreatorsSnap.docs) {
-      const emailVal = d.data()?.privateEmail;
+      const pdata = (d.data() as Record<string, unknown>) || {};
+      const emailVal = pdata.privateEmail;
       if (typeof emailVal === "string" && emailVal.trim()) {
         privateEmails[d.id] = emailVal.trim();
       }
-      const phoneVal = d.data()?.phone;
+      const phoneVal = pdata.phone;
       if (typeof phoneVal === "string" && phoneVal.trim()) {
         privatePhones[d.id] = phoneVal.trim();
+      }
+      const ibanVal = typeof pdata.iban === "string" ? pdata.iban.trim() : "";
+      if (ibanVal) {
+        privatePayouts[d.id] = {
+          iban: ibanVal,
+          formattedIban: formatIbanDisplay(ibanVal),
+          bankName: typeof pdata.bankName === "string" ? pdata.bankName : "",
+          bankAccountHolder:
+            typeof pdata.bankAccountHolder === "string"
+              ? pdata.bankAccountHolder
+              : "",
+          taxStatus:
+            pdata.taxStatus === "COMPANY_INVOICE"
+              ? "COMPANY_INVOICE"
+              : "INDIVIDUAL_WITHHOLDING",
+          taxOffice:
+            typeof pdata.taxOffice === "string" ? pdata.taxOffice : "",
+          taxNumber:
+            typeof pdata.taxNumber === "string" ? pdata.taxNumber : "",
+        };
       }
     }
 
     const advertiserPhones: Record<string, string> = {};
-    for (const d of advertiserProfilesSnap.docs) {
-      const phoneVal = d.data()?.phone;
+    const advertiserProfiles: Record<
+      string,
+      {
+        brandName?: string;
+        companyName?: string;
+        website?: string;
+        privateEmail?: string;
+        phone?: string;
+        updatedAt?: string;
+      }
+    > = {};
+    for (const d of advertiserProfilesSnap?.docs || []) {
+      const data = (d.data() || {}) as Record<string, unknown>;
+      const phoneVal = data.phone;
       if (typeof phoneVal === "string" && phoneVal.trim()) {
         advertiserPhones[d.id] = phoneVal.trim();
       }
+      advertiserProfiles[d.id] = {
+        ...(typeof data.brandName === "string" && data.brandName.trim()
+          ? { brandName: data.brandName.trim() }
+          : {}),
+        ...(typeof data.companyName === "string" && data.companyName.trim()
+          ? { companyName: data.companyName.trim() }
+          : {}),
+        ...(typeof data.website === "string" && data.website.trim()
+          ? { website: data.website.trim() }
+          : {}),
+        ...(typeof data.privateEmail === "string" && data.privateEmail.trim()
+          ? { privateEmail: data.privateEmail.trim() }
+          : {}),
+        ...(typeof phoneVal === "string" && phoneVal.trim()
+          ? { phone: phoneVal.trim() }
+          : {}),
+        ...(typeof data.updatedAt === "string" && data.updatedAt.trim()
+          ? { updatedAt: data.updatedAt.trim() }
+          : {}),
+      };
     }
 
-    const users = usersSnap.docs
+    const sortByCreatedDesc = (docs: Array<{ id: string; data: () => Record<string, unknown> }>) =>
+      docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .sort((a, b) => {
+          const aTime = String((a as Record<string, unknown>).createdAt || "");
+          const bTime = String((b as Record<string, unknown>).createdAt || "");
+          return bTime.localeCompare(aTime);
+        });
+
+    const proposals = sortByCreatedDesc(
+      (proposalsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    );
+    const ledgerEntries = sortByCreatedDesc(
+      (ledgerSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    );
+    const orderEvents = sortByCreatedDesc(
+      (orderEventsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    );
+    const auditLogs = sortByCreatedDesc(
+      (auditLogsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    ).slice(0, 200);
+
+    const users = (usersSnap?.docs || [])
       .map((d) => {
-        const raw = d.data() as Record<string, unknown>;
+        const raw = (d.data() || {}) as Record<string, unknown>;
         const resolvedPhone = String(
           raw.phone || privatePhones[d.id] || advertiserPhones[d.id] || ""
         ).trim();
@@ -237,14 +330,20 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       tenantId: INFLUNEX_TENANT_ID,
-      orders: ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      campaigns: campaignsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
-      creators: creatorsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      orders: (ordersSnap?.docs || []).map((d) => ({ id: d.id, ...d.data() })),
+      campaigns: (campaignsSnap?.docs || []).map((d) => ({ id: d.id, ...d.data() })),
+      creators: (creatorsSnap?.docs || []).map((d) => ({ id: d.id, ...d.data() })),
       privateEmails,
       privatePhones,
+      privatePayouts,
       advertiserPhones,
-      services: servicesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      advertiserProfiles,
+      services: (servicesSnap?.docs || []).map((d) => ({ id: d.id, ...d.data() })),
       users,
+      proposals,
+      ledgerEntries,
+      orderEvents,
+      auditLogs,
     });
   } catch (error) {
     console.error("[ADMIN_WORKSPACE_GET_FAILED]", error);

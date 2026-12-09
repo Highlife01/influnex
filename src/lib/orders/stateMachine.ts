@@ -9,6 +9,7 @@
 
 import type {
   OrderEventRecord,
+  OrderFundingSource,
   OrderRecord,
   OrderStatus,
   UserRole,
@@ -141,6 +142,9 @@ export class OrderStateMachineEngine {
     /** Optional externally allocated unique order code (e.g. Firestore atomic counter). */
     orderCode?: string;
     sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL";
+    fundingSource?: OrderFundingSource;
+    fundedFromCampaignCode?: string;
+    initialStatus?: Extract<OrderStatus, "PAYMENT_PENDING" | "PAID">;
     campaignId?: string;
     proposalId?: string;
     advertiserId: string;
@@ -168,19 +172,29 @@ export class OrderStateMachineEngine {
     const now = new Date().toISOString();
     const orderCode = input.orderCode || this.generateOrderCode();
     const id = input.id || `ord_${this.sequenceCounter}`;
+    const startStatus: OrderStatus = input.initialStatus || "PAYMENT_PENDING";
+    const fundingSource: OrderFundingSource =
+      input.fundingSource ||
+      (startStatus === "PAID"
+        ? "CAMPAIGN_PREPAID_BUDGET"
+        : "DIRECT_ORDER_TRANSFER");
 
     const order: OrderRecord = {
       id,
       orderCode,
       tenantId: INFLUNEX_TENANT_ID,
       sourceType: input.sourceType,
+      fundingSource,
+      ...(input.fundedFromCampaignCode
+        ? { fundedFromCampaignCode: input.fundedFromCampaignCode }
+        : {}),
       campaignId: input.campaignId,
       proposalId: input.proposalId,
       advertiserId: input.advertiserId,
       advertiserBrandName: input.advertiserBrandName,
       creatorId: input.creatorId,
       creatorUsername: input.creatorUsername,
-      status: "PAYMENT_PENDING",
+      status: startStatus,
       snapshot: Object.freeze({
         serviceId: input.serviceId,
         serviceTitle: input.serviceTitle,
@@ -211,8 +225,11 @@ export class OrderStateMachineEngine {
       actorId: input.advertiserId,
       actorRole: "ADVERTISER",
       previousStatus: null,
-      newStatus: "PAYMENT_PENDING",
-      reason: "Sipariş oluşturuldu; banka havalesi / EFT / FAST dekontu bekleniyor.",
+      newStatus: startStatus,
+      reason:
+        startStatus === "PAID"
+          ? `Kampanya ön ödemeli bütçesinden (${input.fundedFromCampaignCode || input.campaignId || "PREPAID"}) ayrıldı; çekim başlatılabilir.`
+          : "Sipariş oluşturuldu; banka havalesi / EFT / FAST dekontu bekleniyor.",
     });
 
     return order;
@@ -491,7 +508,11 @@ export class OrderStateMachineEngine {
       });
     }
 
-    if (req.targetStatus === "REFUNDED" && req.bankTransactionRef) {
+    if (
+      req.targetStatus === "REFUNDED" &&
+      req.bankTransactionRef &&
+      order.fundingSource !== "CAMPAIGN_PREPAID_BUDGET"
+    ) {
       this.ledger.appendEntry({
         orderId: order.id,
         orderCode: order.orderCode,

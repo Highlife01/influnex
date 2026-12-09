@@ -49,3 +49,13 @@ stateDiagram-v2
 - **Hakediş ödemesi** (`PAYOUT_COMPLETED`) bankadaki ödeme işlem referansı girilmeden kaydedilemez.
 - **Sipariş silinmez.** Ödenmemiş sipariş iptal edilir (`CANCELLED`); ödemesi onaylanmış sipariş yalnızca uyuşmazlık / iade adımlarıyla kapanır.
 - **Elle girilen yönetici kayıtları** (`sourceType: "ADMIN_MANUAL"`) yalnızca sırayla ilerler: `PAYMENT_REVIEW → PAID → COMPLETED → PAYOUT_COMPLETED`. Bu işlem iş akışındaki bir siparişin üzerine yazamaz.
+
+## 5. Ön Ödemeli Kampanya Bütçesi ve Çoklu Dağıtım (`PREPAID`)
+
+- Nakit kampanyalarda marka iki modelden birini seçebilir: **Ön Ödemeli Garantili Bütçe (`PREPAID`)** veya **Önce Ücretsiz İlan Aç (`POSTPAID_PER_ORDER`)**. Ürün/deneyim takası (`PRODUCT`, `EXPERIENCE`) nakit havale gerektirmez (`NON_CASH_BARTER`).
+- `PREPAID` kampanyalar `influnex_counters/campaigns_<yıl>` sayacından `CMP-YYYY-XXXXXX` kodu alır ve `PAYMENT_PENDING` / `IN_REVIEW` olarak açılır; ödeme onayı gelene kadar vitrinde listelenmez (marka dilerse beklemeden `SWITCH_TO_POSTPAID` ile ücretsiz ilana çevirebilir).
+- Reklamveren havale yapıp `bankTransactionRef` + iade için `senderIban` + `senderName` bildirdiğinde kampanya `PAYMENT_REVIEW` olur. Mükerrer banka referansı hem `influnex_orders` hem `influnex_campaigns` genelinde reddedilir.
+- Yönetici banka hareketini onayladığında (`APPROVE_FUNDING`) kampanya `FUNDED` + `OPEN` durumuna geçer, `influnex_financialLedger` içine `CAMPAIGN_BUDGET_COLLECTED` yazılır ve vitrinde **"✓ Bütçesi Garantili"** rozetiyle görünür.
+- Onaylanan her teklif atomik Firestore transaction içinde kampanyanın `remainingAmountMinorUnits` tutarından düşülür ve doğrudan `PAID` alt sipariş (`INF-YYYY-XXXXXX`, `fundingSource: "CAMPAIGN_PREPAID_BUDGET"`) oluşturur. Alt sipariş tamamlandığında %85/%15 tahakkuku oluşur; çift `PAYMENT_COLLECTED` yazılmaz.
+- Kampanya açıkken bir `PREPAID` alt sipariş iade (`REFUNDED`) edilirse tutar otomatik olarak `remainingAmountMinorUnits` havuzuna geri döner (`CAMPAIGN_ALLOCATION_RELEASED`).
+- Kampanya kapatıldığında (`CLOSE_AND_REQUEST_REFUND`) harcanmayan bakiye site içi cüzdanda tutulmaz; `CLOSED_REFUND_PENDING` olur ve yönetici markanın geldiği IBAN'a iade referansıyla `CLOSED_SETTLED` kapatır (`CAMPAIGN_BUDGET_REFUNDED`).

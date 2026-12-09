@@ -25,6 +25,7 @@ import {
 } from "@/lib/types/domain";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import type {
+  BankTransferDetailsInfo,
   RealCampaignItem,
   RealLedgerOrder,
   RealProposalItem,
@@ -42,9 +43,16 @@ interface AdvertiserCockpitViewProps {
   activeTab: string;
   isAdminPreview?: boolean;
   adminCampaigns: RealCampaignItem[];
+  bankDetails: BankTransferDetailsInfo | null;
   ledgerOrders: RealLedgerOrder[];
   proposals: RealProposalItem[];
   paidEscrowGrossMinor: number;
+  advFundingModel: "PREPAID" | "POSTPAID_PER_ORDER";
+  setAdvFundingModel: (v: "PREPAID" | "POSTPAID_PER_ORDER") => void;
+  onCampaignFundingAction: (
+    campaignId: string,
+    payload: Record<string, unknown>
+  ) => Promise<void>;
   advBrandName: string;
   setAdvBrandName: (v: string) => void;
   advPhone: string;
@@ -113,6 +121,11 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
   const [revisionInputs, setRevisionInputs] = useState<Record<string, string>>({});
   const [disputeInputs, setDisputeInputs] = useState<Record<string, string>>({});
   const [actionBusyCode, setActionBusyCode] = useState("");
+  const [cmpFundingInputs, setCmpFundingInputs] = useState<
+    Record<string, { ref: string; iban: string; senderName: string }>
+  >({});
+  const [cmpBusyId, setCmpBusyId] = useState("");
+  const [copiedIban, setCopiedIban] = useState(false);
 
   async function handleDirectOrderSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -152,6 +165,33 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
       setActionBusyCode("");
     }
   }
+
+  async function runCampaignAction(
+    campaignId: string,
+    payload: Record<string, unknown>
+  ) {
+    setCmpBusyId(campaignId);
+    try {
+      await props.onCampaignFundingAction(campaignId, payload);
+    } finally {
+      setCmpBusyId("");
+    }
+  }
+
+  const isCashCampaignType =
+    props.advCampaignType !== "PRODUCT" &&
+    props.advCampaignType !== "EXPERIENCE";
+  const hasAwaitingPayment =
+    props.adminCampaigns.some(
+      (c) =>
+        c.fundingModel === "PREPAID" &&
+        (c.fundingStatus === "PAYMENT_PENDING" ||
+          c.fundingStatus === "PAYMENT_REVIEW")
+    ) ||
+    props.ledgerOrders.some(
+      (o) =>
+        o.state === "PAYMENT_PENDING" || o.state === "PAYMENT_REVIEW"
+    );
 
   return (
     <>
@@ -630,6 +670,61 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             />
           </div>
 
+          {isCashCampaignType ? (
+            <div className="sm:col-span-3">
+              <span className="block font-bold text-slate-700">
+                Ödeme ve Yayınlama Modeli
+              </span>
+              <div className="mt-1.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => props.setAdvFundingModel("PREPAID")}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    props.advFundingModel === "PREPAID"
+                      ? "border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500"
+                      : "border-slate-200 bg-slate-50 hover:bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-xs font-black text-slate-950">
+                      Ön Ödemeli Garantili Bütçe
+                    </strong>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                      Tavsiye Edilen
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    Bütçeni havale ile kilitle — vitrinde &ldquo;Bütçesi Garantili&rdquo;
+                    rozetiyle öne çık, birden fazla yayıncıya bölüştür, artan tutar
+                    IBAN&apos;ına iade edilsin.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => props.setAdvFundingModel("POSTPAID_PER_ORDER")}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    props.advFundingModel === "POSTPAID_PER_ORDER"
+                      ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500"
+                      : "border-slate-200 bg-slate-50 hover:bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-xs font-black text-slate-950">
+                      Önce Ücretsiz Yayınla (Teklif Gör)
+                    </strong>
+                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-900">
+                      0 TL Başlangıç
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                    Önce ücretsiz ilan açıp gelen teklifleri gör; beğendiğin yayıncıyı
+                    seçince öde veya sonradan ön ödemeli bütçeye geç.
+                  </p>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
             <button
               type="submit"
@@ -646,8 +741,10 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             >
               <Megaphone size={15} />
               {props.advPublishing
-                ? "Kampanya Yayınlanıyor..."
-                : "Kampanyayı Ücretsiz Yayınla (0 TL) →"}
+                ? "Kampanya Kaydediliyor..."
+                : isCashCampaignType && props.advFundingModel === "PREPAID"
+                  ? "Kampanyayı Oluştur & Ödeme Kodunu Al →"
+                  : "Kampanyayı Ücretsiz Yayınla (0 TL) →"}
             </button>
           </div>
         </form>
@@ -683,6 +780,321 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
         ) : null}
       </div>
 
+      {/* Bank Transfer Instructions & Brand Campaigns Budget Tracker */}
+      {(hasAwaitingPayment || props.adminCampaigns.length > 0) && (
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
+                Kampanya Bütçeleri &amp; Havale Talimatları ({props.adminCampaigns.length})
+              </span>
+              <h2 className="mt-1 text-lg font-black text-slate-950">
+                Marka Kampanyalarım ve Ön Ödemeli Bütçe Dağıtımı
+              </h2>
+            </div>
+          </div>
+
+          {props.bankDetails ? (
+            props.bankDetails.configured ? (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-sm font-black text-emerald-950">
+                    Şirket Banka Havalesi / EFT / FAST Bilgileri
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(props.bankDetails!.iban);
+                      setCopiedIban(true);
+                      setTimeout(() => setCopiedIban(false), 2000);
+                    }}
+                    className="rounded-lg border border-emerald-300 bg-white px-3 py-1 font-bold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    {copiedIban ? "✓ IBAN Kopyalandı" : "IBAN Kopyala"}
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div>
+                    <span className="block text-[11px] text-emerald-800">Alıcı Unvanı</span>
+                    <strong className="text-slate-950">{props.bankDetails.legalTitle}</strong>
+                  </div>
+                  <div>
+                    <span className="block text-[11px] text-emerald-800">Banka</span>
+                    <strong className="text-slate-950">{props.bankDetails.bankName}</strong>
+                  </div>
+                  <div>
+                    <span className="block text-[11px] text-emerald-800">IBAN</span>
+                    <code className="font-mono font-bold text-slate-950">
+                      {props.bankDetails.formattedIban}
+                    </code>
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] font-semibold text-emerald-900">
+                  Önemli: Havale açıklamasına ilgili kampanya (<code>CMP-...</code>) veya sipariş (<code>INF-...</code>) kodunu mutlaka yazın.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
+                <p className="max-w-2xl font-medium">
+                  <strong>Banka Havale Bilgisi Bekleniyor:</strong>{" "}
+                  {props.bankDetails.reasonTr}
+                </p>
+                <a
+                  href={props.bankDetails.supportWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-xl bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-700"
+                >
+                  WhatsApp Destek ({props.bankDetails.supportPhone}) ↗
+                </a>
+              </div>
+            )
+          ) : null}
+
+          {props.adminCampaigns.length > 0 ? (
+            <div className="mt-4 space-y-3">
+              {props.adminCampaigns.map((cmp) => {
+                const isPrepaid = cmp.fundingModel === "PREPAID";
+                const fStatus = cmp.fundingStatus;
+                const fundedTl = cmp.fundedTl ?? 0;
+                const allocatedTl = cmp.allocatedTl ?? 0;
+                const remainingTl = cmp.remainingTl ?? 0;
+                const refundedTl = cmp.refundedTl ?? 0;
+                const pct =
+                  fundedTl > 0 ? Math.min(100, Math.round((allocatedTl / fundedTl) * 100)) : 0;
+                const inp = cmpFundingInputs[cmp.id] || {
+                  ref: "",
+                  iban: "",
+                  senderName: props.advBrandName || cmp.brandName,
+                };
+                const busy = cmpBusyId === cmp.id;
+
+                return (
+                  <div
+                    key={cmp.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        {cmp.campaignCode ? (
+                          <code className="mr-2 rounded-md bg-indigo-100 px-2 py-0.5 font-mono font-bold text-indigo-950">
+                            {cmp.campaignCode}
+                          </code>
+                        ) : null}
+                        <strong className="text-sm font-black text-slate-950">
+                          {cmp.title}
+                        </strong>
+                        <p className="mt-0.5 text-slate-600">
+                          Hedef Bütçe: <strong>{cmp.budgetTl.toLocaleString("tr-TR")} TL</strong> •{" "}
+                          {cmp.platform} • {cmp.proposalCount} Başvuru
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-3 py-1 font-extrabold ${
+                            fStatus === "FUNDED"
+                              ? "bg-emerald-100 text-emerald-900"
+                              : fStatus === "PAYMENT_REVIEW"
+                                ? "bg-cyan-100 text-cyan-900"
+                                : fStatus === "PAYMENT_PENDING"
+                                  ? "bg-amber-100 text-amber-900"
+                                  : fStatus === "CLOSED_REFUND_PENDING"
+                                    ? "bg-violet-100 text-violet-900"
+                                    : fStatus === "CLOSED_SETTLED"
+                                      ? "bg-slate-200 text-slate-800"
+                                      : "bg-indigo-100 text-indigo-900"
+                          }`}
+                        >
+                          {isPrepaid
+                            ? fStatus === "PAYMENT_PENDING"
+                              ? "Bütçe Ödemesi Bekleniyor"
+                              : fStatus === "PAYMENT_REVIEW"
+                                ? "Dekont Finans Onayında"
+                                : fStatus === "FUNDED"
+                                  ? "✓ Bütçesi Garantili • Yayında"
+                                  : fStatus === "CLOSED_REFUND_PENDING"
+                                    ? "Kalan Bütçe İadesi Bekleniyor"
+                                    : fStatus === "CLOSED_SETTLED"
+                                      ? "Kapandı / İade Tamamlandı"
+                                      : cmp.status
+                            : cmp.status === "OPEN"
+                              ? "Ücretsiz İlan • Yayında"
+                              : "Kapatıldı"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {cmp.fundingRejectedReason ? (
+                      <p className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 font-semibold text-red-800">
+                        Önceki Dekont Notu: {cmp.fundingRejectedReason}
+                      </p>
+                    ) : null}
+
+                    {isPrepaid && fStatus === "PAYMENT_PENDING" ? (
+                      <div className="mt-3 space-y-2.5 rounded-xl border border-amber-200 bg-white p-3.5">
+                        <p className="font-semibold text-slate-800">
+                          Havale açıklamasına{" "}
+                          <code className="font-bold text-indigo-800">
+                            {cmp.campaignCode || cmp.id}
+                          </code>{" "}
+                          yazarak <strong>{cmp.budgetTl.toLocaleString("tr-TR")} TL</strong>{" "}
+                          gönderdikten sonra dekont referansı ve iade durumlarında kullanılacak gönderici IBAN bilginizi girin:
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                          <input
+                            type="text"
+                            placeholder="Dekont / FAST Ref No"
+                            value={inp.ref}
+                            onChange={(e) =>
+                              setCmpFundingInputs((prev) => ({
+                                ...prev,
+                                [cmp.id]: { ...inp, ref: e.target.value },
+                              }))
+                            }
+                            className="rounded-xl border border-slate-300 px-3 py-2 font-mono"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Gönderici TR IBAN (TR...)"
+                            value={inp.iban}
+                            onChange={(e) =>
+                              setCmpFundingInputs((prev) => ({
+                                ...prev,
+                                [cmp.id]: { ...inp, iban: e.target.value },
+                              }))
+                            }
+                            className="rounded-xl border border-slate-300 px-3 py-2 font-mono"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Gönderici Ad / Unvan"
+                            value={inp.senderName}
+                            onChange={(e) =>
+                              setCmpFundingInputs((prev) => ({
+                                ...prev,
+                                [cmp.id]: { ...inp, senderName: e.target.value },
+                              }))
+                            }
+                            className="rounded-xl border border-slate-300 px-3 py-2"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy || inp.ref.trim().length < 4}
+                            onClick={() =>
+                              void runCampaignAction(cmp.id, {
+                                action: "SUBMIT_FUNDING_REF",
+                                bankTransactionRef: inp.ref.trim(),
+                                senderIban: inp.iban.trim(),
+                                senderName: inp.senderName.trim(),
+                              })
+                            }
+                            className="rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {busy ? "Gönderiliyor..." : "Dekontu Bildir"}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                          <span className="text-[11px] text-slate-500">
+                            Önce teklifleri görmek isterseniz kampanyayı beklemeden ücretsiz yayınlayabilirsiniz:
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runCampaignAction(cmp.id, {
+                                action: "SWITCH_TO_POSTPAID",
+                              })
+                            }
+                            className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1 font-bold text-slate-800 hover:bg-slate-100"
+                          >
+                            Ücretsiz İlana Çevir (Sonra Öde) →
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {isPrepaid && fStatus === "PAYMENT_REVIEW" ? (
+                      <p className="mt-2.5 rounded-xl bg-cyan-50 px-3 py-2 font-semibold text-cyan-950">
+                        Bildirilen Referans: <code>{cmp.fundingBankTransactionRef}</code> —
+                        Yönetici banka ekstresinden tutarı onayladığında kampanyanız vitrinde yayına açılacaktır.
+                      </p>
+                    ) : null}
+
+                    {isPrepaid && fStatus === "FUNDED" ? (
+                      <div className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-white p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                          <span className="text-slate-700">
+                            Fonlanan: {fundedTl.toLocaleString("tr-TR")} TL • Dağıtılan:{" "}
+                            {allocatedTl.toLocaleString("tr-TR")} TL
+                          </span>
+                          <span className="text-emerald-800">
+                            Kalan Garantili Bütçe: {remainingTl.toLocaleString("tr-TR")} TL
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-emerald-600 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runCampaignAction(cmp.id, {
+                                action: "CLOSE_AND_REQUEST_REFUND",
+                              })
+                            }
+                            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+                          >
+                            {remainingTl > 0
+                              ? `Kampanyayı Kapat & ${remainingTl.toLocaleString("tr-TR")} TL İade İste`
+                              : "Kampanyayı Kapat & Sonlandır"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {isPrepaid &&
+                    (fStatus === "CLOSED_REFUND_PENDING" ||
+                      fStatus === "CLOSED_SETTLED") ? (
+                      <p className="mt-2 text-[11px] font-semibold text-slate-700">
+                        Dağıtılan: {allocatedTl.toLocaleString("tr-TR")} TL •{" "}
+                        {fStatus === "CLOSED_REFUND_PENDING"
+                          ? `İade Bekleyen Tutar: ${remainingTl.toLocaleString("tr-TR")} TL (Gönderici IBAN'a aktarılacak)`
+                          : `İade Edilen: ${refundedTl.toLocaleString("tr-TR")} TL${cmp.refundBankTransactionRef ? ` (Ref: ${cmp.refundBankTransactionRef})` : ""}`}
+                      </p>
+                    ) : null}
+
+                    {!isPrepaid &&
+                    cmp.status === "OPEN" &&
+                    cmp.campaignType !== "PRODUCT" &&
+                    cmp.campaignType !== "EXPERIENCE" ? (
+                      <div className="mt-2.5 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void runCampaignAction(cmp.id, {
+                              action: "UPGRADE_TO_PREPAID",
+                            })
+                          }
+                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          Bütçeyi Ön Ödemeli Kilitle (Bütçesi Garantili Rozeti Al)
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      )}
+
       {/* Incoming Creator Proposals */}
       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
         <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
@@ -699,49 +1111,66 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
           </p>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {props.proposals.map((prp) => (
-              <div
-                key={prp.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Link
-                      href={`/${props.locale}/influencer/${prp.creatorUsername}`}
-                      className="font-black text-indigo-800 hover:underline"
-                    >
-                      {prp.creatorDisplayName} (@{prp.creatorUsername}) ↗
-                    </Link>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-extrabold text-emerald-900">
-                      {prp.priceTl.toLocaleString("tr-TR")} TL •{" "}
-                      {prp.deliveryDays} Gün
-                    </span>
+            {props.proposals.map((prp) => {
+              const parentCmp = props.adminCampaigns.find(
+                (c) => c.id === prp.campaignId
+              );
+              const isPrepaidFunded =
+                parentCmp?.fundingModel === "PREPAID" &&
+                parentCmp?.fundingStatus === "FUNDED";
+              const exceedsRemaining =
+                isPrepaidFunded &&
+                prp.priceTl > (parentCmp?.remainingTl ?? 0);
+
+              return (
+                <div
+                  key={prp.id}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        href={`/${props.locale}/influencer/${prp.creatorUsername}`}
+                        className="font-black text-indigo-800 hover:underline"
+                      >
+                        {prp.creatorDisplayName} (@{prp.creatorUsername}) ↗
+                      </Link>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-extrabold text-emerald-900">
+                        {prp.priceTl.toLocaleString("tr-TR")} TL •{" "}
+                        {prp.deliveryDays} Gün
+                      </span>
+                    </div>
+                    <p className="mt-2 leading-relaxed text-slate-700">
+                      {prp.pitchMessage}
+                    </p>
                   </div>
-                  <p className="mt-2 leading-relaxed text-slate-700">
-                    {prp.pitchMessage}
-                  </p>
-                </div>
-                <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
-                  <span className="font-bold text-slate-500">
-                    Durum: {prp.status}
-                  </span>
-                  {prp.status === "PENDING" ? (
-                    <button
-                      type="button"
-                      onClick={() => void props.onAcceptProposalOrder(prp)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
-                    >
-                      <Send size={13} />
-                      Teklifi Onayla &amp; Sipariş Aç
-                    </button>
-                  ) : (
-                    <span className="font-extrabold text-emerald-700">
-                      ✓ Siparişe Dönüştürüldü
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3">
+                    <span className="font-bold text-slate-500">
+                      Durum: {prp.status}
                     </span>
-                  )}
+                    {prp.status === "PENDING" ? (
+                      <button
+                        type="button"
+                        disabled={exceedsRemaining}
+                        onClick={() => void props.onAcceptProposalOrder(prp)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Send size={13} />
+                        {exceedsRemaining
+                          ? `Kalan Bütçe Yetersiz (${(parentCmp?.remainingTl ?? 0).toLocaleString("tr-TR")} TL)`
+                          : isPrepaidFunded
+                            ? "Bütçeden Onayla & İşi Başlat →"
+                            : "Teklifi Onayla & Sipariş Aç"}
+                      </button>
+                    ) : (
+                      <span className="font-extrabold text-emerald-700">
+                        ✓ Siparişe Dönüştürüldü
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -776,7 +1205,34 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   ? ord.publishUrl
                   : undefined);
 
-              return (
+              async function runCampaignAction(
+    campaignId: string,
+    payload: Record<string, unknown>
+  ) {
+    setCmpBusyId(campaignId);
+    try {
+      await props.onCampaignFundingAction(campaignId, payload);
+    } finally {
+      setCmpBusyId("");
+    }
+  }
+
+  const isCashCampaignType =
+    props.advCampaignType !== "PRODUCT" &&
+    props.advCampaignType !== "EXPERIENCE";
+  const hasAwaitingPayment =
+    props.adminCampaigns.some(
+      (c) =>
+        c.fundingModel === "PREPAID" &&
+        (c.fundingStatus === "PAYMENT_PENDING" ||
+          c.fundingStatus === "PAYMENT_REVIEW")
+    ) ||
+    props.ledgerOrders.some(
+      (o) =>
+        o.state === "PAYMENT_PENDING" || o.state === "PAYMENT_REVIEW"
+    );
+
+  return (
                 <div
                   key={ord.orderCode}
                   className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"

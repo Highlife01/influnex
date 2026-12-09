@@ -346,11 +346,49 @@ function normalizeCampaignRecord(
     ? (rawCampaignType as CampaignType)
     : "PAID";
 
+  const rawFundingModel = String(raw.fundingModel || "");
+  const fundingModel =
+    rawFundingModel === "PREPAID" ||
+    rawFundingModel === "POSTPAID_PER_ORDER" ||
+    rawFundingModel === "NON_CASH_BARTER"
+      ? rawFundingModel
+      : undefined;
+  const rawFundingStatus = String(raw.fundingStatus || "");
+  const fundingStatus =
+    rawFundingStatus === "PAYMENT_PENDING" ||
+    rawFundingStatus === "PAYMENT_REVIEW" ||
+    rawFundingStatus === "FUNDED" ||
+    rawFundingStatus === "CLOSED_REFUND_PENDING" ||
+    rawFundingStatus === "CLOSED_SETTLED" ||
+    rawFundingStatus === "CANCELLED"
+      ? rawFundingStatus
+      : undefined;
+
   return {
     id,
     tenantId: INFLUNEX_TENANT_ID,
+    ...(typeof raw.campaignCode === "string" && raw.campaignCode.trim()
+      ? { campaignCode: raw.campaignCode.trim() }
+      : {}),
     advertiserId: String(raw.advertiserId || "admin_influnex"),
     campaignType,
+    ...(fundingModel ? { fundingModel } : {}),
+    ...(fundingStatus ? { fundingStatus } : {}),
+    ...(typeof raw.fundedAmountMinorUnits === "number"
+      ? { fundedAmountMinorUnits: raw.fundedAmountMinorUnits }
+      : {}),
+    ...(typeof raw.allocatedAmountMinorUnits === "number"
+      ? { allocatedAmountMinorUnits: raw.allocatedAmountMinorUnits }
+      : {}),
+    ...(typeof raw.remainingAmountMinorUnits === "number"
+      ? { remainingAmountMinorUnits: raw.remainingAmountMinorUnits }
+      : {}),
+    ...(typeof raw.refundedAmountMinorUnits === "number"
+      ? { refundedAmountMinorUnits: raw.refundedAmountMinorUnits }
+      : {}),
+    ...(typeof raw.fundingApprovedAt === "string" && raw.fundingApprovedAt
+      ? { fundingApprovedAt: raw.fundingApprovedAt }
+      : {}),
     productDetails:
       typeof raw.productDetails === "string" && raw.productDetails.trim()
         ? raw.productDetails.trim()

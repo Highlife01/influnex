@@ -227,30 +227,117 @@ export async function POST(req: Request) {
       );
     }
 
-    const campaign = await getLiveCampaignById(proposal.campaignId);
-    const platform = campaign?.requestedPlatforms?.[0] || "INSTAGRAM";
+    const cmpDocSnap = await db
+      .collection("influnex_campaigns")
+      .doc(proposal.campaignId)
+      .get();
+    const rawCmp = cmpDocSnap.exists
+      ? (cmpDocSnap.data() as Record<string, unknown>)
+      : undefined;
+    const cachedCampaign = await getLiveCampaignById(proposal.campaignId);
+    const platform =
+      ((rawCmp?.requestedPlatforms as OrderRecord["snapshot"]["platform"][] | undefined)?.[0]) ||
+      cachedCampaign?.requestedPlatforms?.[0] ||
+      "INSTAGRAM";
 
-    const order = await createAndPersistOrder({
-      id: uniqueId,
-      sourceType: "CAMPAIGN_PROPOSAL",
-      campaignId: proposal.campaignId,
-      proposalId: proposal.id,
-      // The order belongs to the brand that received the proposal, even when an admin accepts it.
-      advertiserId: proposal.advertiserId,
-      advertiserBrandName: campaign?.brandName || parsed.data.advertiserBrandName,
-      creatorId: proposal.creatorId,
-      creatorUsername: proposal.creatorUsername,
-      serviceId: `prp_srv_${proposal.id}`,
-      serviceTitle: campaign?.title || "Kampanya İş Birliği",
-      platform,
-      grossAmountMinorUnits: proposal.priceMinorUnits,
-      deliveryDays: proposal.deliveryDays,
-      maxRevisions: 2,
-      usageRights:
-        campaign?.usageRights || "30 gün organik marka kanalı paylaşımı",
-      paidAdsReuseAllowed: platform === "UGC",
-      acceptedTermsVersion: parsed.data.acceptedTermsVersion,
-    }, [acceptPendingProposal(proposal.id, uniqueId)]);
+    const isPrepaidCampaign = rawCmp?.fundingModel === "PREPAID";
+    const campaignCode =
+      typeof rawCmp?.campaignCode === "string" && rawCmp.campaignCode
+        ? rawCmp.campaignCode
+        : proposal.campaignId;
+
+    const preconditions: OrderWritePrecondition[] = [
+      acceptPendingProposal(proposal.id, uniqueId),
+    ];
+
+    if (isPrepaidCampaign) {
+      preconditions.push({
+        ref: db.collection("influnex_campaigns").doc(proposal.campaignId),
+        assert: (snap) => {
+          if (!snap.exists) {
+            throw new OrderConflictError("CAMPAIGN_NOT_FOUND");
+          }
+          const cmp = snap.data() as {
+            fundingModel?: unknown;
+            fundingStatus?: unknown;
+            status?: unknown;
+            remainingAmountMinorUnits?: unknown;
+          };
+          if (
+            cmp.fundingModel !== "PREPAID" ||
+            cmp.fundingStatus !== "FUNDED" ||
+            cmp.status !== "OPEN"
+          ) {
+            throw new OrderConflictError(
+              "CAMPAIGN_NOT_FUNDED: Kampanya bütçesi onaylı ve açık durumda değil."
+            );
+          }
+          const remaining = Number(cmp.remainingAmountMinorUnits ?? 0);
+          if (remaining < proposal.priceMinorUnits) {
+            throw new OrderConflictError(
+              "INSUFFICIENT_CAMPAIGN_BUDGET: Kampanyada kalan garantili bütçe bu teklifi karşılamıyor."
+            );
+          }
+        },
+        patch: (snap) => {
+          const cmp = snap.data() as {
+            allocatedAmountMinorUnits?: unknown;
+            remainingAmountMinorUnits?: unknown;
+          };
+          const nextAllocated =
+            Number(cmp.allocatedAmountMinorUnits ?? 0) +
+            proposal.priceMinorUnits;
+          const nextRemaining =
+            Number(cmp.remainingAmountMinorUnits ?? 0) -
+            proposal.priceMinorUnits;
+          return {
+            allocatedAmountMinorUnits: nextAllocated,
+            remainingAmountMinorUnits: nextRemaining,
+            ...(nextRemaining <= 0 ? { status: "CLOSED" } : {}),
+            updatedAt: new Date().toISOString(),
+          };
+        },
+      });
+    }
+
+    const order = await createAndPersistOrder(
+      {
+        id: uniqueId,
+        sourceType: "CAMPAIGN_PROPOSAL",
+        fundingSource: isPrepaidCampaign
+          ? "CAMPAIGN_PREPAID_BUDGET"
+          : "DIRECT_ORDER_TRANSFER",
+        ...(isPrepaidCampaign
+          ? { fundedFromCampaignCode: campaignCode, initialStatus: "PAID" }
+          : {}),
+        campaignId: proposal.campaignId,
+        proposalId: proposal.id,
+        // The order belongs to the brand that received the proposal, even when an admin accepts it.
+        advertiserId: proposal.advertiserId,
+        advertiserBrandName:
+          (typeof rawCmp?.brandName === "string" && rawCmp.brandName) ||
+          cachedCampaign?.brandName ||
+          parsed.data.advertiserBrandName,
+        creatorId: proposal.creatorId,
+        creatorUsername: proposal.creatorUsername,
+        serviceId: `prp_srv_${proposal.id}`,
+        serviceTitle:
+          (typeof rawCmp?.title === "string" && rawCmp.title) ||
+          cachedCampaign?.title ||
+          "Kampanya İş Birliği",
+        platform,
+        grossAmountMinorUnits: proposal.priceMinorUnits,
+        deliveryDays: proposal.deliveryDays,
+        maxRevisions: 2,
+        usageRights:
+          (typeof rawCmp?.usageRights === "string" && rawCmp.usageRights) ||
+          cachedCampaign?.usageRights ||
+          "30 gün organik marka kanalı paylaşımı",
+        paidAdsReuseAllowed: platform === "UGC",
+        acceptedTermsVersion: parsed.data.acceptedTermsVersion,
+      },
+      preconditions
+    );
     invalidateLiveStoreCache("influnex_campaigns");
 
     await recordApiMutationAudit({

@@ -1,5 +1,11 @@
 # Changelog (CHANGELOG.md)
 
+## [1.2.0] - 2026-12-09
+
+### Added
+- **Ön Ödemeli Kampanya Bütçesi & Çoklu Dağıtım (`PREPAID`):** Reklamverenler nakit kampanyaları `CMP-YYYY-XXXXXX` koduyla peşin fonlamalı (`PAYMENT_PENDING` → `PAYMENT_REVIEW` → `FUNDED`) veya beklemeden ücretsiz (`POSTPAID_PER_ORDER`) açabiliyor; fonlanmış kampanyalar vitrinde **"Bütçesi Garantili"** rozetiyle öne çıkıyor, teklif onaylandıkça ana bütçeden atomik olarak düşülüp doğrudan `PAID` alt siparişler oluşuyor ve kampanya kapandığında kullanılmayan tutar site içi cüzdana dönüşmeden gönderici IBAN'a iade ediliyor.
+- **Şirket Havale Talimatı & Yayıncı IBAN Yönetimi:** `GET /api/v1/payments/bank-details` yalnızca `BANK_TRANSFER_LIVE_ENABLED=true` ve geçerli şirket bilgileri varken IBAN gösteriyor. `GET`/`POST /api/v1/creators/payout-info` TR IBAN Mod-97 doğrulaması ve `193 GVK 20/B İstisna` / `Şirket Faturası` seçimini yalnızca `influnex_privateCreatorProfiles` içinde saklıyor ve Süperadmin hakediş ekranında gösteriyor.
+
 ## [1.1.0] - 2026-12-09
 
 ### Fixed

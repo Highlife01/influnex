@@ -101,16 +101,14 @@ function sanitizeDocId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
 }
 
-/**
- * Allocates a collision-free sequential order code (`INF-YYYY-XXXXXX`) across
- * Cloud Run instances via a Firestore counter transaction.
- * A Firestore failure is an error: handing out an in-memory code instead would
- * repeat codes already issued by other instances. The in-memory sequence is only
- * used when no Firestore client exists at all (unit tests).
- */
-export async function allocateNextOrderCode(
-  year = new Date().getFullYear()
-): Promise<string> {
+async function allocateSequentialCode(params: {
+  counterDocId: string;
+  collectionName: string;
+  codeField: string;
+  codePrefix: string;
+  year: number;
+  fallback: () => string;
+}): Promise<string> {
   let db: ReturnType<typeof getInfluNexAdminServices>["firestore"];
   try {
     db = getInfluNexAdminServices().firestore;
@@ -121,21 +119,21 @@ export async function allocateNextOrderCode(
     typeof db?.collection !== "function" ||
     typeof db?.runTransaction !== "function"
   ) {
-    return globalOrderEngine.generateOrderCode(year);
+    return params.fallback();
   }
 
   try {
-    const counterRef = db.collection("influnex_counters").doc(`orders_${year}`);
-
-    // Older hand-recorded entries were numbered without advancing the counter, so
-    // the counter alone can be behind. Always start above every code already issued.
+    const counterRef = db
+      .collection("influnex_counters")
+      .doc(params.counterDocId);
     let seedMax = 0;
-    const existingSnap = await db.collection("influnex_orders").get();
-    const prefix = `INF-${year}-`;
+    const existingSnap = await db.collection(params.collectionName).get();
+    const prefix = `${params.codePrefix}-${params.year}-`;
     for (const doc of existingSnap.docs) {
-      const data = doc.data() as { orderCode?: unknown };
-      if (typeof data?.orderCode === "string" && data.orderCode.startsWith(prefix)) {
-        const parsedNum = Number.parseInt(data.orderCode.slice(prefix.length), 10);
+      const data = doc.data() as Record<string, unknown> | undefined;
+      const codeVal = data?.[params.codeField];
+      if (typeof codeVal === "string" && codeVal.startsWith(prefix)) {
+        const parsedNum = Number.parseInt(codeVal.slice(prefix.length), 10);
         if (Number.isFinite(parsedNum) && parsedNum > seedMax) {
           seedMax = parsedNum;
         }
@@ -144,14 +142,19 @@ export async function allocateNextOrderCode(
 
     const nextSeq = await db.runTransaction(async (tx) => {
       const snap = await tx.get(counterRef);
-      const data = snap.exists ? (snap.data() as { seq?: unknown } | undefined) : undefined;
-      const currentSeq = typeof data?.seq === "number" && Number.isFinite(data.seq) ? data.seq : 0;
+      const data = snap.exists
+        ? (snap.data() as { seq?: unknown } | undefined)
+        : undefined;
+      const currentSeq =
+        typeof data?.seq === "number" && Number.isFinite(data.seq)
+          ? data.seq
+          : 0;
       const next = Math.max(currentSeq, seedMax) + 1;
       tx.set(
         counterRef,
         {
           tenantId: INFLUNEX_TENANT_ID,
-          year,
+          year: params.year,
           seq: next,
           updatedAt: new Date().toISOString(),
         },
@@ -160,10 +163,49 @@ export async function allocateNextOrderCode(
       return next;
     });
 
-    return `INF-${year}-${String(nextSeq).padStart(6, "0")}`;
+    return `${prefix}${String(nextSeq).padStart(6, "0")}`;
   } catch (error) {
     throw new OrderPersistenceError(error);
   }
+}
+
+/**
+ * Allocates a collision-free sequential order code (`INF-YYYY-XXXXXX`) across
+ * Cloud Run instances via a Firestore counter transaction.
+ */
+export async function allocateNextOrderCode(
+  year = new Date().getFullYear()
+): Promise<string> {
+  return allocateSequentialCode({
+    counterDocId: `orders_${year}`,
+    collectionName: "influnex_orders",
+    codeField: "orderCode",
+    codePrefix: "INF",
+    year,
+    fallback: () => globalOrderEngine.generateOrderCode(year),
+  });
+}
+
+let inMemoryCampaignSeq = 0;
+
+/**
+ * Allocates a collision-free sequential campaign code (`CMP-YYYY-XXXXXX`) across
+ * Cloud Run instances via a Firestore counter transaction.
+ */
+export async function allocateNextCampaignCode(
+  year = new Date().getFullYear()
+): Promise<string> {
+  return allocateSequentialCode({
+    counterDocId: `campaigns_${year}`,
+    collectionName: "influnex_campaigns",
+    codeField: "campaignCode",
+    codePrefix: "CMP",
+    year,
+    fallback: () => {
+      inMemoryCampaignSeq += 1;
+      return `CMP-${year}-${String(inMemoryCampaignSeq).padStart(6, "0")}`;
+    },
+  });
 }
 
 export async function loadOrderFromFirestore(
@@ -275,7 +317,8 @@ export async function resolveOrderEventsMerged(
 
 export async function checkDuplicateBankRefInFirestore(
   bankRef: string,
-  excludeOrderId?: string
+  excludeOrderId?: string,
+  excludeCampaignId?: string
 ): Promise<boolean> {
   const trimmed = bankRef.trim();
   if (!trimmed) return false;
@@ -284,19 +327,45 @@ export async function checkDuplicateBankRefInFirestore(
     const db = getInfluNexAdminServices().firestore;
     if (typeof db?.collection !== "function") return false;
     const ordersCol = db.collection("influnex_orders");
-    if (typeof ordersCol.where !== "function") return false;
-
+    const campaignsCol = db.collection("influnex_campaigns");
     const candidates = Array.from(new Set([trimmed, trimmed.toUpperCase()]));
-    for (const candidate of candidates) {
-      const dupSnap = await ordersCol
-        .where("bankTransactionRef", "==", candidate)
-        .get();
-      const heldByAnotherOrder = dupSnap.docs.some((d) => {
-        if (d.id === excludeOrderId) return false;
-        // A cancelled order was never paid, so its reference is free again.
-        return storedOrderStatus(d.data()) !== "CANCELLED";
-      });
-      if (heldByAnotherOrder) return true;
+
+    if (typeof ordersCol.where === "function") {
+      for (const candidate of candidates) {
+        const dupSnap = await ordersCol
+          .where("bankTransactionRef", "==", candidate)
+          .get();
+        const heldByAnotherOrder = dupSnap.docs.some((d) => {
+          if (d.id === excludeOrderId) return false;
+          // A cancelled order was never paid, so its reference is free again.
+          return storedOrderStatus(d.data()) !== "CANCELLED";
+        });
+        if (heldByAnotherOrder) return true;
+      }
+    }
+
+    if (typeof campaignsCol.where === "function") {
+      for (const candidate of candidates) {
+        const dupCmpSnap = await campaignsCol
+          .where("fundingBankTransactionRef", "==", candidate)
+          .get();
+        const heldByAnotherCampaign = dupCmpSnap.docs.some((d) => {
+          if (d.id === excludeCampaignId) return false;
+          const status = String(
+            (d.data() as { fundingStatus?: unknown } | undefined)
+              ?.fundingStatus || ""
+          );
+          return status !== "CANCELLED";
+        });
+        if (heldByAnotherCampaign) return true;
+
+        const dupRefundSnap = await campaignsCol
+          .where("refundBankTransactionRef", "==", candidate)
+          .get();
+        if (dupRefundSnap.docs.some((d) => d.id !== excludeCampaignId)) {
+          return true;
+        }
+      }
     }
     return false;
   } catch (error) {
@@ -386,7 +455,9 @@ export interface OrderWritePrecondition {
   ref: AdminDocRef;
   /** Throws OrderConflictError when the stored document does not allow the write. */
   assert: (snapshot: { exists: boolean; data: () => unknown }) => void;
-  patch?: Record<string, unknown>;
+  patch?:
+    | Record<string, unknown>
+    | ((snapshot: { exists: boolean; data: () => unknown }) => Record<string, unknown>);
 }
 
 /**
@@ -466,26 +537,45 @@ export async function persistOrderAndEffects(params: {
             );
           }
         }
-        for (const precondition of preconditions) {
-          precondition.assert(await tx.get(precondition.ref));
-        }
+        const preSnaps = await Promise.all(
+          preconditions.map((precondition) => tx.get(precondition.ref))
+        );
+        preconditions.forEach((precondition, idx) => {
+          precondition.assert(preSnaps[idx]!);
+        });
         tx.set(orderRef, orderPayload, { merge: true });
         for (const write of eventWrites) tx.set(write.ref, write.data);
         for (const write of ledgerWrites) tx.set(write.ref, write.data);
-        for (const precondition of preconditions) {
+        preconditions.forEach((precondition, idx) => {
           if (precondition.patch) {
-            tx.set(precondition.ref, precondition.patch, { merge: true });
+            const patchData =
+              typeof precondition.patch === "function"
+                ? precondition.patch(preSnaps[idx]!)
+                : precondition.patch;
+            tx.set(precondition.ref, stripUndefinedDeep(patchData), {
+              merge: true,
+            });
           }
-        }
+        });
       });
     } else {
-      for (const precondition of preconditions) {
-        precondition.assert(await precondition.ref.get());
-      }
+      const preSnaps = await Promise.all(
+        preconditions.map((precondition) => precondition.ref.get())
+      );
+      preconditions.forEach((precondition, idx) => {
+        precondition.assert(preSnaps[idx]!);
+      });
       await orderRef.set(orderPayload, { merge: true });
-      for (const precondition of preconditions) {
+      for (let idx = 0; idx < preconditions.length; idx += 1) {
+        const precondition = preconditions[idx]!;
         if (precondition.patch) {
-          await precondition.ref.set(precondition.patch, { merge: true });
+          const patchData =
+            typeof precondition.patch === "function"
+              ? precondition.patch(preSnaps[idx]!)
+              : precondition.patch;
+          await precondition.ref.set(stripUndefinedDeep(patchData), {
+            merge: true,
+          });
         }
       }
       for (const write of eventWrites) await write.ref.set(write.data);
@@ -530,14 +620,90 @@ export async function applyOrderTransition(
   engine.hydrateOrder({ ...order });
   const updated = engine.transition({ ...request, orderId: order.id });
   const events = engine.getOrderEvents(order.id);
+  const ledgerEntries = [...engine.ledger.getEntriesForOrder(order.id)];
+  const preconditions: OrderWritePrecondition[] = [];
+
+  // Releasing an allocated prepaid sub-order returns funds to the parent campaign.
+  if (
+    request.targetStatus === "REFUNDED" &&
+    order.fundingSource === "CAMPAIGN_PREPAID_BUDGET" &&
+    order.campaignId
+  ) {
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      if (typeof db?.collection === "function") {
+        const campaignRef = db
+          .collection("influnex_campaigns")
+          .doc(order.campaignId);
+        const gross = order.snapshot.grossAmountMinorUnits;
+        const now = new Date().toISOString();
+        preconditions.push({
+          ref: campaignRef,
+          assert: (snap) => {
+            if (!snap.exists) return;
+            const cmp = snap.data() as { fundingModel?: unknown };
+            if (cmp?.fundingModel !== "PREPAID") return;
+          },
+          patch: (snap) => {
+            if (!snap.exists) return {};
+            const cmp = snap.data() as {
+              fundingModel?: unknown;
+              fundingStatus?: unknown;
+              allocatedAmountMinorUnits?: unknown;
+              remainingAmountMinorUnits?: unknown;
+            };
+            if (cmp.fundingModel !== "PREPAID") return {};
+            const curAllocated = Number(cmp.allocatedAmountMinorUnits ?? 0);
+            const curRemaining = Number(cmp.remainingAmountMinorUnits ?? 0);
+            const nextAllocated = Math.max(0, curAllocated - gross);
+            const nextRemaining = curRemaining + gross;
+            const isClosed =
+              cmp.fundingStatus === "CLOSED_REFUND_PENDING" ||
+              cmp.fundingStatus === "CLOSED_SETTLED";
+            return {
+              allocatedAmountMinorUnits: nextAllocated,
+              remainingAmountMinorUnits: nextRemaining,
+              ...(isClosed
+                ? { fundingStatus: "CLOSED_REFUND_PENDING", status: "CLOSED" }
+                : { status: "OPEN" }),
+              updatedAt: now,
+            };
+          },
+        });
+        ledgerEntries.push({
+          id: sanitizeDocId(`cmp_alloc_release_${order.id}`),
+          tenantId: INFLUNEX_TENANT_ID,
+          orderId: order.id,
+          orderCode: order.orderCode,
+          campaignId: order.campaignId,
+          campaignCode: order.fundedFromCampaignCode || order.campaignId,
+          entryType: "CAMPAIGN_ALLOCATION_RELEASED",
+          amountMinorUnits: gross,
+          currency: order.snapshot.currency,
+          direction: "CREDIT",
+          bankReferenceId: request.bankTransactionRef,
+          idempotencyKey: `cmp_alloc_release_${order.id}`,
+          notes: `İptal edilen alt sipariş bütçesi kampanya havuzuna döndü (${order.orderCode})`,
+          createdBy: request.actorId,
+          createdAt: now,
+        });
+      }
+    } catch {
+      // No Firestore configured (pure unit tests)
+    }
+  }
 
   await persistOrderAndEffects({
     order: updated,
     events,
-    ledgerEntries: engine.ledger.getEntriesForOrder(order.id),
+    ledgerEntries,
     expectedPreviousStatus: order.status,
+    preconditions,
   });
 
+  if (preconditions.length > 0) {
+    invalidateLiveStoreCache("influnex_campaigns");
+  }
   globalOrderEngine.hydrateOrder(updated, true);
   return { order: updated, events };
 }

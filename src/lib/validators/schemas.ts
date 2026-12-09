@@ -3,6 +3,7 @@ import {
   normalizePhoneNumber,
   PHONE_VALIDATION_ERROR_TR,
 } from "../contact/phone";
+import { validateTurkishIban } from "../finance/iban";
 import { CAMPAIGN_TYPES, ORDER_STATUSES } from "../types/domain";
 
 export const OptionalPhoneSchema = z
@@ -114,6 +115,7 @@ export const CampaignCreateInputSchema = z.object({
   usageRights: z.string().trim().min(5).max(500),
   brandRules: z.string().trim().min(5).max(1000),
   campaignType: z.enum(CAMPAIGN_TYPES).default("PAID"),
+  fundingModel: z.enum(["PREPAID", "POSTPAID_PER_ORDER"]).optional(),
   productDetails: z.string().trim().max(500).optional(),
   affiliateCommissionPercent: z.number().min(1).max(60).optional(),
   firmanexCompanyId: z.string().max(120).optional(),
@@ -168,3 +170,107 @@ export const AiCampaignDraftInputSchema = z.object({
   targetCitySlug: z.string().optional(),
   locale: z.enum(["tr", "en"]).default("tr"),
 });
+
+export const CampaignFundingActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("SUBMIT_FUNDING_REF"),
+    bankTransactionRef: z
+      .string()
+      .trim()
+      .min(4, "Banka dekont / FAST referans numarası en az 4 karakter olmalıdır.")
+      .max(120),
+    senderIban: z
+      .string()
+      .trim()
+      .superRefine((val, ctx) => {
+        const res = validateTurkishIban(val);
+        if (!res.ok) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error });
+        }
+      }),
+    senderName: z
+      .string()
+      .trim()
+      .min(2, "Gönderici hesap sahibi / firma unvanı en az 2 karakter olmalıdır.")
+      .max(120),
+  }),
+  z.object({
+    action: z.literal("SWITCH_TO_POSTPAID"),
+  }),
+  z.object({
+    action: z.literal("UPGRADE_TO_PREPAID"),
+  }),
+  z.object({
+    action: z.literal("APPROVE_FUNDING"),
+    receivedAmountMinorUnits: z.number().int().positive().optional(),
+  }),
+  z.object({
+    action: z.literal("REJECT_FUNDING"),
+    reason: z
+      .string()
+      .trim()
+      .min(4, "Lütfen en az 4 karakterlik ret açıklaması yazın.")
+      .max(500),
+  }),
+  z.object({
+    action: z.literal("CLOSE_AND_REQUEST_REFUND"),
+    reason: z.string().trim().max(500).optional(),
+  }),
+  z.object({
+    action: z.literal("COMPLETE_BUDGET_REFUND"),
+    refundBankTransactionRef: z
+      .string()
+      .trim()
+      .min(4, "İade banka işlem referansı en az 4 karakter olmalıdır.")
+      .max(120),
+    notes: z.string().trim().max(500).optional(),
+  }),
+]);
+
+export const CreatorPayoutInfoSchema = z
+  .object({
+    bankAccountHolder: z
+      .string()
+      .trim()
+      .min(3, "Hesap sahibi adı veya şirket unvanı en az 3 karakter olmalıdır.")
+      .max(120),
+    bankName: z
+      .string()
+      .trim()
+      .min(2, "Lütfen banka adını belirtin.")
+      .max(80),
+    iban: z
+      .string()
+      .trim()
+      .superRefine((val, ctx) => {
+        const res = validateTurkishIban(val);
+        if (!res.ok) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: res.error,
+          });
+        }
+      }),
+    taxStatus: z.enum(["INDIVIDUAL_WITHHOLDING", "COMPANY_INVOICE"]),
+    taxOffice: z.string().trim().max(80).optional().or(z.literal("")),
+    taxNumber: z.string().trim().max(20).optional().or(z.literal("")),
+  })
+  .superRefine((data, ctx) => {
+    if (data.taxStatus === "COMPANY_INVOICE") {
+      if (!data.taxOffice || data.taxOffice.trim().length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taxOffice"],
+          message: "Şirket / şahıs firması için vergi dairesi zorunludur.",
+        });
+      }
+      const digits = (data.taxNumber || "").replace(/\D/g, "");
+      if (digits.length !== 10 && digits.length !== 11) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["taxNumber"],
+          message: "Vergi / TCKN numarası 10 veya 11 haneli olmalıdır.",
+        });
+      }
+    }
+  });

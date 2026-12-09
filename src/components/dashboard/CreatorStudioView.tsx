@@ -21,6 +21,7 @@ import {
   type OrderStatus,
 } from "@/lib/types/domain";
 import {
+  type CreatorPayoutSummary,
   type RealCampaignItem,
   type RealCreatorServiceItem,
   type RealLedgerOrder,
@@ -99,6 +100,12 @@ interface CreatorStudioViewProps {
   proposalNotice: string;
   proposalError: string;
   onSubmitProposal: (e: React.FormEvent) => void;
+  payoutInfo: CreatorPayoutSummary;
+  setPayoutInfo: (next: CreatorPayoutSummary) => void;
+  payoutSaving: boolean;
+  payoutNotice: string;
+  payoutError: string;
+  onSavePayoutInfo: (e: React.FormEvent) => void;
 }
 
 export function CreatorStudioView(props: CreatorStudioViewProps) {
@@ -1065,6 +1072,184 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
         </div>
       )}
 
+      {(props.activeTab === "overview" || props.activeTab === "delivery") && (
+        <div className="rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Hakediş Ödeme Hesabım (Gizli • Yalnızca Sen &amp; Süperadmin)
+              </span>
+              <h2 className="mt-1 text-lg font-black text-slate-950">
+                %85 Hakediş IBAN &amp; Vergi Bilgilerim
+              </h2>
+            </div>
+            {props.payoutInfo.iban ? (
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+                ✓ IBAN Kayıtlı ({props.payoutInfo.formattedIban || props.payoutInfo.iban})
+              </span>
+            ) : (
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                Ödeme Almak İçin IBAN Ekleyin
+              </span>
+            )}
+          </div>
+
+          <form
+            onSubmit={props.onSavePayoutInfo}
+            className="mt-4 grid grid-cols-1 gap-3.5 text-xs sm:grid-cols-3"
+          >
+            <div>
+              <label htmlFor="pay-holder" className="block font-bold text-slate-700">
+                Hesap Sahibi Ad Soyad / Firma Unvanı
+              </label>
+              <input
+                id="pay-holder"
+                type="text"
+                required
+                minLength={3}
+                value={props.payoutInfo.bankAccountHolder}
+                onChange={(e) =>
+                  props.setPayoutInfo({
+                    ...props.payoutInfo,
+                    bankAccountHolder: e.target.value,
+                  })
+                }
+                placeholder="Örn: Ayşe Demir"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label htmlFor="pay-bank" className="block font-bold text-slate-700">
+                Banka Adı
+              </label>
+              <input
+                id="pay-bank"
+                type="text"
+                required
+                minLength={2}
+                value={props.payoutInfo.bankName}
+                onChange={(e) =>
+                  props.setPayoutInfo({
+                    ...props.payoutInfo,
+                    bankName: e.target.value,
+                  })
+                }
+                placeholder="Örn: Ziraat Bankası / Garanti BBVA"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label htmlFor="pay-iban" className="block font-bold text-slate-700">
+                TR IBAN Numaranız
+              </label>
+              <input
+                id="pay-iban"
+                type="text"
+                required
+                value={props.payoutInfo.iban}
+                onChange={(e) =>
+                  props.setPayoutInfo({
+                    ...props.payoutInfo,
+                    iban: e.target.value.toUpperCase(),
+                  })
+                }
+                placeholder="TR00 0000 0000 0000 0000 0000 00"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pay-tax-status" className="block font-bold text-slate-700">
+                Vergi / Fatura Statüsü
+              </label>
+              <select
+                id="pay-tax-status"
+                value={props.payoutInfo.taxStatus}
+                onChange={(e) =>
+                  props.setPayoutInfo({
+                    ...props.payoutInfo,
+                    taxStatus: e.target.value as CreatorPayoutSummary["taxStatus"],
+                  })
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+              >
+                <option value="INDIVIDUAL_WITHHOLDING">
+                  193 GVK 20/B Sosyal Medya İstisna / Bireysel
+                </option>
+                <option value="COMPANY_INVOICE">
+                  Şahıs / Limited / A.Ş. Şirket (Fatura Kesebilirim)
+                </option>
+              </select>
+            </div>
+
+            {props.payoutInfo.taxStatus === "COMPANY_INVOICE" ? (
+              <>
+                <div>
+                  <label htmlFor="pay-tax-office" className="block font-bold text-slate-700">
+                    Vergi Dairesi
+                  </label>
+                  <input
+                    id="pay-tax-office"
+                    type="text"
+                    required
+                    value={props.payoutInfo.taxOffice}
+                    onChange={(e) =>
+                      props.setPayoutInfo({
+                        ...props.payoutInfo,
+                        taxOffice: e.target.value,
+                      })
+                    }
+                    placeholder="Örn: Kadıköy V.D."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pay-tax-no" className="block font-bold text-slate-700">
+                    Vergi No / TCKN (10-11 Hane)
+                  </label>
+                  <input
+                    id="pay-tax-no"
+                    type="text"
+                    required
+                    value={props.payoutInfo.taxNumber}
+                    onChange={(e) =>
+                      props.setPayoutInfo({
+                        ...props.payoutInfo,
+                        taxNumber: e.target.value,
+                      })
+                    }
+                    placeholder="Örn: 1234567890"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+                  />
+                </div>
+              </>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+              <button
+                type="submit"
+                disabled={props.payoutSaving || props.isAdminPreview}
+                className="rounded-xl bg-emerald-600 px-5 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {props.payoutSaving
+                  ? "Kaydediliyor..."
+                  : "IBAN & Hakediş Bilgilerimi Kaydet"}
+              </button>
+              {props.payoutNotice ? (
+                <span role="status" className="font-bold text-emerald-700">
+                  ✓ {props.payoutNotice}
+                </span>
+              ) : null}
+              {props.payoutError ? (
+                <span role="alert" className="font-bold text-red-700">
+                  {props.payoutError}
+                </span>
+              ) : null}
+            </div>
+          </form>
+        </div>
+      )}
+
       {(props.activeTab === "overview" || props.activeTab === "campaigns") && (
         <div className="rounded-3xl border border-indigo-200 bg-white p-6 shadow-2xs">
           <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
@@ -1114,19 +1299,28 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5"
                 >
                   <option value="">Kampanya Seçin...</option>
-                  {props.openCampaigns.map((cmp) => (
-                    <option key={cmp.id} value={cmp.id}>
-                      [
-                      {
-                        (
-                          CAMPAIGN_TYPE_LABELS[cmp.campaignType || "PAID"] ||
-                          CAMPAIGN_TYPE_LABELS.PAID
-                        ).tr
-                      }
-                      ] {cmp.brandName} — {cmp.title} (
-                      {cmp.budgetTl.toLocaleString("tr-TR")} TL • {cmp.platform})
-                    </option>
-                  ))}
+                  {props.openCampaigns.map((cmp) => {
+                    const isGuaranteed =
+                      cmp.fundingModel === "PREPAID" &&
+                      cmp.fundingStatus === "FUNDED";
+                    const shownBudget =
+                      isGuaranteed && typeof cmp.remainingTl === "number"
+                        ? `✓ Bütçesi Garantili • Kalan: ${cmp.remainingTl.toLocaleString("tr-TR")} TL`
+                        : `${cmp.budgetTl.toLocaleString("tr-TR")} TL`;
+                    return (
+                      <option key={cmp.id} value={cmp.id}>
+                        [
+                        {
+                          (
+                            CAMPAIGN_TYPE_LABELS[cmp.campaignType || "PAID"] ||
+                            CAMPAIGN_TYPE_LABELS.PAID
+                          ).tr
+                        }
+                        ] {cmp.brandName} — {cmp.title} ({shownBudget} •{" "}
+                        {cmp.platform})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

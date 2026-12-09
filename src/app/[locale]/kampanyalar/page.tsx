@@ -113,15 +113,29 @@ export default async function CampaignsPage({
                       >
                         {locale === "tr" ? typeMeta.tr : typeMeta.en}
                       </span>
+                      {cmp.fundingModel === "PREPAID" &&
+                      cmp.fundingStatus === "FUNDED" ? (
+                        <span className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-extrabold text-emerald-900">
+                          {locale === "tr"
+                            ? "✓ Bütçesi Garantili"
+                            : "✓ Pre-Funded Budget"}
+                        </span>
+                      ) : null}
                     </div>
                     <span className="rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-900">
                       {isBarterType
                         ? locale === "tr"
                           ? "Ürün/Deneyim Değeri:"
                           : "Gift/Exp. Value:"
-                        : locale === "tr"
-                          ? "Brüt Bütçe:"
-                          : "Gross Budget:"}{" "}
+                        : cmp.fundingModel === "PREPAID" &&
+                            typeof cmp.remainingAmountMinorUnits === "number" &&
+                            cmp.remainingAmountMinorUnits < cmp.budgetMinorUnits
+                          ? locale === "tr"
+                            ? `Kalan Bütçe: ${formatMinorUnits(cmp.remainingAmountMinorUnits)} /`
+                            : `Remaining: ${formatMinorUnits(cmp.remainingAmountMinorUnits)} /`
+                          : locale === "tr"
+                            ? "Brüt Bütçe:"
+                            : "Gross Budget:"}{" "}
                       {formatMinorUnits(cmp.budgetMinorUnits)}
                     </span>
                   </div>

@@ -82,7 +82,16 @@ describe("Admin Workspace API (/api/v1/admin/workspace)", () => {
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_advertiserProfiles");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_services");
     expect(getCollectionMock).toHaveBeenCalledWith("influnex_users");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_proposals");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_financialLedger");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_orderEvents");
+    expect(getCollectionMock).toHaveBeenCalledWith("influnex_adminAuditLogs");
     expect(Array.isArray(body.users)).toBe(true);
+    expect(Array.isArray(body.proposals)).toBe(true);
+    expect(Array.isArray(body.ledgerEntries)).toBe(true);
+    expect(Array.isArray(body.orderEvents)).toBe(true);
+    expect(Array.isArray(body.auditLogs)).toBe(true);
+    expect(typeof body.advertiserProfiles).toBe("object");
 
     verifyIdTokenMock.mockResolvedValueOnce({
       uid: "gul_superadmin_uid",

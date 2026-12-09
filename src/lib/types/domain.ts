@@ -242,9 +242,27 @@ export const CAMPAIGN_TYPE_LABELS: Record<
   },
 };
 
+export type CampaignFundingModel =
+  | "PREPAID"
+  | "POSTPAID_PER_ORDER"
+  | "NON_CASH_BARTER";
+
+export type CampaignFundingStatus =
+  | "PAYMENT_PENDING"
+  | "PAYMENT_REVIEW"
+  | "FUNDED"
+  | "CLOSED_REFUND_PENDING"
+  | "CLOSED_SETTLED"
+  | "CANCELLED";
+
+export type OrderFundingSource =
+  | "DIRECT_ORDER_TRANSFER"
+  | "CAMPAIGN_PREPAID_BUDGET";
+
 export interface CampaignRecord {
   id: string;
   tenantId: "influnex";
+  campaignCode?: string;
   advertiserId: string;
   campaignType?: CampaignType;
   productDetails?: string;
@@ -262,6 +280,23 @@ export interface CampaignRecord {
   categorySlug: string;
   /** Integer minor units (kuruş) */
   budgetMinorUnits: number;
+  fundingModel?: CampaignFundingModel;
+  fundingStatus?: CampaignFundingStatus;
+  /** Verified gross incoming bank funds in minor units (kuruş) */
+  fundedAmountMinorUnits?: number;
+  /** Sum of accepted sub-orders currently allocated from the prepaid budget */
+  allocatedAmountMinorUnits?: number;
+  /** Remaining allocatable budget (`fundedAmountMinorUnits - allocatedAmountMinorUnits`) */
+  remainingAmountMinorUnits?: number;
+  /** Unspent budget refunded back to advertiser's source IBAN */
+  refundedAmountMinorUnits?: number;
+  fundingBankTransactionRef?: string;
+  fundingSenderIban?: string;
+  fundingSenderName?: string;
+  fundingRejectedReason?: string;
+  fundingApprovedAt?: string;
+  refundBankTransactionRef?: string;
+  refundedAt?: string;
   currency: CurrencyCode;
   minFollowers: number;
   maxFollowers?: number;
@@ -274,6 +309,7 @@ export interface CampaignRecord {
   proposalsCount: number;
   firmanexCompanyId?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ProposalRecord {
@@ -336,6 +372,8 @@ export interface OrderRecord {
   orderCode: string;
   tenantId: "influnex";
   sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL";
+  fundingSource?: OrderFundingSource;
+  fundedFromCampaignCode?: string;
   campaignId?: string;
   proposalId?: string;
   advertiserId: string;
@@ -380,8 +418,13 @@ export interface FinancialLedgerEntry {
   tenantId: "influnex";
   orderId: string;
   orderCode: string;
+  campaignId?: string;
+  campaignCode?: string;
   entryType:
     | "PAYMENT_COLLECTED"
+    | "CAMPAIGN_BUDGET_COLLECTED"
+    | "CAMPAIGN_ALLOCATION_RELEASED"
+    | "CAMPAIGN_BUDGET_REFUNDED"
     | "COMMISSION_RECOGNIZED"
     | "CREATOR_PAYOUT_ACCRUED"
     | "CREATOR_PAYOUT_SETTLED"

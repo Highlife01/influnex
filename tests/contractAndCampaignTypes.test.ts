@@ -663,7 +663,9 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
     );
     expect(affRes.status).toBe(201);
 
-    const listRes = await getCampaignsRoute();
+    const listRes = await getCampaignsRoute(
+      new Request("https://www.influnex.com.tr/api/v1/campaigns")
+    );
     expect(listRes.status).toBe(200);
     const listData = (await listRes.json()) as {
       items: {

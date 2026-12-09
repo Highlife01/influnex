@@ -1,20 +1,63 @@
 import { NextResponse } from "next/server";
 import {
+  CampaignFundingValidationError,
+  resolveInitialCampaignFunding,
+} from "@/lib/campaigns/prepaidBudget";
+import {
   getLiveOpenCampaigns,
   invalidateLiveStoreCache,
 } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { allocateNextCampaignCode } from "@/lib/orders/repository";
 import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
+  verifyApiTokenRequest,
 } from "@/lib/security/apiGuard";
 import type { CampaignRecord } from "@/lib/types/domain";
 import { CampaignCreateInputSchema } from "@/lib/validators/schemas";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  if (url.searchParams.get("mine") === "true") {
+    const guard = await verifyApiTokenRequest(req, {
+      allowedRoles: ["ADVERTISER", "ADMIN"],
+    });
+    if (!guard.allowed) {
+      return NextResponse.json({ error: guard.error }, { status: guard.status });
+    }
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      const col = db.collection("influnex_campaigns");
+      const snap =
+        guard.actorRole === "ADMIN"
+          ? await col.get()
+          : await col.where("advertiserId", "==", guard.actorUid).get();
+      const items = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }))
+        .filter(
+          (c) =>
+            !(c as { tenantId?: string }).tenantId ||
+            (c as { tenantId?: string }).tenantId === INFLUNEX_TENANT_ID
+        )
+        .sort((a, b) =>
+          String((b as { createdAt?: string }).createdAt || "").localeCompare(
+            String((a as { createdAt?: string }).createdAt || "")
+          )
+        );
+      return NextResponse.json(
+        { tenantId: INFLUNEX_TENANT_ID, total: items.length, items },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    } catch (error) {
+      console.error("[CAMPAIGNS_MINE_GET_FAILED]", error);
+      return NextResponse.json({ error: "INTERNAL_ERROR" }, { status: 500 });
+    }
+  }
+
   const campaigns = await getLiveOpenCampaigns();
   return NextResponse.json({
     tenantId: INFLUNEX_TENANT_ID,
@@ -54,13 +97,26 @@ export async function POST(req: Request) {
   }
 
   try {
+    const fundingInit = resolveInitialCampaignFunding({
+      campaignType: parsed.data.campaignType,
+      requestedFundingModel: parsed.data.fundingModel,
+    });
+    const campaignCode =
+      fundingInit.fundingModel === "PREPAID"
+        ? await allocateNextCampaignCode()
+        : undefined;
+    const { fundingModel: _reqModel, ...campaignFields } = parsed.data;
+    const now = new Date().toISOString();
+
     const created: CampaignRecord = {
       id: `cmp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      ...parsed.data,
+      ...(campaignCode ? { campaignCode } : {}),
+      ...campaignFields,
+      ...fundingInit,
       tenantId: INFLUNEX_TENANT_ID,
-      status: "OPEN",
       proposalsCount: 0,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
 
     // The campaign exists only once Firestore has it; a failed write is an error, not a success.
@@ -80,12 +136,17 @@ export async function POST(req: Request) {
       action: "CREATE_CAMPAIGN",
       metadata: {
         campaignId: created.id,
+        campaignCode: created.campaignCode || "",
+        fundingModel: created.fundingModel || "POSTPAID_PER_ORDER",
         budgetMinorUnits: created.budgetMinorUnits,
       },
     });
 
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
+    if (error instanceof CampaignFundingValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("[CAMPAIGN_CREATE_FAILED]", error);
     return NextResponse.json(
       {

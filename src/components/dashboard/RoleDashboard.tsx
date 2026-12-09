@@ -64,6 +64,7 @@ import {
   getInfluNexGoogleProvider,
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { AdminAuditAndLedgerSection } from "./AdminAuditAndLedgerSection";
 import { AdminCampaignsSection } from "./AdminCampaignsSection";
 import { AdminCreatorsSection } from "./AdminCreatorsSection";
 import { AdminLedgerSection } from "./AdminLedgerSection";
@@ -79,6 +80,12 @@ import {
   CreatorStudioView,
 } from "./CreatorStudioView";
 import {
+  type AdminAuditLogItem,
+  type AdminLedgerEntryItem,
+  type AdminOrderEventItem,
+  type AdvertiserProfileSummary,
+  type BankTransferDetailsInfo,
+  type CreatorPayoutSummary,
   type RealCampaignItem,
   type RealCreatorItem,
   type RealCreatorServiceItem,
@@ -214,6 +221,39 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   >("INSTAGRAM");
   const [advCategorySlug, setAdvCategorySlug] = useState<string>("guzellik");
   const [advCampaignType, setAdvCampaignType] = useState<CampaignType>("PAID");
+  const [advFundingModel, setAdvFundingModel] = useState<
+    "PREPAID" | "POSTPAID_PER_ORDER"
+  >("PREPAID");
+  const [bankDetails, setBankDetails] =
+    useState<BankTransferDetailsInfo | null>(null);
+  const [creatorPayoutsMap, setCreatorPayoutsMap] = useState<
+    Record<string, CreatorPayoutSummary>
+  >({});
+  const [advertiserProfilesMap, setAdvertiserProfilesMap] = useState<
+    Record<string, AdvertiserProfileSummary>
+  >({});
+  const [financialLedgerEntries, setFinancialLedgerEntries] = useState<
+    AdminLedgerEntryItem[]
+  >([]);
+  const [adminOrderEvents, setAdminOrderEvents] = useState<
+    AdminOrderEventItem[]
+  >([]);
+  const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLogItem[]>(
+    []
+  );
+  const [creatorPayoutInfo, setCreatorPayoutInfo] =
+    useState<CreatorPayoutSummary>({
+      iban: "",
+      formattedIban: "",
+      bankName: "",
+      bankAccountHolder: "",
+      taxStatus: "INDIVIDUAL_WITHHOLDING",
+      taxOffice: "",
+      taxNumber: "",
+    });
+  const [payoutSaving, setPayoutSaving] = useState(false);
+  const [payoutNotice, setPayoutNotice] = useState("");
+  const [payoutError, setPayoutError] = useState("");
   const [advProductDetails, setAdvProductDetails] = useState<string>("");
   const [advAffiliatePercent, setAdvAffiliatePercent] = useState<number>(12);
   const [advAiResult, setAdvAiResult] = useState<Record<string, unknown> | null>(
@@ -345,12 +385,31 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         creators?: Partial<RealCreatorItem>[];
         privateEmails?: Record<string, string>;
         privatePhones?: Record<string, string>;
+        privatePayouts?: Record<string, CreatorPayoutSummary>;
         advertiserPhones?: Record<string, string>;
+        advertiserProfiles?: Record<string, AdvertiserProfileSummary>;
         services?: Partial<RealCreatorServiceItem & { priceMinorUnits?: number }>[];
         users?: Record<string, unknown>[];
+        proposals?: Record<string, unknown>[];
+        ledgerEntries?: AdminLedgerEntryItem[];
+        orderEvents?: AdminOrderEventItem[];
+        auditLogs?: AdminAuditLogItem[];
       };
-      setLedgerOrders(normalizeRemoteOrders(payload.orders || []));
+      setLedgerOrders(
+        normalizeRemoteOrders(payload.orders || [], { includeClosed: true })
+      );
       setAdminCampaigns(normalizeRemoteCampaigns(payload.campaigns || []));
+      setCreatorPayoutsMap(payload.privatePayouts || {});
+      setAdvertiserProfilesMap(payload.advertiserProfiles || {});
+      setFinancialLedgerEntries(
+        Array.isArray(payload.ledgerEntries) ? payload.ledgerEntries : []
+      );
+      setAdminOrderEvents(
+        Array.isArray(payload.orderEvents) ? payload.orderEvents : []
+      );
+      setAdminAuditLogs(
+        Array.isArray(payload.auditLogs) ? payload.auditLogs : []
+      );
       setAdminCreators(
         mergeRemoteCreators(
           payload.creators || [],
@@ -447,44 +506,64 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         })
       );
       try {
-        const prpRes = await fetch("/api/v1/proposals", {
+        const bankRes = await fetch("/api/v1/payments/bank-details", {
           headers: { Authorization: `Bearer ${idToken}` },
         });
-        if (prpRes.ok) {
-          const prpData = (await prpRes.json()) as {
-            items?: Record<string, unknown>[];
-          };
-          if (Array.isArray(prpData.items)) {
-            setProposals(
-              prpData.items
-                .filter(
-                  (item) =>
-                    !ownRawCreator ||
-                    String(item.creatorId || "") === activeUser.uid
-                )
-                .map((item) => ({
-                  id: String(item.id || ""),
-                  campaignId: String(item.campaignId || ""),
-                  advertiserId: String(item.advertiserId || ""),
-                  creatorId: String(item.creatorId || ""),
-                  creatorUsername: String(item.creatorUsername || "creator"),
-                  creatorDisplayName: String(
-                    item.creatorDisplayName || "İçerik Üreticisi"
-                  ),
-                  priceTl: Math.round(Number(item.priceMinorUnits || 0) / 100),
-                  deliveryDays: Number(item.deliveryDays || 3),
-                  pitchMessage: String(item.pitchMessage || ""),
-                  status:
-                    item.status === "ACCEPTED" || item.status === "REJECTED"
-                      ? item.status
-                      : "PENDING",
-                  createdAt: String(item.createdAt || ""),
-                }))
-            );
-          }
+        if (bankRes.ok) {
+          setBankDetails((await bankRes.json()) as BankTransferDetailsInfo);
         }
       } catch {
-        // keep current proposals state
+        // ignore bank config fetch
+      }
+      const mapProposalItems = (
+        items: Record<string, unknown>[]
+      ): RealProposalItem[] =>
+        items.map((item) => {
+          const status: RealProposalItem["status"] =
+            item.status === "ACCEPTED"
+              ? "ACCEPTED"
+              : item.status === "REJECTED"
+                ? "REJECTED"
+                : "PENDING";
+          return {
+            id: String(item.id || ""),
+            campaignId: String(item.campaignId || ""),
+            advertiserId: String(item.advertiserId || ""),
+            creatorId: String(item.creatorId || ""),
+            creatorUsername: String(item.creatorUsername || "creator"),
+            creatorDisplayName: String(
+              item.creatorDisplayName || "İçerik Üreticisi"
+            ),
+            priceTl:
+              typeof item.priceTl === "number"
+                ? item.priceTl
+                : Math.round(Number(item.priceMinorUnits || 0) / 100),
+            deliveryDays: Number(item.deliveryDays || 3),
+            pitchMessage: String(item.pitchMessage || ""),
+            status,
+            createdAt: String(item.createdAt || ""),
+          };
+        });
+
+      if (Array.isArray(payload.proposals)) {
+        setProposals(mapProposalItems(payload.proposals));
+      } else {
+        try {
+          const prpRes = await fetch("/api/v1/proposals", {
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+          if (prpRes.ok) {
+            const prpData = (await prpRes.json()) as {
+              items?: Record<string, unknown>[];
+            };
+            if (Array.isArray(prpData.items)) {
+              // Keep all proposals in Admin workspace state; CreatorStudioView scopes ownProposals separately.
+              setProposals(mapProposalItems(prpData.items));
+            }
+          }
+        } catch {
+          // keep current proposals state
+        }
       }
     } catch {
       // keep current state if network request fails
@@ -706,6 +785,44 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
       try {
         const idToken = await activeUser.getIdToken();
+        const bankRes = await fetch("/api/v1/payments/bank-details", {
+          headers: { Authorization: `Bearer ${idToken}` },
+        }).catch(() => null);
+        if (bankRes?.ok) {
+          setBankDetails((await bankRes.json()) as BankTransferDetailsInfo);
+        }
+        if (role === "ADVERTISER") {
+          const mineRes = await fetch("/api/v1/campaigns?mine=true", {
+            headers: { Authorization: `Bearer ${idToken}` },
+          }).catch(() => null);
+          if (mineRes?.ok) {
+            const mineData = (await mineRes.json()) as {
+              items?: Partial<RealCampaignItem>[];
+            };
+            if (Array.isArray(mineData.items)) {
+              setAdminCampaigns(normalizeRemoteCampaigns(mineData.items));
+            }
+          }
+        } else if (role === "CREATOR") {
+          const payRes = await fetch("/api/v1/creators/payout-info", {
+            headers: { Authorization: `Bearer ${idToken}` },
+          }).catch(() => null);
+          if (payRes?.ok) {
+            const payData = (await payRes.json()) as CreatorPayoutSummary;
+            setCreatorPayoutInfo({
+              iban: payData.iban || "",
+              formattedIban: payData.formattedIban || "",
+              bankName: payData.bankName || "",
+              bankAccountHolder: payData.bankAccountHolder || "",
+              taxStatus:
+                payData.taxStatus === "COMPANY_INVOICE"
+                  ? "COMPANY_INVOICE"
+                  : "INDIVIDUAL_WITHHOLDING",
+              taxOffice: payData.taxOffice || "",
+              taxNumber: payData.taxNumber || "",
+            });
+          }
+        }
         const prpRes = await fetch("/api/v1/proposals", {
           headers: { Authorization: `Bearer ${idToken}` },
         });
@@ -1428,9 +1545,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         return false;
       }
 
-      const [normalized] = normalizeRemoteOrders([
-        payload.order as Partial<RealLedgerOrder>,
-      ]);
+      const [normalized] = normalizeRemoteOrders(
+        [payload.order as Partial<RealLedgerOrder>],
+        { includeClosed: verifiedAdmin }
+      );
       if (normalized) {
         setLedgerOrders((prev) =>
           prev.map((item) =>
@@ -1440,11 +1558,21 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               : item
           )
         );
+      } else if (
+        !verifiedAdmin &&
+        (targetStatus === "CANCELLED" || targetStatus === "REFUNDED")
+      ) {
+        setLedgerOrders((prev) =>
+          prev.filter((item) => item.orderCode !== order.orderCode)
+        );
       }
 
       const successText = `${order.orderCode} siparişi güncellendi (${normalized?.rawStatus || targetStatus}).`;
       setCreatorDeliveryMsg(successText);
       setAdvStatusNotice(successText);
+      if (verifiedAdmin) {
+        void syncRemoteWorkspace(user);
+      }
       return true;
     } catch {
       const netErr = "Sipariş durumu güncellenirken bağlantı hatası oluştu.";
@@ -1614,6 +1742,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (!result.ok) return;
     setLedgerOrders((prev) => prev.filter((o) => o.orderCode !== orderCode));
     pushLog(`${orderCode} siparişi iptal edildi.`);
+    if (user && verifiedAdmin) {
+      void syncRemoteWorkspace(user);
+    }
   }
 
   async function handleAddAdminCampaign(e: React.FormEvent) {
@@ -1836,6 +1967,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   : "Instagram Reels + Hikâye",
           categorySlug: advCategorySlug || "guzellik",
           campaignType: advCampaignType,
+          ...(advCampaignType !== "PRODUCT" && advCampaignType !== "EXPERIENCE"
+            ? { fundingModel: advFundingModel }
+            : {}),
           ...(advProductDetails.trim()
             ? { productDetails: advProductDetails.trim() }
             : {}),
@@ -1853,10 +1987,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             "Ticaret Bakanlığı #reklam veya #işbirliği etiketi zorunludur.",
         }),
       });
-      const payload = (await res.json().catch(() => ({}))) as {
+      const payload = (await res.json().catch(() => ({}))) as Partial<RealCampaignItem> & {
         id?: string;
+        campaignCode?: string;
         title?: string;
         error?: string;
+        budgetMinorUnits?: number;
+        fundingModel?: RealCampaignItem["fundingModel"];
+        fundingStatus?: RealCampaignItem["fundingStatus"];
       };
       if (!res.ok) {
         setAdvStatusError(
@@ -1867,33 +2005,27 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         return;
       }
 
-      const catObj = INITIAL_CATEGORIES.find(
-        (c) => c.slugTr === advCategorySlug
-      );
-      setAdminCampaigns((prev) => [
+      const [normalizedCmp] = normalizeRemoteCampaigns([
         {
+          ...payload,
           id: payload.id || `cmp_${Date.now()}`,
           brandName: cleanBrand,
           title: payload.title || aiTitle,
           campaignType: advCampaignType,
-          ...(advProductDetails.trim()
-            ? { productDetails: advProductDetails.trim() }
-            : {}),
-          ...(advCampaignType === "AFFILIATE"
-            ? { affiliateCommissionPercent: advAffiliatePercent }
-            : {}),
           city: "Türkiye",
-          category: catObj?.nameTr || "Güzellik & Kozmetik",
-          platform: advPlatform,
+          categorySlug: advCategorySlug || "guzellik",
+          requestedPlatforms: [advPlatform],
           budgetTl: advBudgetTl,
-          proposalCount: 0,
-          status: "OPEN",
-          createdAt: new Date().toLocaleDateString("tr-TR"),
+          proposalsCount: 0,
         },
-        ...prev,
       ]);
+      if (normalizedCmp) {
+        setAdminCampaigns((prev) => [normalizedCmp, ...prev]);
+      }
       setAdvStatusNotice(
-        `Kampanyanız "${payload.title || aiTitle}" başarıyla yayınlandı ve /${locale}/kampanyalar vitrininde başvuruya açıldı!`
+        payload.fundingModel === "PREPAID"
+          ? `Kampanyanız (${payload.campaignCode || payload.id}) oluşturuldu! Aşağıdaki Havale Talimatları bölümünden ${advBudgetTl.toLocaleString("tr-TR")} TL ödemenizi veya ücretsiz ilana geçiş işlemini yapabilirsiniz.`
+          : `Kampanyanız "${payload.title || aiTitle}" başarıyla yayınlandı ve /${locale}/kampanyalar vitrininde başvuruya açıldı!`
       );
       setAdvBriefDesc("");
       setAdvProductDetails("");
@@ -1958,7 +2090,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         },
         body: JSON.stringify({
           sourceType: "CAMPAIGN_PROPOSAL",
-          advertiserBrandName: advBrandName.trim() || "Reklamveren Marka",
+          advertiserBrandName:
+            adminCampaigns.find((c) => c.id === proposal.campaignId)?.brandName ||
+            advBrandName.trim() ||
+            "Reklamveren Marka",
           proposalId: proposal.id,
           acceptedTermsVersion: "v1.1",
         }),
@@ -1977,11 +2112,135 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         )
       );
       setLedgerOrders((prev) => [newOrd, ...prev]);
+      setAdminCampaigns((prev) =>
+        prev.map((c) => {
+          if (c.id !== proposal.campaignId || c.fundingModel !== "PREPAID") {
+            return c;
+          }
+          const nextAllocated = (c.allocatedTl ?? 0) + proposal.priceTl;
+          const nextRemaining = Math.max(0, (c.remainingTl ?? 0) - proposal.priceTl);
+          return {
+            ...c,
+            allocatedTl: nextAllocated,
+            remainingTl: nextRemaining,
+            status: nextRemaining <= 0 ? "CLOSED" : c.status,
+          };
+        })
+      );
       setAdvStatusNotice(
-        `@${proposal.creatorUsername} teklifi onaylandı ve ${newOrd.orderCode} numaralı sipariş oluşturuldu!`
+        newOrd.rawStatus === "PAID"
+          ? `@${proposal.creatorUsername} teklifi kampanya bütçesinden onaylandı ve ${newOrd.orderCode} siparişi doğrudan çekime hazır (PAID) açıldı!`
+          : `@${proposal.creatorUsername} teklifi onaylandı ve ${newOrd.orderCode} numaralı sipariş oluşturuldu!`
       );
     } catch {
       setAdvStatusError("Teklif onaylanırken bağlantı hatası oluştu.");
+    }
+  }
+
+  async function handleCampaignFundingAction(
+    campaignId: string,
+    actionPayload: Record<string, unknown>
+  ) {
+    if (!user) return;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(
+        `/api/v1/campaigns/${encodeURIComponent(campaignId)}/funding`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(actionPayload),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        campaign?: Partial<RealCampaignItem>;
+        error?: string;
+      };
+      if (!res.ok || !data.campaign) {
+        const errText = data.error || "Kampanya bütçe işlemi tamamlanamadı.";
+        setAdvStatusError(errText);
+        if (verifiedAdmin) pushLog(`Hata: ${errText}`);
+        return;
+      }
+      const [normalized] = normalizeRemoteCampaigns([data.campaign]);
+      if (normalized) {
+        setAdminCampaigns((prev) =>
+          prev.map((c) => (c.id === campaignId ? { ...c, ...normalized } : c))
+        );
+      }
+      const msg =
+        actionPayload.action === "APPROVE_FUNDING"
+          ? `${normalized?.campaignCode || campaignId} bütçesi onaylandı ve kampanya vitrinde yayına alındı!`
+          : actionPayload.action === "REJECT_FUNDING"
+            ? `${normalized?.campaignCode || campaignId} dekontu reddedildi.`
+            : actionPayload.action === "COMPLETE_BUDGET_REFUND"
+              ? `${normalized?.campaignCode || campaignId} kalan bütçe iadesi tamamlandı.`
+              : actionPayload.action === "SWITCH_TO_POSTPAID"
+                ? "Kampanyanız beklemeden ücretsiz ilan olarak yayına açıldı!"
+                : "Kampanya bütçe durumu güncellendi.";
+      setAdvStatusNotice(msg);
+      if (verifiedAdmin) pushLog(msg);
+    } catch {
+      const netErr = "Kampanya bütçe işlemi sırasında bağlantı hatası oluştu.";
+      setAdvStatusError(netErr);
+      if (verifiedAdmin) pushLog(`Hata: ${netErr}`);
+    }
+  }
+
+  async function handleSaveCreatorPayoutInfo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setPayoutNotice("");
+    setPayoutError("");
+    setPayoutSaving(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/creators/payout-info", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          bankAccountHolder: creatorPayoutInfo.bankAccountHolder,
+          bankName: creatorPayoutInfo.bankName,
+          iban: creatorPayoutInfo.iban,
+          taxStatus: creatorPayoutInfo.taxStatus,
+          taxOffice: creatorPayoutInfo.taxOffice,
+          taxNumber: creatorPayoutInfo.taxNumber,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as CreatorPayoutSummary & {
+        error?: string;
+      };
+      if (!res.ok) {
+        setPayoutError(data.error || "IBAN bilgileri kaydedilemedi.");
+        return;
+      }
+      setCreatorPayoutInfo({
+        iban: data.iban || "",
+        formattedIban: data.formattedIban || "",
+        bankName: data.bankName || "",
+        bankAccountHolder: data.bankAccountHolder || "",
+        taxStatus:
+          data.taxStatus === "COMPANY_INVOICE"
+            ? "COMPANY_INVOICE"
+            : "INDIVIDUAL_WITHHOLDING",
+        taxOffice: data.taxOffice || "",
+        taxNumber: data.taxNumber || "",
+      });
+      setPayoutNotice(
+        "TR IBAN ve hakediş ödeme bilgileriniz güvenle kaydedildi."
+      );
+    } catch {
+      setPayoutError("IBAN bilgileri kaydedilirken bağlantı hatası oluştu.");
+    } finally {
+      setPayoutSaving(false);
     }
   }
 
@@ -2285,22 +2544,25 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
-  const totalLedgerGrossMinor = ledgerOrders.reduce(
+  const activeOrdersForTotals = ledgerOrders.filter(
+    (o) => o.state !== "CANCELLED" && o.state !== "REFUNDED"
+  );
+  const totalLedgerGrossMinor = activeOrdersForTotals.reduce(
     (acc, o) => acc + o.grossTl * 100,
     0
   );
   const totalLedgerBreakdown = safeCommissionBreakdown(totalLedgerGrossMinor);
-  const completedCreatorPayoutMinor = ledgerOrders
+  const completedCreatorPayoutMinor = activeOrdersForTotals
     .filter((o) => o.state === "COMPLETED" || o.state === "PAYOUT_COMPLETED")
     .reduce(
       (acc, o) =>
         acc + safeCommissionBreakdown(o.grossTl * 100).creatorNetPayoutMinorUnits,
       0
     );
-  const paidEscrowGrossMinor = ledgerOrders
+  const paidEscrowGrossMinor = activeOrdersForTotals
     .filter((o) => o.state === "PAID")
     .reduce((acc, o) => acc + o.grossTl * 100, 0);
-  const paidEscrowCreatorMinor = ledgerOrders
+  const paidEscrowCreatorMinor = activeOrdersForTotals
     .filter((o) => o.state === "PAID")
     .reduce(
       (acc, o) =>
@@ -2336,7 +2598,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const filteredLedgerOrders =
     ledgerFilter === "ALL"
       ? ledgerOrders
-      : ledgerOrders.filter((o) => o.state === ledgerFilter);
+      : ledgerFilter === "DISPUTED_OR_REFUND"
+        ? ledgerOrders.filter(
+            (o) =>
+              o.rawStatus === "DISPUTED" || o.rawStatus === "REFUND_PENDING"
+          )
+        : ledgerFilter === "CLOSED"
+          ? ledgerOrders.filter(
+              (o) => o.state === "CANCELLED" || o.state === "REFUNDED"
+            )
+          : ledgerOrders.filter((o) => o.state === ledgerFilter);
 
   const activeEmail = user?.email || null;
 
@@ -2477,6 +2748,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       label: "Hizmet Paketleri",
       badge: String(creatorServices.length),
       Icon: Package,
+    },
+    {
+      id: "audit",
+      label: "Denetim & Defter",
+      badge: String(
+        financialLedgerEntries.length + adminOrderEvents.length
+      ),
+      Icon: FileCheck2,
     },
     {
       id: "seo",
@@ -2996,6 +3275,141 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                       </div>
                     </div>
 
+                    {(() => {
+                      const reviewOrdersCount = ledgerOrders.filter(
+                        (o) => o.state === "PAYMENT_REVIEW"
+                      ).length;
+                      const reviewCampaignsCount = adminCampaigns.filter(
+                        (c) =>
+                          c.fundingModel === "PREPAID" &&
+                          c.fundingStatus === "PAYMENT_REVIEW"
+                      ).length;
+                      const publishApprovalCount = ledgerOrders.filter(
+                        (o) => o.rawStatus === "PUBLISHED"
+                      ).length;
+                      const payoutDueCount = ledgerOrders.filter(
+                        (o) => o.state === "COMPLETED"
+                      ).length;
+                      const disputeRefundCount =
+                        ledgerOrders.filter(
+                          (o) =>
+                            o.rawStatus === "DISPUTED" ||
+                            o.rawStatus === "REFUND_PENDING"
+                        ).length +
+                        adminCampaigns.filter(
+                          (c) => c.fundingStatus === "CLOSED_REFUND_PENDING"
+                        ).length;
+                      const prepaidCampaigns = adminCampaigns.filter(
+                        (c) => c.fundingModel === "PREPAID"
+                      );
+                      const poolFundedTl = prepaidCampaigns.reduce(
+                        (s, c) => s + Number(c.fundedTl || 0),
+                        0
+                      );
+                      const poolAllocatedTl = prepaidCampaigns.reduce(
+                        (s, c) => s + Number(c.allocatedTl || 0),
+                        0
+                      );
+                      const poolRemainingTl = prepaidCampaigns.reduce(
+                        (s, c) => s + Number(c.remainingTl || 0),
+                        0
+                      );
+                      const pendingProposalsCount = proposals.filter(
+                        (p) => p.status === "PENDING"
+                      ).length;
+
+                      return (
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (reviewOrdersCount > 0 || reviewCampaignsCount === 0) {
+                                setLedgerFilter("PAYMENT_REVIEW");
+                                setActiveTab("ledger");
+                              } else {
+                                setActiveTab("campaigns");
+                              }
+                            }}
+                            className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 text-left transition hover:bg-amber-100/70"
+                          >
+                            <span className="text-xs font-bold text-amber-900">
+                              Dekont & Ödeme Onayı Bekleyen
+                            </span>
+                            <p className="mt-1.5 text-2xl font-black text-amber-950">
+                              {reviewOrdersCount + reviewCampaignsCount}
+                            </p>
+                            <p className="mt-1 text-[11px] text-amber-800">
+                              {reviewOrdersCount} Sipariş Dekontu •{" "}
+                              {reviewCampaignsCount} Ön Ödemeli Kampanya
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLedgerFilter(
+                                disputeRefundCount > 0
+                                  ? "DISPUTED_OR_REFUND"
+                                  : payoutDueCount > 0
+                                    ? "COMPLETED"
+                                    : "ALL"
+                              );
+                              setActiveTab("ledger");
+                            }}
+                            className="rounded-3xl border border-indigo-200 bg-indigo-50/70 p-5 text-left transition hover:bg-indigo-100/70"
+                          >
+                            <span className="text-xs font-bold text-indigo-900">
+                              Teslim / %85 Ödeme / İtiraz Kuyruğu
+                            </span>
+                            <p className="mt-1.5 text-2xl font-black text-indigo-950">
+                              {publishApprovalCount +
+                                payoutDueCount +
+                                disputeRefundCount}
+                            </p>
+                            <p className="mt-1 text-[11px] text-indigo-800">
+                              {publishApprovalCount} Yayın Onayı • {payoutDueCount}{" "}
+                              Hakediş • {disputeRefundCount} Uyuşmazlık/İade
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("campaigns")}
+                            className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 text-left transition hover:bg-emerald-100/70"
+                          >
+                            <span className="text-xs font-bold text-emerald-900">
+                              Ön Ödemeli Kampanya Havuzu
+                            </span>
+                            <p className="mt-1.5 text-xl font-black text-emerald-950">
+                              {poolRemainingTl.toLocaleString("tr-TR")} TL Kalan
+                            </p>
+                            <p className="mt-1 text-[11px] text-emerald-800">
+                              Fonlanan: {poolFundedTl.toLocaleString("tr-TR")} TL •
+                              Tahsis: {poolAllocatedTl.toLocaleString("tr-TR")} TL
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("audit")}
+                            className="rounded-3xl border border-slate-200 bg-white p-5 text-left transition hover:bg-slate-50"
+                          >
+                            <span className="text-xs font-bold text-slate-700">
+                              Teklifler & Değiştirilemez Defter
+                            </span>
+                            <p className="mt-1.5 text-2xl font-black text-slate-950">
+                              {proposals.length} Teklif
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-600">
+                              {pendingProposalsCount} Bekleyen •{" "}
+                              {financialLedgerEntries.length} Defter •{" "}
+                              {adminAuditLogs.length} Denetim
+                            </p>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
                     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
                       {/* Latest Real Signups Card */}
                       <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs xl:col-span-6">
@@ -3222,6 +3636,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   <AdminMembersSection
                     members={registeredMembers}
                     adminCreators={adminCreators}
+                    creatorPayouts={creatorPayoutsMap}
+                    advertiserProfiles={advertiserProfilesMap}
                     onPublishMemberAsCreator={handlePublishMemberAsCreator}
                     onDeleteMember={handleDeleteMember}
                   />
@@ -3231,6 +3647,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   <AdminCreatorsSection
                     locale={locale}
                     adminCreators={adminCreators}
+                    creatorPayouts={creatorPayoutsMap}
                     newCrName={newCrName}
                     setNewCrName={setNewCrName}
                     newCrHandle={newCrHandle}
@@ -3261,6 +3678,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   <AdminLedgerSection
                     ledgerOrders={ledgerOrders}
                     filteredLedgerOrders={filteredLedgerOrders}
+                    creatorPayouts={creatorPayoutsMap}
                     ledgerFilter={ledgerFilter}
                     setLedgerFilter={setLedgerFilter}
                     newOrdBrand={newOrdBrand}
@@ -3277,12 +3695,17 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     onCreateOrder={handleCreateAdminOrder}
                     onAdvanceOrderState={handleAdvanceOrderState}
                     onDeleteOrder={handleDeleteOrder}
+                    onOrderTransition={async (...args) => {
+                      await handleOrderWorkflowTransition(...args);
+                    }}
+                    onOpenOrderContract={handleOpenOrderContract}
                   />
                 )}
 
                 {activeTab === "campaigns" && (
                   <AdminCampaignsSection
                     adminCampaigns={adminCampaigns}
+                    proposals={proposals}
                     newCmpBrand={newCmpBrand}
                     setNewCmpBrand={setNewCmpBrand}
                     newCmpTitle={newCmpTitle}
@@ -3299,6 +3722,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     onAddCampaign={handleAddAdminCampaign}
                     onToggleCampaignStatus={handleToggleCampaignStatus}
                     onDeleteCampaign={handleDeleteCampaign}
+                    onCampaignFundingAction={handleCampaignFundingAction}
+                    onAcceptProposalOrder={handleAcceptProposalOrder}
                   />
                 )}
 
@@ -3318,6 +3743,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     packageError={packageError}
                     onAddPackage={handleAddCreatorPackage}
                     onDeletePackage={handleDeleteServicePackage}
+                  />
+                )}
+
+                {activeTab === "audit" && (
+                  <AdminAuditAndLedgerSection
+                    ledgerEntries={financialLedgerEntries}
+                    orderEvents={adminOrderEvents}
+                    auditLogs={adminAuditLogs}
                   />
                 )}
 
@@ -3342,7 +3775,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 profileNotice={profileNotice}
                 profileError={profileError}
                 onSaveProfile={handleSaveOwnCreatorProfile}
-                ledgerOrders={ledgerOrders}
+                ledgerOrders={
+                  verifiedAdmin
+                    ? activeOrdersForTotals
+                    : ledgerOrders
+                }
                 creatorServices={
                   hasOwnCreatorRecord && ownCreatorProfile.username
                     ? creatorServices.filter(
@@ -3380,7 +3817,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 openCampaigns={adminCampaigns.filter(
                   (c) => c.status === "OPEN"
                 )}
-                ownProposals={proposals}
+                ownProposals={
+                  verifiedAdmin && user
+                    ? proposals.filter((p) => p.creatorId === user.uid)
+                    : proposals
+                }
                 selectedCampaignId={selectedCampaignId}
                 setSelectedCampaignId={setSelectedCampaignId}
                 proposalPriceTl={proposalPriceTl}
@@ -3393,6 +3834,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 proposalNotice={proposalNotice}
                 proposalError={proposalError}
                 onSubmitProposal={handleSubmitCreatorProposal}
+                payoutInfo={creatorPayoutInfo}
+                setPayoutInfo={setCreatorPayoutInfo}
+                payoutSaving={payoutSaving}
+                payoutNotice={payoutNotice}
+                payoutError={payoutError}
+                onSavePayoutInfo={handleSaveCreatorPayoutInfo}
               />
             ) : null}
 
@@ -3402,9 +3849,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 activeTab={activeTab}
                 isAdminPreview={verifiedAdmin}
                 adminCampaigns={adminCampaigns}
-                ledgerOrders={ledgerOrders}
+                bankDetails={bankDetails}
+                ledgerOrders={
+                  verifiedAdmin ? activeOrdersForTotals : ledgerOrders
+                }
                 proposals={proposals}
                 paidEscrowGrossMinor={paidEscrowGrossMinor}
+                advFundingModel={advFundingModel}
+                setAdvFundingModel={setAdvFundingModel}
+                onCampaignFundingAction={handleCampaignFundingAction}
                 advBrandName={advBrandName}
                 setAdvBrandName={setAdvBrandName}
                 advPhone={advPhone}

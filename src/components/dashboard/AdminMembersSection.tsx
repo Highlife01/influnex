@@ -14,11 +14,18 @@ import {
 } from "lucide-react";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
-import type { RealCreatorItem, RegisteredMemberItem } from "./dashboardTypes";
+import type {
+  AdvertiserProfileSummary,
+  CreatorPayoutSummary,
+  RealCreatorItem,
+  RegisteredMemberItem,
+} from "./dashboardTypes";
 
 interface AdminMembersSectionProps {
   members: RegisteredMemberItem[];
   adminCreators: RealCreatorItem[];
+  creatorPayouts?: Record<string, CreatorPayoutSummary>;
+  advertiserProfiles?: Record<string, AdvertiserProfileSummary>;
   onPublishMemberAsCreator: (member: RegisteredMemberItem) => void;
   onDeleteMember: (uid: string) => void;
 }
@@ -49,6 +56,8 @@ function formatDateTr(iso: string): string {
 export function AdminMembersSection({
   members,
   adminCreators,
+  creatorPayouts,
+  advertiserProfiles,
   onPublishMemberAsCreator,
   onDeleteMember,
 }: AdminMembersSectionProps) {
@@ -292,21 +301,75 @@ export function AdminMembersSection({
                         {formatDateTr(m.createdAt)}
                       </td>
                       <td className="py-3.5 pr-4">
-                        {m.role === "CREATOR" ? (
-                          isPublished ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">
-                              <CheckCircle2 size={13} />
-                              Canlı Vitrinde
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">
-                              <Sparkles size={13} />
-                              Vitrine Hazır
-                            </span>
-                          )
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        {(() => {
+                          const payout = creatorPayouts?.[m.uid];
+                          const adv = advertiserProfiles?.[m.uid];
+                          if (m.role === "ADVERTISER") {
+                            return adv ? (
+                              <div className="space-y-0.5 text-[11px] text-slate-700">
+                                {adv.brandName && (
+                                  <div className="font-semibold text-slate-900">
+                                    {adv.brandName}
+                                  </div>
+                                )}
+                                {adv.companyName && (
+                                  <div className="text-slate-600">
+                                    {adv.companyName}
+                                  </div>
+                                )}
+                                {adv.website &&
+                                (adv.website.startsWith("https://") ||
+                                  adv.website.startsWith("http://")) ? (
+                                  <a
+                                    href={adv.website}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="block text-indigo-700 hover:underline"
+                                  >
+                                    {adv.website}
+                                  </a>
+                                ) : null}
+                                {adv.privateEmail && (
+                                  <div className="font-mono text-[10px] text-slate-500">
+                                    {adv.privateEmail}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">
+                                Marka profili henüz eksik
+                              </span>
+                            );
+                          }
+                          return (
+                            <div className="space-y-1">
+                              {m.role === "CREATOR" ? (
+                                isPublished ? (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700">
+                                    <CheckCircle2 size={13} />
+                                    Canlı Vitrinde
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">
+                                    <Sparkles size={13} />
+                                    Vitrine Hazır
+                                  </span>
+                                )
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                              {payout?.iban ? (
+                                <div className="font-mono text-[10px] font-semibold text-emerald-700">
+                                  IBAN: {payout.formattedIban || payout.iban}
+                                </div>
+                              ) : m.role === "CREATOR" ? (
+                                <div className="text-[10px] text-slate-400">
+                                  IBAN yok
+                                </div>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3.5 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">

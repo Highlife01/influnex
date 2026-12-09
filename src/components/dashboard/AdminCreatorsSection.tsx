@@ -6,12 +6,14 @@ import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import {
   buildInviteGmailUrl,
+  type CreatorPayoutSummary,
   type RealCreatorItem,
 } from "./dashboardTypes";
 
 interface AdminCreatorsSectionProps {
   locale: string;
   adminCreators: RealCreatorItem[];
+  creatorPayouts?: Record<string, CreatorPayoutSummary>;
   newCrName: string;
   setNewCrName: (v: string) => void;
   newCrHandle: string;
@@ -244,6 +246,35 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                           </a>
                         ) : null}
                       </div>
+                      {(() => {
+                        const payout = props.creatorPayouts?.[cr.id];
+                        if (!payout?.iban) {
+                          return (
+                            <p className="text-[11px] text-slate-400">
+                              Ödeme / IBAN bilgisi henüz eklenmedi
+                            </p>
+                          );
+                        }
+                        return (
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] text-emerald-950">
+                            <div className="font-mono font-bold">
+                              {payout.formattedIban || payout.iban}
+                            </div>
+                            <div className="text-[10px] text-emerald-800">
+                              {payout.bankAccountHolder || "—"} •{" "}
+                              {payout.bankName || "Banka"} •{" "}
+                              {payout.taxStatus === "COMPANY_INVOICE"
+                                ? "Şirket Faturası"
+                                : "20/B İstisna"}
+                            </div>
+                            {(payout.taxOffice || payout.taxNumber) && (
+                              <div className="text-[10px] text-emerald-700">
+                                {payout.taxOffice} {payout.taxNumber}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </td>
                   <td className="px-3 py-3">

@@ -93,7 +93,29 @@ export async function POST(req: Request) {
   }
 
   try {
-    const campaign = await getLiveCampaignById(parsed.data.campaignId);
+    const adminServices = getInfluNexAdminServices();
+    const db = adminServices.firestore;
+    const cmpSnap = await db
+      .collection("influnex_campaigns")
+      .doc(parsed.data.campaignId)
+      .get();
+    const liveCampaign = cmpSnap.exists
+      ? (cmpSnap.data() as Record<string, unknown>)
+      : null;
+    const campaign = liveCampaign
+      ? {
+          id: cmpSnap.id,
+          status: String(liveCampaign.status || ""),
+          advertiserId: String(liveCampaign.advertiserId || ""),
+          brandName: String(liveCampaign.brandName || ""),
+          title: String(liveCampaign.title || ""),
+          fundingModel: liveCampaign.fundingModel as string | undefined,
+          fundingStatus: liveCampaign.fundingStatus as string | undefined,
+          remainingAmountMinorUnits: Number(
+            liveCampaign.remainingAmountMinorUnits ?? 0
+          ),
+        }
+      : await getLiveCampaignById(parsed.data.campaignId);
     if (!campaign || campaign.status !== "OPEN") {
       return NextResponse.json({ error: "CAMPAIGN_NOT_FOUND" }, { status: 404 });
     }
@@ -103,9 +125,23 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-
-    const adminServices = getInfluNexAdminServices();
-    const db = adminServices.firestore;
+    if (campaign.fundingModel === "PREPAID") {
+      const remaining = Number(campaign.remainingAmountMinorUnits ?? 0);
+      if (campaign.fundingStatus !== "FUNDED" || remaining <= 0) {
+        return NextResponse.json(
+          { error: "Bu kampanyanın ön ödemeli bütçesi henüz açık değil." },
+          { status: 409 }
+        );
+      }
+      if (parsed.data.priceMinorUnits > remaining) {
+        return NextResponse.json(
+          {
+            error: `Teklifiniz kampanyada kalan garantili bütçeyi (${Math.round(remaining / 100).toLocaleString("tr-TR")} TL) aşıyor.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
 
     // The proposal carries the creator's own published identity, not whatever the client typed.
     const profileSnap = await db
