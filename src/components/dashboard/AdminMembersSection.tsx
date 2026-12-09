@@ -8,10 +8,10 @@ import {
   Phone,
   Search,
   Sparkles,
-  Trash2,
   UserCheck,
   Users,
 } from "lucide-react";
+import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import type {
@@ -27,7 +27,7 @@ interface AdminMembersSectionProps {
   creatorPayouts?: Record<string, CreatorPayoutSummary>;
   advertiserProfiles?: Record<string, AdvertiserProfileSummary>;
   onPublishMemberAsCreator: (member: RegisteredMemberItem) => void;
-  onDeleteMember: (uid: string) => void;
+  onDeleteMember: (uid: string) => void | Promise<void>;
 }
 
 function cityLabel(slug: string): string {
@@ -393,14 +393,11 @@ export function AdminMembersSection({
                             </a>
                           ) : null}
                           {m.role !== "ADMIN" ? (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteMember(m.uid)}
-                              className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
-                              title="Kayıt Belgesini Sil"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            <InlineDeleteConfirmButton
+                              targetLabel={`${m.displayName || m.email || m.uid} (${m.email || m.uid})`}
+                              idleTitle="Kayıt Belgesini Sil"
+                              onConfirmDelete={() => onDeleteMember(m.uid)}
+                            />
                           ) : null}
                         </div>
                       </td>

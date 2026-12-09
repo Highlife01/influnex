@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, Mail, Phone, Trash2 } from "lucide-react";
+import { ExternalLink, Mail, Phone } from "lucide-react";
+import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import {
@@ -36,7 +37,7 @@ interface AdminCreatorsSectionProps {
   onUpdatePhone?: (id: string, phone: string) => void;
   onSavePhone?: (id: string, phone: string) => void;
   onToggleLeader: (id: string) => void;
-  onDeleteCreator: (id: string) => void;
+  onDeleteCreator: (id: string) => void | Promise<void>;
 }
 
 export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
@@ -304,14 +305,12 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                         Vitrin <ExternalLink size={12} />
                       </Link>
                       {cr.username !== "guldkoc" ? (
-                        <button
-                          type="button"
-                          onClick={() => props.onDeleteCreator(cr.id)}
-                          className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
-                          title="Profili Sil"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        <InlineDeleteConfirmButton
+                          targetLabel={`${cr.name} (@${cr.username})`}
+                          idleTitle="Profili Sil"
+                          idleClassName="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                          onConfirmDelete={() => props.onDeleteCreator(cr.id)}
+                        />
                       ) : null}
                     </div>
                   </td>

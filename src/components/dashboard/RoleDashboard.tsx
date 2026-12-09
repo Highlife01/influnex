@@ -179,6 +179,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [orderError, setOrderError] = useState("");
   // Blocks a second submit while the first is in flight, so one receipt is not recorded twice.
   const adminOrderSubmitting = useRef(false);
+  const deletingMemberUids = useRef<Set<string>>(new Set());
+  const deletingCreatorIds = useRef<Set<string>>(new Set());
 
   const [newCmpBrand, setNewCmpBrand] = useState("");
   const [newCmpTitle, setNewCmpTitle] = useState("");
@@ -1427,10 +1429,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleDeleteCreator(id: string) {
+    if (deletingCreatorIds.current.has(id)) return;
+    deletingCreatorIds.current.add(id);
     const target = adminCreators.find((c) => c.id === id);
-    if (!(await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id })).ok) return;
-    setAdminCreators((prev) => prev.filter((c) => c.id !== id));
-    pushLog(`${target?.name || id} profili listeden silindi.`);
+    try {
+      if (!(await postAdminWorkspace({ action: "DELETE_CREATOR", creatorId: id })).ok) return;
+      setAdminCreators((prev) => prev.filter((c) => c.id !== id));
+      pushLog(`${target?.name || id} profili listeden silindi.`);
+    } finally {
+      deletingCreatorIds.current.delete(id);
+    }
   }
 
   async function handleCreateAdminOrder(e: React.FormEvent) {
@@ -2528,10 +2536,26 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleDeleteMember(uid: string) {
+    if (deletingMemberUids.current.has(uid)) return;
+    deletingMemberUids.current.add(uid);
     const target = registeredMembers.find((m) => m.uid === uid);
-    if (!(await postAdminWorkspace({ action: "DELETE_USER", userId: uid })).ok) return;
-    setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
-    pushLog(`${target?.displayName || target?.email || uid} üye kaydı silindi.`);
+    try {
+      if (!(await postAdminWorkspace({ action: "DELETE_USER", userId: uid })).ok) return;
+      setRegisteredMembers((prev) => prev.filter((m) => m.uid !== uid));
+      setAdminCreators((prev) => prev.filter((c) => c.id !== uid));
+      setAdvertiserProfilesMap((prev) => {
+        if (!(uid in prev)) return prev;
+        const next = { ...prev };
+        delete next[uid];
+        return next;
+      });
+      pushLog(`${target?.displayName || target?.email || uid} üye kaydı silindi.`);
+      if (user && verifiedAdmin) {
+        void syncRemoteWorkspace(user);
+      }
+    } finally {
+      deletingMemberUids.current.delete(uid);
+    }
   }
 
   async function handleManualRefresh() {
