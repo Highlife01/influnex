@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PublicCreatorProfile, SupportedLocale } from "@/lib/types/domain";
 import { formatMinorUnits } from "@/lib/finance/commission";
+import { CreatorAvatar } from "@/components/CreatorAvatar";
 
 const PLATFORM_NAMES: Record<string, string> = {
   INSTAGRAM: "Instagram",
@@ -54,12 +55,12 @@ export function CreatorCard({
         </div>
 
         <div className="flex items-start gap-3.5">
-          <img
+          <CreatorAvatar
             src={creator.avatarUrl}
             alt={creator.displayName}
+            displayName={creator.displayName}
             width={60}
             height={60}
-            loading="lazy"
             className="h-15 w-15 rounded-2xl object-cover ring-1 ring-slate-200"
           />
           <div className="min-w-0 flex-1">

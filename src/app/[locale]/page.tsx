@@ -14,6 +14,7 @@ import {
 import { AiNaturalLanguageSearchBox } from "@/components/AiNaturalLanguageSearchBox";
 import { BrandIntroOverlay } from "@/components/BrandIntroOverlay";
 import { CommissionCalculatorWidget } from "@/components/CommissionCalculatorWidget";
+import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorCard } from "@/components/CreatorCard";
 import { PlatformStatisticsSection } from "@/components/PlatformStatisticsSection";
 import {
@@ -314,9 +315,10 @@ export default async function HomePage({
                 {spotlight ? (
                   <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3.5">
                     <div className="flex items-center gap-3">
-                      <img
+                      <CreatorAvatar
                         src={spotlight.avatarUrl}
                         alt={`${spotlight.displayName} (@${spotlight.username})`}
+                        displayName={spotlight.displayName}
                         width={48}
                         height={48}
                         className="h-12 w-12 rounded-xl object-cover ring-2 ring-emerald-500"

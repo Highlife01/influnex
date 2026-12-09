@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorCard } from "@/components/CreatorCard";
 import {
   FEATURED_CITIES,
@@ -277,9 +278,10 @@ export default async function DynamicSlugPage({
           <div className="p-6 sm:p-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div className="flex items-start gap-4">
-                <img
+                <CreatorAvatar
                   src={creator.avatarUrl}
                   alt={creator.displayName}
+                  displayName={creator.displayName}
                   width={96}
                   height={96}
                   className="-mt-14 h-24 w-24 rounded-2xl border-4 border-white object-cover shadow-md"

@@ -305,6 +305,10 @@ export async function POST(request: Request) {
             ? `${displayName || username} — ${cityObj.nameTr} merkezli içerik üreticisi.`
             : "",
           ...(socialProfileUrl ? { socialProfileUrl } : {}),
+          ...(decodedToken.picture &&
+          decodedToken.picture.startsWith("https://")
+            ? { avatarUrl: decodedToken.picture }
+            : {}),
           offersUgc: creatorMode !== "INFLUENCER_ONLY",
           verificationBadges: {
             emailVerified: decodedToken.email_verified === true,
