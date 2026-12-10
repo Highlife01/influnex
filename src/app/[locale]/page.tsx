@@ -717,11 +717,14 @@ export default async function HomePage({
                 <TrendingUp size={20} />
               </div>
               <h3 className="mt-4 text-base font-bold text-slate-900">
-                Kazancın %85&apos;i Üreticide Kalır
+                {locale === "tr"
+                  ? "Kazancın %85'i Üreticide Kalır"
+                  : "Creators Keep 85% of Earnings"}
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Paket fiyatını sen belirlersin. Üyelik ve başvuru ücretsizdir.
-                İş tamamlanınca bu bedelin %85&apos;i sana kalır.
+                {locale === "tr"
+                  ? "Paket fiyatını sen belirlersin. Üyelik ve başvuru ücretsizdir. İş tamamlanınca bu bedelin %85'i sana kalır."
+                  : "You set your own package rates. Membership and applications are free, and 85% of every completed job goes to you."}
               </p>
             </article>
 
@@ -730,12 +733,12 @@ export default async function HomePage({
                 <Lock size={20} />
               </div>
               <h3 className="mt-4 text-base font-bold text-slate-900">
-                Ödeme Güvencesi
+                {locale === "tr" ? "Ödeme Güvencesi" : "Protected Payouts"}
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Marka, gördüğü paket fiyatını öder; üzerine ek fatura çıkmaz.
-                Ödeme çekimden önce güvenceye alınır, onaydan sonra yayıncıya
-                aktarılır.
+                {locale === "tr"
+                  ? "Marka, gördüğü paket fiyatını öder; üzerine ek fatura çıkmaz. Ödeme çekimden önce güvenceye alınır, onaydan sonra yayıncıya aktarılır."
+                  : "Brands pay the exact listed package price with zero hidden fees. Funds are held securely before production and released after approval."}
               </p>
             </article>
 
@@ -744,12 +747,14 @@ export default async function HomePage({
                 <CheckCircle2 size={20} />
               </div>
               <h3 className="mt-4 text-base font-bold text-slate-900">
-                Net İş ve Telif Şartları
+                {locale === "tr"
+                  ? "Net İş ve Telif Şartları"
+                  : "Clear Deliverables & Rights"}
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Videonun süresi, teslim günü, revizyon sayısı ve nerede
-                kullanılacağı işin başında netleşir; sonradan sürpriz istekler
-                çıkmaz.
+                {locale === "tr"
+                  ? "Videonun süresi, teslim günü, revizyon sayısı ve nerede kullanılacağı işin başında netleşir; sonradan sürpriz istekler çıkmaz."
+                  : "Video length, delivery timeline, revisions, and usage licensing are locked upfront so there are zero surprise requests later."}
               </p>
             </article>
 
@@ -758,11 +763,14 @@ export default async function HomePage({
                 <Globe size={20} />
               </div>
               <h3 className="mt-4 text-base font-bold text-slate-900">
-                Markaların Sizi Kolayca Bulması
+                {locale === "tr"
+                  ? "Markaların Sizi Kolayca Bulması"
+                  : "Easy Brand Discovery"}
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                Kendi şehir ve uzmanlık alanınızdaki kişisel vitrin sayfanızla
-                markalar sizi kolayca keşfeder ve doğrudan teklif gönderir.
+                {locale === "tr"
+                  ? "Kendi şehir ve uzmanlık alanınızdaki kişisel vitrin sayfanızla markalar sizi kolayca keşfeder ve doğrudan teklif gönderir."
+                  : "Your city and category showcase page helps brands discover your profile organically and send direct collaboration briefs."}
               </p>
             </article>
           </div>

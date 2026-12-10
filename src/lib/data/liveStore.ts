@@ -31,6 +31,20 @@ import type {
 } from "./marketplaceStore";
 
 const LIVE_CACHE_TTL_MS = 120_000;
+const RASTER_DATA_URI_RE =
+  /^data:image\/(jpeg|jpg|png|webp|avif);base64,([A-Za-z0-9+/=\s]+)$/i;
+
+function parseRasterDataUri(
+  rawUrl: string
+): { buffer: Buffer; contentType: string } | null {
+  const m = rawUrl.trim().match(RASTER_DATA_URI_RE);
+  if (!m) return null;
+  const subtype = m[1]!.toLowerCase() === "jpg" ? "jpeg" : m[1]!.toLowerCase();
+  return {
+    buffer: Buffer.from(m[2]!.replace(/\s+/g, ""), "base64"),
+    contentType: `image/${subtype}`,
+  };
+}
 const firestoreCollectionCache = new Map<
   string,
   { expiresAt: number; docs: unknown[] }
@@ -184,12 +198,19 @@ function normalizeCreatorRecord(
       raw.bioEn ||
         `${displayName} (@${username}) — creator based in ${cityNameTr}.`
     ),
-    avatarUrl:
-      typeof raw.avatarUrl === "string" &&
-      raw.avatarUrl.trim() &&
-      !raw.avatarUrl.includes("photo-1534528741775-53994a69daeb")
-        ? raw.avatarUrl.trim()
-        : buildInitialsAvatarDataUri(displayName),
+    avatarUrl: (() => {
+      const rawAvatar =
+        typeof raw.avatarUrl === "string" &&
+        raw.avatarUrl.trim() &&
+        !raw.avatarUrl.includes("photo-1534528741775-53994a69daeb")
+          ? raw.avatarUrl.trim()
+          : "";
+      if (!rawAvatar) return buildInitialsAvatarDataUri(displayName);
+      if (RASTER_DATA_URI_RE.test(rawAvatar)) {
+        return `/creator-avatar/${encodeURIComponent(username)}?v=${rawAvatar.length}`;
+      }
+      return rawAvatar;
+    })(),
     coverUrl: String(
       raw.coverUrl ||
         "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80"
@@ -865,4 +886,47 @@ export async function getLiveIndexableCreatorProfiles(): Promise<
   return creators.filter(
     (c) => c.status === "APPROVED" && c.qualityScore >= 70
   );
+}
+
+/**
+ * Serves raster avatar binaries uploaded as base64 data URIs in Firestore over a cacheable
+ * HTTP image route so HTML pages, JSON-LD, APIs, and image sitemaps stay fast and lightweight.
+ */
+export async function getLiveCreatorAvatarAsset(
+  username: string
+): Promise<
+  | { kind: "binary"; buffer: Buffer; contentType: string }
+  | { kind: "redirect"; url: string }
+  | null
+> {
+  const clean = username.trim().toLowerCase().replace(/^@/, "");
+  if (!clean) return null;
+
+  const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
+    "influnex_publicCreatorProfiles"
+  );
+  if (!rawDocs) return null;
+
+  for (const raw of rawDocs) {
+    const normalized = normalizeCreatorRecord(raw);
+    if (!normalized || normalized.status !== "APPROVED") continue;
+    if (normalized.username !== clean) continue;
+
+    const rawAvatar =
+      typeof raw.avatarUrl === "string" ? raw.avatarUrl.trim() : "";
+    if (!rawAvatar || rawAvatar.includes("photo-1534528741775-53994a69daeb")) {
+      return null;
+    }
+
+    const parsed = parseRasterDataUri(rawAvatar);
+    if (parsed) {
+      return { kind: "binary", ...parsed };
+    }
+    if (rawAvatar.startsWith("https://") || rawAvatar.startsWith("/")) {
+      return { kind: "redirect", url: rawAvatar };
+    }
+    return null;
+  }
+
+  return null;
 }

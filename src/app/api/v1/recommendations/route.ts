@@ -1,9 +1,31 @@
 import { NextResponse } from "next/server";
 import { recommendCreatorsFromNaturalLanguage } from "@/lib/ai/recommendationEngine";
 import { searchLiveCreators } from "@/lib/data/liveStore";
+import {
+  allowClientRequest,
+  createRateLimiter,
+  getClientRateKeys,
+} from "@/lib/security/rateLimit";
 import { AiRecommendationQuerySchema } from "@/lib/validators/schemas";
 
+const recommendationLimiter = createRateLimiter();
+
 export async function POST(req: Request) {
+  if (
+    !allowClientRequest(
+      recommendationLimiter,
+      "ai-recommendations",
+      getClientRateKeys(req),
+      30,
+      60_000
+    )
+  ) {
+    return NextResponse.json(
+      { error: "RATE_LIMIT_EXCEEDED" },
+      { status: 429 }
+    );
+  }
+
   try {
     const body = await req.json();
     const parsed = AiRecommendationQuerySchema.safeParse(body);

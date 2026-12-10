@@ -14,7 +14,11 @@ import { GET as getRobotsTxt } from "@/app/robots.txt/route";
 import { GET as getSitemapXml } from "@/app/sitemap.xml/route";
 import { GET as getSubSitemap } from "@/app/sitemaps/[type]/route";
 import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
-import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { invalidateLiveStoreCache, searchLiveCreators } from "@/lib/data/liveStore";
+import { GET as getCreatorAvatar } from "@/app/creator-avatar/[username]/route";
+import { POST as postFirmanexWebhook } from "@/app/api/v1/firmanex/webhook/route";
+import { metadata as panelMetadata } from "@/app/[locale]/panel/layout";
+import { generateMetadata as generateLegalMetadata } from "@/app/[locale]/hukuki/[slug]/page";
 import { SITE_CONTACT } from "@/lib/config/contact";
 import {
   generateAiCampaignDraft,
@@ -590,5 +594,101 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
     ).text();
     expect(citiesXml).toContain("https://www.influnex.com.tr/en/ugc-creators/istanbul");
     expect(citiesXml).not.toContain("https://www.influnex.com.tr/en/ugc/istanbul");
+  });
+
+  it("rewrites raster base64 avatars to cacheable HTTP routes, enforces webhook auth, and keeps panel noindex", async () => {
+    resetFakeAdmin();
+    invalidateLiveStoreCache();
+
+    // Small 1x1 JPEG base64 sample
+    const sampleB64 = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP///w==";
+    seedDoc("influnex_publicCreatorProfiles", "cr_b64", {
+      id: "cr_b64",
+      tenantId: "influnex",
+      username: "b64creator",
+      displayName: "Base64 Creator",
+      citySlug: "istanbul",
+      cityNameTr: "İstanbul",
+      categorySlugs: ["guzellik"],
+      platforms: ["INSTAGRAM"],
+      primaryPlatform: "INSTAGRAM",
+      totalFollowers: 15000,
+      bioTr: "İstanbul merkezli içerik üreticisi ve moda/güzellik video yapımcısı.",
+      socialProfileUrl: "https://www.instagram.com/b64creator/",
+      avatarUrl: `data:image/jpeg;base64,${sampleB64}`,
+      status: "APPROVED",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    });
+
+    const live = await searchLiveCreators({ limit: 10 });
+    const creator = live.items.find((c) => c.username === "b64creator");
+    expect(creator).toBeDefined();
+    expect(creator?.avatarUrl.startsWith("/creator-avatar/b64creator?v=")).toBe(true);
+
+    const avatarRes = await getCreatorAvatar(
+      new Request("https://www.influnex.com.tr/creator-avatar/b64creator"),
+      { params: Promise.resolve({ username: "b64creator" }) }
+    );
+    expect(avatarRes.status).toBe(200);
+    expect(avatarRes.headers.get("content-type")).toBe("image/jpeg");
+    expect(avatarRes.headers.get("cache-control")).toContain("s-maxage=86400");
+
+    const profilesXml = await (
+      await getSubSitemap(
+        new Request("https://www.influnex.com.tr/sitemaps/profiles-1.xml"),
+        { params: Promise.resolve({ type: "profiles-1.xml" }) }
+      )
+    ).text();
+    expect(profilesXml).toContain("https://www.influnex.com.tr/creator-avatar/b64creator");
+
+    // Firmanex webhook must reject unauthenticated callers
+    const prevSecret = process.env.FIRMANEX_WEBHOOK_SECRET;
+    process.env.FIRMANEX_WEBHOOK_SECRET = "test-shared-secret";
+    try {
+      const unauthRes = await postFirmanexWebhook(
+        new Request("https://www.influnex.com.tr/api/v1/firmanex/webhook", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ userConsentConfirmed: true }),
+        })
+      );
+      expect(unauthRes.status).toBe(401);
+
+      const authRes = await postFirmanexWebhook(
+        new Request("https://www.influnex.com.tr/api/v1/firmanex/webhook", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-firmanex-webhook-secret": "test-shared-secret",
+          },
+          body: JSON.stringify({ userConsentConfirmed: true, city: "istanbul" }),
+        })
+      );
+      expect(authRes.status).toBe(200);
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.FIRMANEX_WEBHOOK_SECRET;
+      } else {
+        process.env.FIRMANEX_WEBHOOK_SECRET = prevSecret;
+      }
+    }
+
+    // Unified panel metadata must match X-Robots-Tag noindex directive
+    expect(panelMetadata.robots).toMatchObject({ index: false, follow: false });
+
+    const prevApproved = process.env.LEGAL_TERMS_APPROVED;
+    process.env.LEGAL_TERMS_APPROVED = "true";
+    try {
+      const legalMeta = await generateLegalMetadata({
+        params: Promise.resolve({ locale: "en", slug: "kullanim-kosullari" }),
+      });
+      expect(String(legalMeta.title)).not.toContain("PRE-LAUNCH-DRAFT");
+    } finally {
+      if (prevApproved === undefined) {
+        delete process.env.LEGAL_TERMS_APPROVED;
+      } else {
+        process.env.LEGAL_TERMS_APPROVED = prevApproved;
+      }
+    }
   });
 });

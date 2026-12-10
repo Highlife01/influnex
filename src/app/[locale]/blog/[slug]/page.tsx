@@ -85,7 +85,21 @@ export default async function BlogPostDetailPage({
     },
   ]);
 
-  return (
+const EN_RELATED_PATH_MAP: Record<string, { href: string; label: string }> = {
+  "/tr/influencer": { href: "/en/creators", label: "Explore Creators" },
+  "/tr/hizmetler/instagram-reels": { href: "/en/hizmetler/instagram-reels", label: "Instagram Reels Services" },
+  "/tr/influencer-reklam-fiyatlari": { href: "/en/influencer-reklam-fiyatlari", label: "Creator Rates & Pricing" },
+  "/tr/nasil-calisir": { href: "/en/how-it-works", label: "How It Works" },
+  "/tr/ugc": { href: "/en/ugc-creators", label: "UGC Creators" },
+  "/tr/ugc/istanbul": { href: "/en/ugc-creators/istanbul", label: "Istanbul UGC Creators" },
+  "/tr/influencer/otomotiv": { href: "/en/creators/automotive", label: "Automotive Creators" },
+  "/tr/influencer/adana/otomotiv": { href: "/en/creators/adana/automotive", label: "Adana Automotive Creators" },
+  "/tr/kampanyalar": { href: "/en/campaigns", label: "Open Campaigns" },
+  "/tr/marka-tarama": { href: "/en/brand-scan", label: "Free Brand Scan" },
+  "/tr/hukuki/komisyon-politikasi": { href: "/en/hukuki/komisyon-politikasi", label: "Commission & Payout Policy" },
+};
+
+      return (
     <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
       <JsonLd data={articleJsonLd} />
       <JsonLd data={breadcrumbJsonLd} />
@@ -123,18 +137,26 @@ export default async function BlogPostDetailPage({
 
       <section className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-5">
         <h2 className="text-sm font-bold text-slate-900">
-          İlgili Kategori ve Influencer Listeleri
+          {locale === "tr"
+            ? "İlgili Kategori ve Influencer Listeleri"
+            : "Related Categories & Creator Lists"}
         </h2>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
-          {post.relatedPaths.map((rel) => (
-            <Link
-              key={rel.href}
-              href={rel.href}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 hover:border-indigo-400"
-            >
-              {rel.label} →
-            </Link>
-          ))}
+          {post.relatedPaths.map((rel) => {
+            const localized =
+              locale === "en" ? EN_RELATED_PATH_MAP[rel.href] : undefined;
+            const targetHref = localized?.href ?? rel.href;
+            const targetLabel = localized?.label ?? rel.label;
+            return (
+              <Link
+                key={targetHref}
+                href={targetHref}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 hover:border-indigo-400"
+              >
+                {targetLabel} →
+              </Link>
+            );
+          })}
         </div>
       </section>
     </article>

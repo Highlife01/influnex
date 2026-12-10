@@ -12,9 +12,11 @@ export function AiNaturalLanguageSearchBox({
 }: {
   locale?: SupportedLocale;
 }) {
-  const [query, setQuery] = useState(
-    "Adana'da otomobil içerikleri paylaşan, 10.000 TL bütçeme uygun Instagram influencer'ları bul."
-  );
+  const defaultQuery =
+    locale === "tr"
+      ? "Adana'da otomobil içerikleri paylaşan, 10.000 TL bütçeme uygun Instagram influencer'ları bul."
+      : "Find beauty and UGC creators in Istanbul within a 10,000 TRY budget.";
+  const [query, setQuery] = useState(defaultQuery);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AiRecommendationResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,12 +33,19 @@ export function AiNaturalLanguageSearchBox({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Arama sırasında bir hata oluştu.");
+        setError(
+          data.error ||
+            (locale === "tr"
+              ? "Arama sırasında bir hata oluştu."
+              : "An error occurred while searching.")
+        );
       } else {
         setResult(data);
       }
     } catch {
-      setError("Bağlantı hatası oluştu.");
+      setError(
+        locale === "tr" ? "Bağlantı hatası oluştu." : "Connection error occurred."
+      );
     } finally {
       setLoading(false);
     }
@@ -46,16 +55,22 @@ export function AiNaturalLanguageSearchBox({
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-sm font-bold text-slate-900">
-          Ne Tür Bir İçerik Üreticisi Arıyorsunuz?
+          {locale === "tr"
+            ? "Ne Tür Bir İçerik Üreticisi Arıyorsunuz?"
+            : "What Kind of Creator Are You Looking For?"}
         </strong>
         <span className="text-xs text-slate-500">
-          Şehir, kategori ve bütçenizi yazarak hızlıca bulun
+          {locale === "tr"
+            ? "Şehir, kategori ve bütçenizi yazarak hızlıca bulun"
+            : "Search quickly by city, category, platform, and budget"}
         </span>
       </div>
 
       <form onSubmit={handleSearch} className="mt-3 flex flex-col gap-2.5 sm:flex-row">
         <label htmlFor="ai-nl-search" className="sr-only">
-          Aradığınız influencer özelliklerini yazın
+          {locale === "tr"
+            ? "Aradığınız influencer özelliklerini yazın"
+            : "Describe the creator criteria you are looking for"}
         </label>
         <input
           id="ai-nl-search"
@@ -64,7 +79,11 @@ export function AiNaturalLanguageSearchBox({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Örn: İstanbul'da moda ve kozmetik videoları çeken influencer bul..."
+          placeholder={
+            locale === "tr"
+              ? "Örn: İstanbul'da moda ve kozmetik videoları çeken influencer bul..."
+              : "e.g., Find fashion and beauty UGC creators in Istanbul..."
+          }
           className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 focus:border-indigo-600"
         />
         <button
@@ -72,7 +91,13 @@ export function AiNaturalLanguageSearchBox({
           disabled={loading}
           className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:opacity-60"
         >
-          {loading ? "Aranıyor…" : "Uygun Profilleri Bul"}
+          {loading
+            ? locale === "tr"
+              ? "Aranıyor…"
+              : "Searching…"
+            : locale === "tr"
+              ? "Uygun Profilleri Bul"
+              : "Find Creators"}
         </button>
       </form>
 
@@ -81,34 +106,40 @@ export function AiNaturalLanguageSearchBox({
           type="button"
           onClick={() =>
             setQuery(
-              "Adana'da otomobil içerikleri paylaşan, 10.000 TL bütçeme uygun Instagram influencer'ları bul."
+              locale === "tr"
+                ? "Adana'da otomobil içerikleri paylaşan, 10.000 TL bütçeme uygun Instagram influencer'ları bul."
+                : "Find Instagram automotive creators in Adana within 10,000 TRY budget."
             )
           }
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-600 hover:border-indigo-300"
         >
-          Adana Otomotiv
+          {locale === "tr" ? "Adana Otomotiv" : "Adana Automotive"}
         </button>
         <button
           type="button"
           onClick={() =>
             setQuery(
-              "İstanbul'da moda ve kozmetik kategorisinde UGC reklam videosu üreten influencer'ları bul."
+              locale === "tr"
+                ? "İstanbul'da moda ve kozmetik kategorisinde UGC reklam videosu üreten influencer'ları bul."
+                : "Find fashion and beauty UGC ad creators in Istanbul."
             )
           }
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-600 hover:border-indigo-300"
         >
-          İstanbul Moda & UGC
+          {locale === "tr" ? "İstanbul Moda & UGC" : "Istanbul Fashion & UGC"}
         </button>
         <button
           type="button"
           onClick={() =>
             setQuery(
-              "Ankara'da teknoloji ve yazılım tanıtımı yapan YouTube içerik üreticileri bul."
+              locale === "tr"
+                ? "Ankara'da teknoloji ve yazılım tanıtımı yapan YouTube içerik üreticileri bul."
+                : "Find technology YouTube creators in Ankara."
             )
           }
           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-600 hover:border-indigo-300"
         >
-          Ankara Teknoloji YouTube
+          {locale === "tr" ? "Ankara Teknoloji YouTube" : "Ankara Tech YouTube"}
         </button>
       </div>
 
@@ -126,12 +157,16 @@ export function AiNaturalLanguageSearchBox({
         >
           {result.recommendations.length === 0 ? (
             <p className="text-xs text-slate-600">
-              Bu aramaya uygun profil bulunamadı.{" "}
+              {locale === "tr"
+                ? "Bu aramaya uygun profil bulunamadı."
+                : "No profiles matched this query."}{" "}
               <Link
                 href={localizedPath(locale, "creators")}
                 className="font-semibold text-indigo-600 underline"
               >
-                Tüm profilleri görüntüleyin
+                {locale === "tr"
+                  ? "Tüm profilleri görüntüleyin"
+                  : "Browse all profiles"}
               </Link>
               .
             </p>
@@ -154,19 +189,21 @@ export function AiNaturalLanguageSearchBox({
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-slate-600">
-                    {rec.explanationTr}
+                    {locale === "tr" ? rec.explanationTr : rec.explanationEn}
                   </p>
                   <div className="mt-2 flex items-center justify-between text-xs">
                     <span className="font-bold text-slate-900">
                       {rec.creator.startingPriceMinorUnits > 0
-                        ? `Başlangıç: ${formatMinorUnits(rec.creator.startingPriceMinorUnits)}`
-                        : "Fiyat eklenmedi"}
+                        ? `${locale === "tr" ? "Başlangıç" : "Starting"}: ${formatMinorUnits(rec.creator.startingPriceMinorUnits)}`
+                        : locale === "tr"
+                          ? "Fiyat eklenmedi"
+                          : "No rate listed"}
                     </span>
                     <Link
                       href={creatorProfilePath(locale, rec.creator.username)}
                       className="font-semibold text-indigo-600 hover:underline"
                     >
-                      Profili İncele →
+                      {locale === "tr" ? "Profili İncele →" : "View Profile →"}
                     </Link>
                   </div>
                 </div>

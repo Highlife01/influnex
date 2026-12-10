@@ -18,11 +18,10 @@ export async function generateMetadata({
   if (!doc) {
     return { title: "Belge Bulunamadı", robots: { index: false, follow: false } };
   }
+  const isLegalApproved = process.env.LEGAL_TERMS_APPROVED === "true";
+  const baseTitle = locale === "tr" ? doc.titleTr : doc.titleEn;
   return buildBilingualPageMetadata({
-    title:
-      locale === "tr"
-        ? `${doc.titleTr} (${doc.version})`
-        : `${doc.titleEn} (${doc.version})`,
+    title: isLegalApproved ? baseTitle : `${baseTitle} (${doc.version})`,
     description:
       locale === "tr"
         ? `InfluNex ${doc.titleTr} metni ve KVKK/ticari mevzuat bilgilendirmesi.`
@@ -68,23 +67,44 @@ export default async function LegalDocumentPage({
         <Link href={`/${locale}`} className="hover:text-indigo-600">
           InfluNex
         </Link>{" "}
-        / <span className="font-semibold text-slate-800">{doc.titleTr}</span>
+        /{" "}
+        <span className="font-semibold text-slate-800">
+          {locale === "tr" ? doc.titleTr : doc.titleEn}
+        </span>
       </nav>
       {!isLegalApproved ? (
         <div
           role="alert"
           className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs font-medium text-amber-900"
         >
-          <strong>HUKUKİ UYARI (TASLAK METİN):</strong> Bu sayfadaki metin{" "}
-          <code>{doc.version}</code> sürüm numaralı taslaktır ve şirket hukuk
-          müşavirinin nihai onayı (<code>LEGAL_TERMS_APPROVED=true</code>)
-          tamamlanana kadar bağlayıcı nihai sözleşme olarak kabul edilemez.
+          <strong>
+            {locale === "tr"
+              ? "HUKUKİ UYARI (TASLAK METİN):"
+              : "LEGAL NOTICE (DRAFT TEXT):"}
+          </strong>{" "}
+          {locale === "tr" ? (
+            <>
+              Bu sayfadaki metin <code>{doc.version}</code> sürüm numaralı
+              taslaktır ve şirket hukuk müşavirinin nihai onayı (
+              <code>LEGAL_TERMS_APPROVED=true</code>) tamamlanana kadar
+              bağlayıcı nihai sözleşme olarak kabul edilemez.
+            </>
+          ) : (
+            <>
+              This document (version <code>{doc.version}</code>) is pending final
+              counsel sign-off.
+            </>
+          )}
         </div>
       ) : null}
 
-      <h1 className="text-3xl font-extrabold text-slate-900">{doc.titleTr}</h1>
+      <h1 className="text-3xl font-extrabold text-slate-900">
+        {locale === "tr" ? doc.titleTr : doc.titleEn}
+      </h1>
       <p className="mt-1 text-xs text-slate-500">
-        Sürüm: {doc.version} • Son Güncelleme: {doc.lastUpdated}
+        {locale === "tr"
+          ? `Sürüm: ${isLegalApproved ? "v1.1" : doc.version} • Son Güncelleme: ${doc.lastUpdated}`
+          : `Version: ${isLegalApproved ? "v1.1" : doc.version} • Updated: ${doc.lastUpdated} (Governing text under Turkish Law)`}
       </p>
 
       <div className="mt-8 space-y-6">

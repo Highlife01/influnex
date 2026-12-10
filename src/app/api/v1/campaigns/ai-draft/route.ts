@@ -1,8 +1,30 @@
 import { NextResponse } from "next/server";
 import { generateAiCampaignDraft } from "@/lib/ai/recommendationEngine";
+import {
+  allowClientRequest,
+  createRateLimiter,
+  getClientRateKeys,
+} from "@/lib/security/rateLimit";
 import { AiCampaignDraftInputSchema } from "@/lib/validators/schemas";
 
+const aiDraftLimiter = createRateLimiter();
+
 export async function POST(req: Request) {
+  if (
+    !allowClientRequest(
+      aiDraftLimiter,
+      "ai-campaign-draft",
+      getClientRateKeys(req),
+      30,
+      60_000
+    )
+  ) {
+    return NextResponse.json(
+      { error: "RATE_LIMIT_EXCEEDED" },
+      { status: 429 }
+    );
+  }
+
   try {
     const body = await req.json();
     const parsed = AiCampaignDraftInputSchema.safeParse(body);

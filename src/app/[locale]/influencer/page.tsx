@@ -174,7 +174,10 @@ export default async function InfluencerDiscoveryPage({
         <Link href={`/${locale}`} className="hover:text-indigo-600">
           InfluNex
         </Link>{" "}
-        / <span className="font-semibold text-slate-800">Influencer Keşfet</span>
+        /{" "}
+        <span className="font-semibold text-slate-800">
+          {locale === "tr" ? "Influencer Keşfet" : "Explore Creators"}
+        </span>
       </nav>
 
       <div className="mt-4">
@@ -184,8 +187,9 @@ export default async function InfluencerDiscoveryPage({
             : "Influencers & UGC Content Creators"}
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
-          Markanıza uygun içerik üreticilerini şehir, kategori, platform ve
-          bütçeye göre kolayca filtreleyin.
+          {locale === "tr"
+            ? "Markanıza uygun içerik üreticilerini şehir, kategori, platform ve bütçeye göre kolayca filtreleyin."
+            : "Easily filter verified creators by city, industry niche, social platform, and budget."}
         </p>
       </div>
 
@@ -197,20 +201,26 @@ export default async function InfluencerDiscoveryPage({
       >
         <div className="sm:col-span-6">
           <label htmlFor="dir-q" className="sr-only">
-            İsim, şehir veya uzmanlık ara
+            {locale === "tr"
+              ? "İsim, şehir veya uzmanlık ara"
+              : "Search by name, city, or niche"}
           </label>
           <input
             id="dir-q"
             name="q"
             type="search"
             defaultValue={queryText || ""}
-            placeholder="İsim, şehir veya uzmanlık ara (Örn: Adana otomotiv, İstanbul moda, teknoloji)..."
+            placeholder={
+              locale === "tr"
+                ? "İsim, şehir veya uzmanlık ara (Örn: Adana otomotiv, İstanbul moda, teknoloji)..."
+                : "Search by name, city, or niche (e.g., Istanbul fashion, UGC, technology)..."
+            }
             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs"
           />
         </div>
         <div className="sm:col-span-3">
           <label htmlFor="dir-sort" className="sr-only">
-            Sıralama
+            {locale === "tr" ? "Sıralama" : "Sort order"}
           </label>
           <select
             id="dir-sort"
@@ -218,11 +228,31 @@ export default async function InfluencerDiscoveryPage({
             defaultValue={sortBy}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold"
           >
-            <option value="RECOMMENDED">Önerilen Sıralama (Kalite & ER)</option>
-            <option value="FOLLOWERS_DESC">Takipçi Sayısı (Yüksekten Düşüğe)</option>
-            <option value="PRICE_ASC">Başlangıç Fiyatı (Düşükten Yükseğe)</option>
-            <option value="PRICE_DESC">Başlangıç Fiyatı (Yüksekten Düşüğe)</option>
-            <option value="RATING_DESC">Değerlendirme Puanı (En Yüksek)</option>
+            <option value="RECOMMENDED">
+              {locale === "tr"
+                ? "Önerilen Sıralama (Kalite & ER)"
+                : "Recommended (Quality & ER)"}
+            </option>
+            <option value="FOLLOWERS_DESC">
+              {locale === "tr"
+                ? "Takipçi Sayısı (Yüksekten Düşüğe)"
+                : "Followers (High to Low)"}
+            </option>
+            <option value="PRICE_ASC">
+              {locale === "tr"
+                ? "Başlangıç Fiyatı (Düşükten Yükseğe)"
+                : "Starting Price (Low to High)"}
+            </option>
+            <option value="PRICE_DESC">
+              {locale === "tr"
+                ? "Başlangıç Fiyatı (Yüksekten Düşüğe)"
+                : "Starting Price (High to Low)"}
+            </option>
+            <option value="RATING_DESC">
+              {locale === "tr"
+                ? "Değerlendirme Puanı (En Yüksek)"
+                : "Top Rated"}
+            </option>
           </select>
         </div>
         <div className="flex gap-2 sm:col-span-3">
@@ -230,13 +260,13 @@ export default async function InfluencerDiscoveryPage({
             type="submit"
             className="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
           >
-            Filtrele ({total})
+            {locale === "tr" ? `Filtrele (${total})` : `Filter (${total})`}
           </button>
           <Link
             href={basePath}
             className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
-            Sıfırla
+            {locale === "tr" ? "Sıfırla" : "Reset"}
           </Link>
         </div>
       </form>
@@ -321,15 +351,29 @@ export default async function InfluencerDiscoveryPage({
       {/* Clean SEO-Friendly Pagination Bar across all 1,000 profiles */}
       {totalPages > 1 ? (
         <nav
-          aria-label="Sayfalama"
+          aria-label={locale === "tr" ? "Sayfalama" : "Pagination"}
           className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs"
         >
           <span className="font-semibold text-slate-600">
-            Toplam <strong>{total.toLocaleString("tr-TR")}</strong> profilden{" "}
-            <strong>
-              {offset + 1}–{Math.min(offset + PAGE_SIZE, total)}
-            </strong>{" "}
-            arası gösteriliyor (Sayfa {currentPage} / {totalPages})
+            {locale === "tr" ? (
+              <>
+                Toplam <strong>{total.toLocaleString("tr-TR")}</strong>{" "}
+                profilden{" "}
+                <strong>
+                  {offset + 1}–{Math.min(offset + PAGE_SIZE, total)}
+                </strong>{" "}
+                arası gösteriliyor (Sayfa {currentPage} / {totalPages})
+              </>
+            ) : (
+              <>
+                Showing{" "}
+                <strong>
+                  {offset + 1}–{Math.min(offset + PAGE_SIZE, total)}
+                </strong>{" "}
+                of <strong>{total.toLocaleString("en-US")}</strong> profiles
+                (Page {currentPage} / {totalPages})
+              </>
+            )}
           </span>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -338,7 +382,7 @@ export default async function InfluencerDiscoveryPage({
                 href={buildPageHref(currentPage - 1)}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50"
               >
-                ← Önceki
+                {locale === "tr" ? "← Önceki" : "← Previous"}
               </Link>
             ) : null}
 
@@ -370,7 +414,7 @@ export default async function InfluencerDiscoveryPage({
                 href={buildPageHref(currentPage + 1)}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-50"
               >
-                Sonraki →
+                {locale === "tr" ? "Sonraki →" : "Next →"}
               </Link>
             ) : null}
           </div>

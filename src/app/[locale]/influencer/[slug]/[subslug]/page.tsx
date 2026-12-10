@@ -242,13 +242,24 @@ export default async function CityAndCategoryCombinationPage({
       ) : (
         <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center">
           <h2 className="text-base font-bold text-slate-900">
-            {city.nameTr} {subTitle} kategorisinde henüz 3 onaylı profil eşiğine
-            ulaşılmadı
+            {locale === "tr"
+              ? `${cityName} ${subTitle} kategorisinde henüz 3 onaylı profil eşiğine ulaşılmadı`
+              : `${cityName} ${subTitle} has not yet reached the 3 verified profile threshold`}
           </h2>
           <p className="mt-1 text-xs text-slate-600">
-            Kalite kontrol kurallarımız gereği bu sayfa şu anda{" "}
-            <code>noindex, follow</code> olarak işaretlenmiştir ve sahte veri
-            üretilmez.
+            {locale === "tr" ? (
+              <>
+                Kalite kontrol kurallarımız gereği bu sayfa şu anda{" "}
+                <code>noindex, follow</code> olarak işaretlenmiştir ve sahte veri
+                üretilmez.
+              </>
+            ) : (
+              <>
+                Per our quality standards, this page is currently marked{" "}
+                <code>noindex, follow</code> and never displays synthetic
+                profiles.
+              </>
+            )}
           </p>
         </div>
       )}

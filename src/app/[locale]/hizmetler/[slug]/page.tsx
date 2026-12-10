@@ -115,13 +115,18 @@ export default async function ServiceDetailPage({
       <JsonLd data={faqJsonLd} />
 
       <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
-        {tpl.platform} Hizmet Kategorisi • Onaylı Hizmet Paketleri
+        {tpl.platform}{" "}
+        {locale === "tr"
+          ? "Hizmet Kategorisi • Onaylı Hizmet Paketleri"
+          : "Service Category • Verified Packages"}
       </span>
       <h1 className="mt-3 text-3xl font-extrabold text-slate-900">
-        {tpl.nameTr} Reklam Hizmetleri ve Fiyatları
+        {locale === "tr"
+          ? `${tpl.nameTr} Reklam Hizmetleri ve Fiyatları`
+          : `${tpl.nameEn} Ad Services & Rates`}
       </h1>
       <p className="mt-2 max-w-3xl text-sm text-slate-600">
-        {tpl.descriptionTr}
+        {locale === "tr" ? tpl.descriptionTr : tpl.descriptionEn}
       </p>
 
       <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -143,21 +148,25 @@ export default async function ServiceDetailPage({
                   @{srv.creatorUsername}
                 </Link>
                 <span className="text-slate-500">
-                  Teslim: {srv.deliveryDays} Gün • {srv.revisionCount} Revizyon
+                  {locale === "tr"
+                    ? `Teslim: ${srv.deliveryDays} Gün • ${srv.revisionCount} Revizyon`
+                    : `Delivery: ${srv.deliveryDays} Days • ${srv.revisionCount} Revisions`}
                 </span>
               </div>
               <h2 className="mt-2 text-lg font-bold text-slate-900">
-                {srv.titleTr}
+                {locale === "tr" ? srv.titleTr : srv.titleEn || srv.titleTr}
               </h2>
               <p className="mt-1.5 text-xs text-slate-600">
-                {srv.descriptionTr}
+                {locale === "tr"
+                  ? srv.descriptionTr
+                  : srv.descriptionEn || srv.descriptionTr}
               </p>
 
-              {/* Fixed Unambiguous 3-Column Financial Breakdown (Audit P0 Item 4) */}
+              {/* Fixed Unambiguous 2-Column Financial Breakdown */}
               <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-center">
                 <div>
                   <span className="block text-[11px] font-medium text-slate-500">
-                    Markanın ödediği
+                    {locale === "tr" ? "Markanın ödediği" : "Brand Pays"}
                   </span>
                   <strong className="mt-0.5 block text-sm font-extrabold text-slate-900">
                     {formatMinorUnits(breakdown.grossAmountMinorUnits)}
@@ -165,7 +174,9 @@ export default async function ServiceDetailPage({
                 </div>
                 <div>
                   <span className="block text-[11px] font-medium text-emerald-700">
-                    Yayıncının kazancı
+                    {locale === "tr"
+                      ? "Yayıncının kazancı"
+                      : "Creator Keeps (85%)"}
                   </span>
                   <strong className="mt-0.5 block text-sm font-extrabold text-emerald-800">
                     {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
@@ -175,7 +186,9 @@ export default async function ServiceDetailPage({
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                 <span className="text-[11px] text-slate-500">
-                  Marka bu fiyatı öder, ek fatura çıkmaz
+                  {locale === "tr"
+                    ? "Marka bu fiyatı öder, ek fatura çıkmaz"
+                    : "Brands pay the listed price, zero extra fees"}
                 </span>
                 <Link
                   href={`${creatorsBase}/${srv.creatorUsername}`}
