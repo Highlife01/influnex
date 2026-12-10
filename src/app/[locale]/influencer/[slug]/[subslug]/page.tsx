@@ -18,6 +18,7 @@ import {
 } from "@/lib/seo/jsonLd";
 import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+import { buildLiveDirectoryActivity } from "@/lib/seo/internalLinking";
 import type { SupportedPlatform } from "@/lib/types/domain";
 import { JsonLd } from "@/components/JsonLd";
 
@@ -118,23 +119,45 @@ export default async function CityAndCategoryCombinationPage({
     notFound();
   }
 
+  const localizedSubslug = category
+    ? locale === "tr"
+      ? category.slugTr
+      : category.slugEn
+    : PLATFORM_LABELS[platformKey!].slug;
+
+  const cityName = locale === "tr" ? city.nameTr : city.nameEn;
   const subTitle = category
     ? locale === "tr"
       ? category.nameTr
       : category.nameEn
-    : PLATFORM_LABELS[platformKey!].nameTr;
+    : locale === "tr"
+      ? PLATFORM_LABELS[platformKey!].nameTr
+      : PLATFORM_LABELS[platformKey!].nameEn;
 
-  const { items: creators } = await searchLiveCreators({
-    citySlug: city.slug,
-    categorySlug: category?.slugTr,
-    platform: platformKey,
-    authenticOnly: true,
-  });
+  const [{ items: creators }, allLiveRes] = await Promise.all([
+    searchLiveCreators({
+      citySlug: city.slug,
+      categorySlug: category?.slugTr,
+      platform: platformKey,
+      authenticOnly: true,
+    }),
+    searchLiveCreators({
+      limit: 1000,
+      authenticOnly: true,
+    }),
+  ]);
+  const activity = buildLiveDirectoryActivity(allLiveRes.items);
 
-  const heading = `${city.nameTr} ${subTitle} Influencer ve İçerik Üreticileri`;
-  const description = `${city.nameTr} ilinde ${subTitle.toLowerCase()} alanında içerik üreten onaylı influencer ve UGC profilleri. Tüm hizmet fiyatları ve veri doğrulama kaynakları şeffafça listelenmektedir.`;
+  const heading =
+    locale === "tr"
+      ? `${cityName} ${subTitle} Influencer ve İçerik Üreticileri`
+      : `${cityName} ${subTitle} Influencers & Content Creators`;
+  const description =
+    locale === "tr"
+      ? `${cityName} ilinde ${subTitle.toLowerCase()} alanında içerik üreten onaylı influencer ve UGC profilleri. Tüm hizmet fiyatları ve veri doğrulama kaynakları şeffafça listelenmektedir.`
+      : `Verified ${subTitle.toLowerCase()} influencers and UGC creators based in ${cityName}. Transparent service package rates and verification sources.`;
 
-  const pagePath = `${basePath}/${city.slug}/${subslug}`;
+  const pagePath = `${basePath}/${city.slug}/${localizedSubslug}`;
   const gate = evaluateIndexQualityGate({
     path: pagePath,
     approvedCreatorCount: creators.length,
@@ -156,9 +179,24 @@ export default async function CityAndCategoryCombinationPage({
       name: locale === "tr" ? "Influencer Keşfet" : "Explore Creators",
       path: basePath,
     },
-    { name: city.nameTr, path: `${basePath}/${city.slug}` },
+    { name: cityName, path: `${basePath}/${city.slug}` },
     { name: subTitle, path: pagePath },
   ]);
+
+  const otherActiveCategories = INITIAL_CATEGORIES.filter(
+    (c) =>
+      c.slugTr !== category?.slugTr &&
+      (activity.cityCategoryCounts.get(`${city.slug}::${c.slugTr}`) ?? 0) > 0
+  );
+  const otherActiveCities = INITIAL_CITIES.filter(
+    (other) =>
+      other.slug !== city.slug &&
+      (category
+        ? (activity.cityCategoryCounts.get(`${other.slug}::${category.slugTr}`) ??
+            0) > 0
+        : (activity.cityPlatformCounts.get(`${other.slug}::${platformKey!}`) ??
+            0) > 0)
+  ).slice(0, 12);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -179,13 +217,14 @@ export default async function CityAndCategoryCombinationPage({
             href={`${basePath}/${city.slug}`}
             className="hover:text-indigo-600"
           >
-            {city.nameTr}
+            {cityName}
           </Link>{" "}
           / <span className="font-semibold text-slate-800">{subTitle}</span>
         </nav>
 
         <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
-          {creators.length} Onaylı Profil
+          {creators.length}{" "}
+          {locale === "tr" ? "Onaylı Profil" : "Verified Profiles"}
         </span>
       </div>
 
@@ -214,52 +253,64 @@ export default async function CityAndCategoryCombinationPage({
         </div>
       )}
 
-      {/* Related Internal Links: Other Categories in This City + Same Category Across Other Cities */}
+      {/* Related Internal Links: Active Sibling Categories & Cities */}
       <div className="mt-10 space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900">
-            {city.nameTr} İlindeki Diğer Kategoriler
-          </h2>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            {INITIAL_CATEGORIES.filter((c) => c.slugTr !== subslug).map(
-              (otherCat) => (
+        {otherActiveCategories.length > 0 ? (
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              {locale === "tr"
+                ? `${cityName} İlindeki Diğer Aktif Kategoriler`
+                : `Other Active Categories in ${cityName}`}
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              {otherActiveCategories.map((otherCat) => (
                 <Link
                   key={otherCat.id}
-                  href={`${basePath}/${city.slug}/${otherCat.slugTr}`}
+                  href={`${basePath}/${city.slug}/${locale === "tr" ? otherCat.slugTr : otherCat.slugEn}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
-                  {city.nameTr} {otherCat.nameTr}
+                  {cityName}{" "}
+                  {locale === "tr" ? otherCat.nameTr : otherCat.nameEn}
                 </Link>
-              )
-            )}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
-        <div className="border-t border-slate-200 pt-4">
+        <div
+          className={
+            otherActiveCategories.length > 0
+              ? "border-t border-slate-200 pt-4"
+              : ""
+          }
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              Türkiye Geneli Diğer İllerde {subTitle} Influencer&apos;ları
+              {locale === "tr"
+                ? `Diğer Aktif İllerde ${subTitle} Influencer'ları`
+                : `${subTitle} Creators in Other Active Cities`}
             </h2>
             <Link
               href={`${basePath}/turkiye`}
               className="text-xs font-bold text-indigo-600 hover:underline"
             >
-              81 İl Rehberi →
+              {locale === "tr" ? "81 İl Rehberi →" : "81 Provinces Directory →"}
             </Link>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-            {FEATURED_CITIES.filter((c) => c.slug !== city.slug).map(
-              (other) => (
+          {otherActiveCities.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-2 text-xs">
+              {otherActiveCities.map((other) => (
                 <Link
                   key={other.id}
-                  href={`${basePath}/${other.slug}/${subslug}`}
+                  href={`${basePath}/${other.slug}/${localizedSubslug}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
-                  {other.nameTr} {subTitle} Influencer&apos;ları
+                  {locale === "tr" ? other.nameTr : other.nameEn} {subTitle}{" "}
+                  {locale === "tr" ? "Influencer'ları" : "Creators"}
                 </Link>
-              )
-            )}
-          </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -43,6 +43,10 @@ import {
   buildOrganizationAndWebsiteJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+import {
+  buildLiveDirectoryActivity,
+  getLocalizedServiceSlug,
+} from "@/lib/seo/internalLinking";
 import { JsonLd } from "@/components/JsonLd";
 
 export const dynamic = "force-dynamic";
@@ -125,12 +129,31 @@ export default async function HomePage({
   const locale = normalizeLocale(rawLocale);
   const t = DICTIONARY[locale];
 
-  const { items: featuredCreators, total: totalCreatorsCount } =
-    await searchLiveCreators({
-      sortBy: "RECOMMENDED",
-      limit: 6,
-      authenticOnly: true,
-    });
+  const [{ items: featuredCreators, total: totalCreatorsCount }, allLiveRes] =
+    await Promise.all([
+      searchLiveCreators({
+        sortBy: "RECOMMENDED",
+        limit: 6,
+        authenticOnly: true,
+      }),
+      searchLiveCreators({
+        limit: 1000,
+        authenticOnly: true,
+      }),
+    ]);
+  const activity = buildLiveDirectoryActivity(allLiveRes.items);
+  const activeHomeCategories =
+    activity.totalApprovedCreators > 0
+      ? INITIAL_CATEGORIES.filter(
+          (cat) => (activity.categoryCounts.get(cat.slugTr) ?? 0) > 0
+        ).slice(0, 12)
+      : INITIAL_CATEGORIES.slice(0, 12);
+  const activeHomeCities =
+    activity.totalApprovedCreators > 0
+      ? INITIAL_CITIES.filter(
+          (city) => (activity.cityCounts.get(city.slug) ?? 0) > 0
+        ).slice(0, 12)
+      : FEATURED_CITIES;
   const openCampaigns = await getLiveOpenCampaigns({
     includeSeedFallback: false,
   });
@@ -579,6 +602,7 @@ export default async function HomePage({
               <Link
                 key={pack.title}
                 href={pack.href}
+                rel="nofollow"
                 className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/60 p-5 transition hover:border-indigo-500 hover:bg-indigo-50/40"
               >
                 <div>
@@ -939,10 +963,10 @@ export default async function HomePage({
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                Popüler Kategoriler
+                {locale === "tr" ? "Popüler Kategoriler" : "Popular Categories"}
               </h3>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {INITIAL_CATEGORIES.slice(0, 12).map((cat) => (
+                {activeHomeCategories.map((cat) => (
                   <Link
                     key={cat.id}
                     href={categoryPath(
@@ -960,43 +984,45 @@ export default async function HomePage({
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                  Türkiye 81 İl
+                  {locale === "tr" ? "Türkiye 81 İl" : "Türkiye 81 Provinces"}
                 </h3>
                 <Link
                   href={`${exploreHref}/turkiye`}
                   className="text-xs font-bold text-indigo-600 hover:underline"
                 >
-                  Tüm 81 İli Gör →
+                  {locale === "tr" ? "Tüm 81 İli Gör →" : "All 81 Provinces →"}
                 </Link>
               </div>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {FEATURED_CITIES.map((city) => (
+                {activeHomeCities.map((city) => (
                   <Link
                     key={city.id}
                     href={categoryPath(locale, city.slug)}
                     className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-800 hover:border-indigo-400 hover:text-indigo-600"
                   >
-                    {city.nameTr}
+                    {locale === "tr" ? city.nameTr : city.nameEn}
                   </Link>
                 ))}
                 <Link
                   href={`${exploreHref}/turkiye`}
                   className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-bold text-indigo-800 hover:bg-indigo-100"
                 >
-                  + Tüm 81 İl Rehberi ({INITIAL_CITIES.length} İl)
+                  {locale === "tr"
+                    ? `+ Tüm 81 İl Rehberi (${INITIAL_CITIES.length} İl)`
+                    : `+ Full 81-Province Directory (${INITIAL_CITIES.length})`}
                 </Link>
               </div>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                İçerik Türleri
+                {locale === "tr" ? "İçerik Türleri" : "Service Formats"}
               </h3>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
                 {SERVICE_TEMPLATES.slice(0, 8).map((srv) => (
                   <Link
                     key={srv.slug}
-                    href={servicePath(locale, srv.slug)}
+                    href={servicePath(locale, getLocalizedServiceSlug(srv, locale))}
                     className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-800 hover:border-indigo-400 hover:text-indigo-600"
                   >
                     {locale === "tr" ? srv.nameTr : srv.nameEn}

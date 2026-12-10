@@ -79,6 +79,12 @@ export default async function UgcDirectoryPage({
     },
   ]);
 
+  const activeUgcCitySlugs = new Set(ugcCreators.map((c) => c.citySlug));
+  const ugcCitiesToLink =
+    activeUgcCitySlugs.size > 0
+      ? INITIAL_CITIES.filter((city) => activeUgcCitySlugs.has(city.slug))
+      : [];
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <JsonLd data={collectionJsonLd} />
@@ -95,19 +101,21 @@ export default async function UgcDirectoryPage({
           : "Authentic user-generated product and ad creatives for your brand channels and paid social campaigns (Meta Ads, TikTok Ads)."}
       </p>
 
-      <div className="mt-5 flex flex-wrap gap-2 text-xs">
-        {INITIAL_CITIES.map((city) => (
-          <Link
-            key={city.id}
-            href={`${localizedPath(locale, "ugc")}/${city.slug}`}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:border-indigo-400"
-          >
-            {locale === "tr"
-              ? `${city.nameTr} UGC Üreticileri`
-              : `${city.nameEn} UGC Creators`}
-          </Link>
-        ))}
-      </div>
+      {ugcCitiesToLink.length > 0 ? (
+        <div className="mt-5 flex flex-wrap gap-2 text-xs">
+          {ugcCitiesToLink.map((city) => (
+            <Link
+              key={city.id}
+              href={`${localizedPath(locale, "ugc")}/${city.slug}`}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:border-indigo-400"
+            >
+              {locale === "tr"
+                ? `${city.nameTr} UGC Üreticileri`
+                : `${city.nameEn} UGC Creators`}
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {ugcCreators.map((c) => (

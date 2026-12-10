@@ -34,6 +34,12 @@ import {
   evaluateIndexQualityGate,
 } from "@/lib/seo/qualityGate";
 import {
+  buildLiveDirectoryActivity,
+  getLocalizedServiceSlug,
+  resolveLocalizedCategorySlug,
+} from "@/lib/seo/internalLinking";
+import { generateMetadata as generateEnUgcCityMetadata } from "@/app/[locale]/ugc-creators/[city]/page";
+import {
   buildBilingualPageMetadata,
   buildCanonicalUrl,
   buildHreflangAlternates,
@@ -505,5 +511,53 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
       { params: Promise.resolve({ type: "unknown.xml" }) }
     );
     expect(notFoundXml.status).toBe(404);
+  });
+
+  it("localizes EN category/service/UGC canonical slugs and computes live directory activity without empty bloat", async () => {
+    resetFakeAdmin();
+    invalidateLiveStoreCache();
+
+    expect(resolveLocalizedCategorySlug("alisveris", "en")).toBe("shopping");
+    expect(resolveLocalizedCategorySlug("shopping", "tr")).toBe("alisveris");
+    expect(resolveLocalizedCategorySlug("guzellik", "en")).toBe("beauty");
+    expect(resolveLocalizedCategorySlug("ugc-icerik-uretimi", "en")).toBe(
+      "ugc-content-creation"
+    );
+    expect(
+      getLocalizedServiceSlug(
+        { slug: "ugc-urun-videosu", slugEn: "ugc-product-video" },
+        "en"
+      )
+    ).toBe("ugc-product-video");
+    expect(
+      getLocalizedServiceSlug(
+        { slug: "ugc-urun-videosu", slugEn: "ugc-product-video" },
+        "tr"
+      )
+    ).toBe("ugc-urun-videosu");
+
+    const creators = marketplaceStore.searchCreators({ limit: 5 }).items;
+    const [first, second] = creators;
+    expect(first).toBeDefined();
+    const activity = buildLiveDirectoryActivity([
+      { ...first!, status: "APPROVED", citySlug: "istanbul", categorySlugs: ["guzellik"], platforms: ["INSTAGRAM", "UGC"], offersUgc: true },
+      { ...second!, id: "cr_draft", status: "DRAFT", citySlug: "hakkari", categorySlugs: ["otomotiv"], platforms: ["TIKTOK"], offersUgc: false },
+    ]);
+    expect(activity.totalApprovedCreators).toBe(1);
+    expect(activity.cityCounts.get("istanbul")).toBe(1);
+    expect(activity.cityCounts.get("hakkari")).toBeUndefined();
+    expect(activity.cityCategoryCounts.get("istanbul::guzellik")).toBe(1);
+    expect(activity.cityUgcCounts.get("istanbul")).toBe(1);
+
+    const enUgcMeta = await generateEnUgcCityMetadata({
+      params: Promise.resolve({ locale: "en", city: "istanbul" }),
+    });
+    expect(enUgcMeta.alternates?.canonical).toBe(
+      "https://www.influnex.com.tr/en/ugc-creators/istanbul"
+    );
+    expect(enUgcMeta.alternates?.languages).toMatchObject({
+      "tr-TR": "https://www.influnex.com.tr/tr/ugc/istanbul",
+      en: "https://www.influnex.com.tr/en/ugc-creators/istanbul",
+    });
   });
 });

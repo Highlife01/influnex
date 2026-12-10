@@ -37,8 +37,9 @@ export async function generateMetadata({
     locale === "tr"
       ? `${city.nameTr}'daki UGC içerik üreticilerini keşfedin. E-ticaret ve marka reklamlarınız için kullanım haklarıyla teslim edilen UGC ürün videoları.`
       : `Discover verified UGC content creators in ${city.nameEn}. Usage-licensed product videos for e-commerce and paid social ads.`;
+  const ugcBase = localizedPath(locale, "ugc");
   const gate = evaluateIndexQualityGate({
-    path: `/tr/ugc/${city.slug}`,
+    path: `${ugcBase}/${city.slug}`,
     approvedCreatorCount: items.length,
     activeServiceCount: items.length,
     uniqueDescriptionText: desc,
@@ -50,7 +51,7 @@ export async function generateMetadata({
         : `${city.nameEn} UGC Content Creators`,
     description: desc,
     trPath: `/tr/ugc/${city.slug}`,
-    enPath: `/en/ugc/${city.slug}`,
+    enPath: `/en/ugc-creators/${city.slug}`,
     locale,
     indexable: gate.indexable,
   });
@@ -71,8 +72,8 @@ export default async function UgcCityPage({
     ugcOnly: true,
     authenticOnly: true,
   });
-  const pagePath =
-    locale === "tr" ? `/tr/ugc/${city.slug}` : `/en/ugc/${city.slug}`;
+  const ugcBase = localizedPath(locale, "ugc");
+  const pagePath = `${ugcBase}/${city.slug}`;
   const title =
     locale === "tr"
       ? `${city.nameTr} UGC İçerik Üreticileri`
@@ -94,7 +95,7 @@ export default async function UgcCityPage({
       name: locale === "tr" ? "UGC İçerik Üreticileri" : "UGC Creators",
       path: localizedPath(locale, "ugc"),
     },
-    { name: city.nameTr, path: pagePath },
+    { name: locale === "tr" ? city.nameTr : city.nameEn, path: pagePath },
   ]);
   const faqJsonLd = buildFaqJsonLd([
     {
@@ -123,7 +124,7 @@ export default async function UgcCityPage({
         <Link href={localizedPath(locale, "ugc")} className="hover:text-indigo-600">
           UGC
         </Link>{" "}
-        / <span className="font-semibold text-slate-800">{city.nameTr}</span>
+        / <span className="font-semibold text-slate-800">{locale === "tr" ? city.nameTr : city.nameEn}</span>
       </nav>
 
       <h1 className="mt-3 text-3xl font-extrabold text-slate-900">{title}</h1>

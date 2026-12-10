@@ -15,6 +15,7 @@ import {
   buildCollectionPageJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+import { buildLiveDirectoryActivity } from "@/lib/seo/internalLinking";
 import type { SupportedPlatform } from "@/lib/types/domain";
 import { JsonLd } from "@/components/JsonLd";
 
@@ -97,18 +98,37 @@ export default async function InfluencerDiscoveryPage({
   const currentPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
   const offset = (currentPage - 1) * PAGE_SIZE;
 
-  const { items: creators, total } = await searchLiveCreators({
-    citySlug,
-    categorySlug,
-    platform,
-    queryText,
-    ugcOnly,
-    verifiedOnly,
-    authenticOnly: true,
-    sortBy,
-    limit: PAGE_SIZE,
-    offset,
-  });
+  const [{ items: creators, total }, allLiveRes] = await Promise.all([
+    searchLiveCreators({
+      citySlug,
+      categorySlug,
+      platform,
+      queryText,
+      ugcOnly,
+      verifiedOnly,
+      authenticOnly: true,
+      sortBy,
+      limit: PAGE_SIZE,
+      offset,
+    }),
+    searchLiveCreators({
+      limit: 1000,
+      authenticOnly: true,
+    }),
+  ]);
+  const activity = buildLiveDirectoryActivity(allLiveRes.items);
+  const activeCityPills =
+    activity.totalApprovedCreators > 0
+      ? INITIAL_CITIES.filter(
+          (city) => (activity.cityCounts.get(city.slug) ?? 0) > 0
+        ).slice(0, 16)
+      : FEATURED_CITIES;
+  const activeCategoryPills =
+    activity.totalApprovedCreators > 0
+      ? INITIAL_CATEGORIES.filter(
+          (cat) => (activity.categoryCounts.get(cat.slugTr) ?? 0) > 0
+        ).slice(0, 14)
+      : INITIAL_CATEGORIES.slice(0, 14);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -224,12 +244,14 @@ export default async function InfluencerDiscoveryPage({
       {/* Programmatic SEO Quick Filter Pills (Real HTML Anchor Links) */}
       <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-slate-700">Platformlar:</span>
+          <span className="font-bold text-slate-700">
+            {locale === "tr" ? "Platformlar:" : "Platforms:"}
+          </span>
           <Link
             href={basePath}
             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400"
           >
-            Tümü ({total})
+            {locale === "tr" ? `Tümü (${total})` : `All (${total})`}
           </Link>
           {Object.entries(PLATFORM_LABELS).map(([key, val]) => (
             <Link
@@ -237,33 +259,39 @@ export default async function InfluencerDiscoveryPage({
               href={`${basePath}/${val.slug}`}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400"
             >
-              {val.nameTr}
+              {locale === "tr" ? val.nameTr : val.nameEn}
             </Link>
           ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-slate-700">Şehirler (81 İl):</span>
-          {FEATURED_CITIES.map((city) => (
+          <span className="font-bold text-slate-700">
+            {locale === "tr" ? "Aktif Şehirler (81 İl):" : "Active Cities:"}
+          </span>
+          {activeCityPills.map((city) => (
             <Link
               key={city.id}
               href={`${basePath}/${city.slug}`}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400"
             >
-              {city.nameTr}
+              {locale === "tr" ? city.nameTr : city.nameEn}
             </Link>
           ))}
           <Link
             href={`${basePath}/turkiye`}
             className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-bold text-indigo-800 hover:bg-indigo-100"
           >
-            Tüm 81 İl Rehberi ({INITIAL_CITIES.length} İl) →
+            {locale === "tr"
+              ? `Tüm 81 İl Rehberi (${INITIAL_CITIES.length} İl) →`
+              : `Full 81-Province Directory (${INITIAL_CITIES.length}) →`}
           </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-slate-700">Kategoriler:</span>
-          {INITIAL_CATEGORIES.slice(0, 14).map((cat) => (
+          <span className="font-bold text-slate-700">
+            {locale === "tr" ? "Kategoriler:" : "Categories:"}
+          </span>
+          {activeCategoryPills.map((cat) => (
             <Link
               key={cat.id}
               href={`${basePath}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}

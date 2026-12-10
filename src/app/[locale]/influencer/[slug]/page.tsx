@@ -34,6 +34,11 @@ import {
   buildBilingualPageMetadata,
   getCategoryNameBySlug,
 } from "@/lib/seo/routeRegistry";
+import {
+  buildLiveDirectoryActivity,
+  getLocalizedServiceSlug,
+  resolveLocalizedCategorySlug,
+} from "@/lib/seo/internalLinking";
 import { JsonLd } from "@/components/JsonLd";
 import {
   getPlatformContentActionLabel,
@@ -320,6 +325,7 @@ export default async function DynamicSlugPage({
                 ))}
                 <Link
                   href={`/${locale}/reklamveren/panel?creator=${encodeURIComponent(creator.username)}${services[0] ? `&serviceId=${encodeURIComponent(services[0].id)}&serviceTitle=${encodeURIComponent(services[0].titleTr)}&priceTl=${Math.round(services[0].priceMinorUnits / 100)}` : ""}`}
+                  rel="nofollow"
                   className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-indigo-700"
                 >
                   {locale === "tr"
@@ -328,6 +334,7 @@ export default async function DynamicSlugPage({
                 </Link>
                 <Link
                   href={`${dashboardHref}?action=order&creator=${creator.username}`}
+                  rel="nofollow"
                   className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
                 >
                   {locale === "tr"
@@ -484,6 +491,7 @@ export default async function DynamicSlugPage({
                     </div>
                     <Link
                       href={`/${locale}/reklamveren/panel?serviceId=${encodeURIComponent(srv.id)}&creator=${encodeURIComponent(creator.username)}&serviceTitle=${encodeURIComponent(srv.titleTr)}&priceTl=${Math.round(srv.priceMinorUnits / 100)}`}
+                      rel="nofollow"
                       className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
                     >
                       {locale === "tr" ? "İş Birliği Başlat" : "Start Order"}
@@ -636,10 +644,14 @@ export default async function DynamicSlugPage({
             </Link>
             {creator.categorySlugs.map((catSlug) => {
               const catLabel = getCategoryNameBySlug(catSlug, locale);
+              const localizedCatSlug = resolveLocalizedCategorySlug(
+                catSlug,
+                locale
+              );
               return (
                 <Link
                   key={catSlug}
-                  href={`${basePath}/${catSlug}`}
+                  href={`${basePath}/${localizedCatSlug}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
                   {catLabel} {locale === "tr" ? "Influencer'ları" : "Creators"}
@@ -648,10 +660,14 @@ export default async function DynamicSlugPage({
             })}
             {creator.categorySlugs.map((catSlug) => {
               const catLabel = getCategoryNameBySlug(catSlug, locale);
+              const localizedCatSlug = resolveLocalizedCategorySlug(
+                catSlug,
+                locale
+              );
               return (
                 <Link
                   key={`${creator.citySlug}-${catSlug}`}
-                  href={`${basePath}/${creator.citySlug}/${catSlug}`}
+                  href={`${basePath}/${creator.citySlug}/${localizedCatSlug}`}
                   className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                 >
                   {creator.cityNameTr} {catLabel}{" "}
@@ -668,7 +684,11 @@ export default async function DynamicSlugPage({
   // CASE B: PROGRAMMATIC LISTING PAGE (City, Category, Platform, or Country)
   let heading = "";
   let description = "";
-  const initialRes = await searchLiveCreators({ authenticOnly: true });
+  const initialRes = await searchLiveCreators({
+    limit: 1000,
+    authenticOnly: true,
+  });
+  const activity = buildLiveDirectoryActivity(initialRes.items);
   let creators = initialRes.items;
   let totalMatches = initialRes.total;
 
@@ -810,6 +830,51 @@ export default async function DynamicSlugPage({
 
   const faqJsonLd = buildFaqJsonLd(programmaticFaqs);
 
+  const activePlatformsForCity =
+    resolved.kind === "CITY"
+      ? Object.entries(PLATFORM_LABELS).filter(([k, v]) =>
+          v.slug === "ugc"
+            ? (activity.cityUgcCounts.get(resolved.city.slug) ?? 0) > 0
+            : (activity.cityPlatformCounts.get(
+                `${resolved.city.slug}::${k}`
+              ) ?? 0) > 0
+        )
+      : [];
+  const activeCategoriesForCity =
+    resolved.kind === "CITY"
+      ? INITIAL_CATEGORIES.filter(
+          (cat) =>
+            (activity.cityCategoryCounts.get(
+              `${resolved.city.slug}::${cat.slugTr}`
+            ) ?? 0) > 0
+        )
+      : [];
+  const activeSiblingCities =
+    resolved.kind === "CITY"
+      ? INITIAL_CITIES.filter(
+          (c) =>
+            c.slug !== resolved.city.slug &&
+            (activity.cityCounts.get(c.slug) ?? 0) > 0 &&
+            (c.regionTr === resolved.city.regionTr ||
+              FEATURED_CITIES.some((f) => f.slug === c.slug))
+        ).slice(0, 24)
+      : [];
+  const activeCitiesForCategory =
+    resolved.kind === "CATEGORY"
+      ? INITIAL_CITIES.filter(
+          (city) =>
+            (activity.cityCategoryCounts.get(
+              `${city.slug}::${resolved.category.slugTr}`
+            ) ?? 0) > 0
+        )
+      : [];
+  const activeCategoriesWorldwide =
+    activity.totalApprovedCreators > 0
+      ? INITIAL_CATEGORIES.filter(
+          (cat) => (activity.categoryCounts.get(cat.slugTr) ?? 0) > 0
+        )
+      : INITIAL_CATEGORIES;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <JsonLd data={collectionJsonLd} />
@@ -850,44 +915,53 @@ export default async function DynamicSlugPage({
         {description}
       </p>
 
-      {/* CITY QUICK FILTER PILLS: Platforms & Top Categories in This City */}
-      {resolved.kind === "CITY" ? (
+      {/* CITY QUICK FILTER PILLS: Platforms & Active Categories in This City */}
+      {resolved.kind === "CITY" &&
+      (activePlatformsForCity.length > 0 ||
+        activeCategoriesForCity.length > 0) ? (
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-slate-800">
-              {resolved.city.nameTr}{" "}
-              {locale === "tr" ? "Platformlar:" : "Platforms:"}
-            </span>
-            {Object.entries(PLATFORM_LABELS).map(([k, v]) => (
-              <Link
-                key={k}
-                href={
-                  v.slug === "ugc"
-                    ? `${ugcBase}/${resolved.city.slug}`
-                    : `${basePath}/${resolved.city.slug}/${v.slug}`
-                }
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-indigo-700 hover:border-indigo-400"
-              >
-                {resolved.city.nameTr} {locale === "tr" ? v.nameTr : v.nameEn}
-              </Link>
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-slate-800">
-              {resolved.city.nameTr}{" "}
-              {locale === "tr" ? "Sektörler:" : "Categories:"}
-            </span>
-            {INITIAL_CATEGORIES.slice(0, 12).map((cat) => (
-              <Link
-                key={cat.id}
-                href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
-              >
-                {resolved.city.nameTr}{" "}
-                {locale === "tr" ? cat.nameTr : cat.nameEn}
-              </Link>
-            ))}
-          </div>
+          {activePlatformsForCity.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-slate-800">
+                {locale === "tr" ? resolved.city.nameTr : resolved.city.nameEn}{" "}
+                {locale === "tr" ? "Platformlar:" : "Platforms:"}
+              </span>
+              {activePlatformsForCity.map(([k, v]) => (
+                <Link
+                  key={k}
+                  href={
+                    v.slug === "ugc"
+                      ? `${ugcBase}/${resolved.city.slug}`
+                      : `${basePath}/${resolved.city.slug}/${v.slug}`
+                  }
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-indigo-700 hover:border-indigo-400"
+                >
+                  {locale === "tr" ? resolved.city.nameTr : resolved.city.nameEn}{" "}
+                  {locale === "tr" ? v.nameTr : v.nameEn}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+          {activeCategoriesForCity.length > 0 ? (
+            <div
+              className={`${activePlatformsForCity.length > 0 ? "mt-3" : ""} flex flex-wrap items-center gap-2 text-xs`}
+            >
+              <span className="font-bold text-slate-800">
+                {locale === "tr" ? resolved.city.nameTr : resolved.city.nameEn}{" "}
+                {locale === "tr" ? "Sektörler:" : "Categories:"}
+              </span>
+              {activeCategoriesForCity.slice(0, 12).map((cat) => (
+                <Link
+                  key={cat.id}
+                  href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
+                >
+                  {locale === "tr" ? resolved.city.nameTr : resolved.city.nameEn}{" "}
+                  {locale === "tr" ? cat.nameTr : cat.nameEn}
+                </Link>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -966,18 +1040,38 @@ export default async function DynamicSlugPage({
                     </span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                    {regionCities.map((city) => (
-                      <Link
-                        key={city.id}
-                        href={`${basePath}/${city.slug}`}
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-800 hover:border-indigo-400 hover:bg-indigo-50 hover:text-indigo-800"
-                      >
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {String(city.plateCode).padStart(2, "0")}
-                        </span>{" "}
-                        {city.nameTr}
-                      </Link>
-                    ))}
+                    {regionCities.map((city) => {
+                      const count = activity.cityCounts.get(city.slug) ?? 0;
+                      const plateLabel = String(city.plateCode).padStart(2, "0");
+                      if (count > 0) {
+                        return (
+                          <Link
+                            key={city.id}
+                            href={`${basePath}/${city.slug}`}
+                            className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 font-semibold text-indigo-900 hover:border-indigo-400 hover:bg-indigo-100"
+                          >
+                            <span className="font-mono text-[11px] text-indigo-500">
+                              {plateLabel}
+                            </span>{" "}
+                            {locale === "tr" ? city.nameTr : city.nameEn}{" "}
+                            <span className="text-[11px] font-bold text-indigo-700">
+                              ({count})
+                            </span>
+                          </Link>
+                        );
+                      }
+                      return (
+                        <span
+                          key={city.id}
+                          className="rounded-lg border border-slate-200/70 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-500"
+                        >
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {plateLabel}
+                          </span>{" "}
+                          {locale === "tr" ? city.nameTr : city.nameEn}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -1029,33 +1123,43 @@ export default async function DynamicSlugPage({
       <section className="mt-12 space-y-6 rounded-2xl border border-slate-200 bg-slate-50 p-6">
         {resolved.kind === "CITY" ? (
           <>
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {locale === "tr"
-                  ? `${resolved.city.nameTr} İli 25 Kategori Influencer Sayfaları`
-                  : `${resolved.city.nameEn} 25 Industry Categories`}
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {INITIAL_CATEGORIES.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
-                  >
-                    {resolved.city.nameTr}{" "}
-                    {locale === "tr" ? cat.nameTr : cat.nameEn}{" "}
-                    {locale === "tr" ? "Influencer'ları" : "Creators"}
-                  </Link>
-                ))}
+            {activeCategoriesForCity.length > 0 ? (
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  {locale === "tr"
+                    ? `${resolved.city.nameTr} İlinde Aktif Sektör Sayfaları`
+                    : `Active Industry Categories in ${resolved.city.nameEn}`}
+                </h2>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  {activeCategoriesForCity.map((cat) => (
+                    <Link
+                      key={cat.id}
+                      href={`${basePath}/${resolved.city.slug}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
+                    >
+                      {locale === "tr"
+                        ? resolved.city.nameTr
+                        : resolved.city.nameEn}{" "}
+                      {locale === "tr" ? cat.nameTr : cat.nameEn}{" "}
+                      {locale === "tr" ? "Influencer'ları" : "Creators"}
+                    </Link>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
 
-            <div className="border-t border-slate-200 pt-5">
+            <div
+              className={
+                activeCategoriesForCity.length > 0
+                  ? "border-t border-slate-200 pt-5"
+                  : ""
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">
                   {locale === "tr"
-                    ? `${resolved.city.regionTr} Bölgesi ve Türkiye Geneli Diğer İller`
-                    : `${resolved.city.regionTr} Region & Nationwide Cities`}
+                    ? `${resolved.city.regionTr} Bölgesi ve Türkiye Geneli Aktif İller`
+                    : `${resolved.city.regionTr} Region & Active Cities`}
                 </h3>
                 <Link
                   href={`${basePath}/turkiye`}
@@ -1066,25 +1170,20 @@ export default async function DynamicSlugPage({
                     : "View All 81 Provinces →"}
                 </Link>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {INITIAL_CITIES.filter(
-                  (c) =>
-                    c.slug !== resolved.city.slug &&
-                    (c.regionTr === resolved.city.regionTr ||
-                      FEATURED_CITIES.some((f) => f.slug === c.slug))
-                )
-                  .slice(0, 24)
-                  .map((city) => (
+              {activeSiblingCities.length > 0 ? (
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  {activeSiblingCities.map((city) => (
                     <Link
                       key={city.id}
                       href={`${basePath}/${city.slug}`}
                       className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:border-indigo-400"
                     >
-                      {city.nameTr}{" "}
+                      {locale === "tr" ? city.nameTr : city.nameEn}{" "}
                       {locale === "tr" ? "Influencer'ları" : "Creators"}
                     </Link>
                   ))}
-              </div>
+                </div>
+              ) : null}
             </div>
           </>
         ) : resolved.kind === "CATEGORY" ? (
@@ -1092,8 +1191,8 @@ export default async function DynamicSlugPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
                 {locale === "tr"
-                  ? `81 İlde ${resolved.category.nameTr} Influencer ve İçerik Üreticileri`
-                  : `${resolved.category.nameEn} Creators Across 81 Provinces`}
+                  ? `${resolved.category.nameTr} Influencer'ı Bulunan İller`
+                  : `Cities with Verified ${resolved.category.nameEn} Creators`}
               </h2>
               <Link
                 href={`${basePath}/turkiye`}
@@ -1104,31 +1203,39 @@ export default async function DynamicSlugPage({
                   : "Türkiye 81 Provinces Directory →"}
               </Link>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs">
-              {INITIAL_CITIES.map((city) => (
-                <Link
-                  key={city.id}
-                  href={`${basePath}/${city.slug}/${locale === "tr" ? resolved.category.slugTr : resolved.category.slugEn}`}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
-                >
-                  {city.nameTr}{" "}
-                  {locale === "tr"
-                    ? resolved.category.nameTr
-                    : resolved.category.nameEn}
-                </Link>
-              ))}
-            </div>
+            {activeCitiesForCategory.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                {activeCitiesForCategory.map((city) => (
+                  <Link
+                    key={city.id}
+                    href={`${basePath}/${city.slug}/${locale === "tr" ? resolved.category.slugTr : resolved.category.slugEn}`}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:border-indigo-400 hover:text-indigo-700"
+                  >
+                    {locale === "tr" ? city.nameTr : city.nameEn}{" "}
+                    {locale === "tr"
+                      ? resolved.category.nameTr
+                      : resolved.category.nameEn}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-slate-600">
+                {locale === "tr"
+                  ? "Bu kategoride illere göre içerik üreticisi kayıt oldukça şehir sayfaları otomatik listelenir."
+                  : "City pages appear automatically as creators register in this niche."}
+              </p>
+            )}
           </>
         ) : (
           <>
             <div>
               <h2 className="text-base font-bold text-slate-900">
                 {locale === "tr"
-                  ? "25 Uzmanlık Kategorisi ve 12 Hizmet Formatı"
-                  : "25 Specialist Categories & 12 Service Formats"}
+                  ? "Aktif Kategoriler ve 12 Hizmet Formatı"
+                  : "Active Categories & 12 Service Formats"}
               </h2>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                {INITIAL_CATEGORIES.map((cat) => (
+                {activeCategoriesWorldwide.map((cat) => (
                   <Link
                     key={cat.id}
                     href={`${basePath}/${locale === "tr" ? cat.slugTr : cat.slugEn}`}
@@ -1141,7 +1248,7 @@ export default async function DynamicSlugPage({
                 {SERVICE_TEMPLATES.map((srv) => (
                   <Link
                     key={srv.slug}
-                    href={`${servicesBase}/${srv.slug}`}
+                    href={`${servicesBase}/${getLocalizedServiceSlug(srv, locale)}`}
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-900 hover:border-indigo-400"
                   >
                     {locale === "tr" ? srv.nameTr : srv.nameEn}

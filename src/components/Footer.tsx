@@ -89,7 +89,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               ))}
               <li>
                 <Link
-                  href={`${baseCreatorPath}/adana/otomotiv`}
+                  href={`${baseCreatorPath}/adana/${locale === "tr" ? "otomotiv" : "automotive"}`}
                   className="hover:text-indigo-600"
                 >
                   {locale === "tr" ? "Adana Otomotiv Influencer" : "Adana automotive creators"}
@@ -97,7 +97,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               </li>
               <li>
                 <Link
-                  href={`${baseCreatorPath}/istanbul/moda`}
+                  href={`${baseCreatorPath}/istanbul/${locale === "tr" ? "moda" : "fashion"}`}
                   className="hover:text-indigo-600"
                 >
                   {locale === "tr" ? "İstanbul Moda Influencer" : "Istanbul fashion creators"}
