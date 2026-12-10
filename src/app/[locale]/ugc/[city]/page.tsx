@@ -36,7 +36,7 @@ export async function generateMetadata({
   const desc =
     locale === "tr"
       ? `${city.nameTr}'daki UGC içerik üreticilerini keşfedin. E-ticaret ve marka reklamlarınız için kullanım haklarıyla teslim edilen UGC ürün videoları.`
-      : `Discover verified UGC content creators in ${city.nameEn}. Usage-licensed product videos for e-commerce and paid social ads.`;
+      : `Discover verified UGC content creators in ${city.nameEn}. Browse usage-licensed product videos and high-converting ad creatives for Meta and TikTok campaigns.`;
   const ugcBase = localizedPath(locale, "ugc");
   const gate = evaluateIndexQualityGate({
     path: `${ugcBase}/${city.slug}`,

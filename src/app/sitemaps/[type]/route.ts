@@ -210,7 +210,7 @@ export async function GET(
           priority: "0.8",
         });
         entries.push({
-          loc: `${SITE_BASE_URL}/en/ugc/${city.slug}`,
+          loc: `${SITE_BASE_URL}/en/ugc-creators/${city.slug}`,
           lastmod: ugcLastmod,
           changefreq: "daily",
           priority: "0.7",

@@ -559,5 +559,36 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
       "tr-TR": "https://www.influnex.com.tr/tr/ugc/istanbul",
       en: "https://www.influnex.com.tr/en/ugc-creators/istanbul",
     });
+
+    for (const idx of [1, 2, 3]) {
+      seedDoc("influnex_publicCreatorProfiles", `cr_ist_ugc_${idx}`, {
+        id: `cr_ist_ugc_${idx}`,
+        tenantId: "influnex",
+        username: `ist_ugc_${idx}`,
+        displayName: `Istanbul UGC ${idx}`,
+        citySlug: "istanbul",
+        cityNameTr: "İstanbul",
+        categorySlugs: ["guzellik"],
+        platforms: ["INSTAGRAM", "UGC"],
+        primaryPlatform: "UGC",
+        offersUgc: true,
+        status: "APPROVED",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      });
+    }
+    invalidateLiveStoreCache();
+    const indexableEnUgcMeta = await generateEnUgcCityMetadata({
+      params: Promise.resolve({ locale: "en", city: "istanbul" }),
+    });
+    expect(indexableEnUgcMeta.robots).toMatchObject({ index: true, follow: true });
+
+    const citiesXml = await (
+      await getSubSitemap(
+        new Request("https://www.influnex.com.tr/sitemaps/cities.xml"),
+        { params: Promise.resolve({ type: "cities.xml" }) }
+      )
+    ).text();
+    expect(citiesXml).toContain("https://www.influnex.com.tr/en/ugc-creators/istanbul");
+    expect(citiesXml).not.toContain("https://www.influnex.com.tr/en/ugc/istanbul");
   });
 });
