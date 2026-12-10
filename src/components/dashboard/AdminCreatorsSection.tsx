@@ -37,6 +37,7 @@ interface AdminCreatorsSectionProps {
   onUpdatePhone?: (id: string, phone: string) => void;
   onSavePhone?: (id: string, phone: string) => void;
   onToggleLeader: (id: string) => void;
+  onToggleSocialVerified?: (id: string) => void;
   onDeleteCreator: (id: string) => void | Promise<void>;
 }
 
@@ -174,6 +175,11 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                           👑 Influencer Lideri
                         </span>
                       ) : null}
+                      {cr.socialVerified ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                          ✓ Hesap Doğrulandı
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-indigo-600">
                       <a
@@ -298,6 +304,21 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                       >
                         {cr.isLeader ? "👑 Lider Kaldır" : "👑 Lider Yap"}
                       </button>
+                      {props.onToggleSocialVerified ? (
+                        <button
+                          type="button"
+                          onClick={() => props.onToggleSocialVerified?.(cr.id)}
+                          className={`rounded-lg border px-2.5 py-1.5 font-bold ${
+                            cr.socialVerified
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                              : "border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100"
+                          }`}
+                        >
+                          {cr.socialVerified
+                            ? "✓ Doğrulamayı Kaldır"
+                            : "✓ Hesabı Onayla"}
+                        </button>
+                      ) : null}
                       <Link
                         href={`/${props.locale}/influencer/${cr.username}`}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-indigo-700 hover:border-indigo-400"

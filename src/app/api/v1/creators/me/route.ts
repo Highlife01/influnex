@@ -23,8 +23,20 @@ import {
   normalizeCreatorSocialLinks,
   sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
+import { normalizePortfolioItems } from "@/lib/social/portfolioUtils";
 
 export const runtime = "nodejs";
+
+const PortfolioItemInputSchema = z.object({
+  id: z.string().trim().max(64).optional(),
+  title: z.string().trim().min(2).max(100),
+  platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
+  format: z.enum(["VIDEO", "IMAGE", "SHORT", "REEL"]).default("REEL"),
+  contentUrl: z.string().trim().min(8).max(500),
+  thumbnailUrl: z.string().trim().max(500).optional(),
+  brandCategorySlug: z.string().trim().max(80).optional(),
+  durationSeconds: z.number().int().min(1).max(3600).optional(),
+});
 
 const OwnCreatorProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(100),
@@ -47,6 +59,7 @@ const OwnCreatorProfileSchema = z.object({
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
   startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
+  portfolio: z.array(PortfolioItemInputSchema).max(6).optional(),
 });
 
 function isSafeAvatarUrl(raw: string): boolean {
@@ -263,6 +276,10 @@ export async function POST(req: Request) {
     const mergedCategorySlugs = existingData.isInfluencerLeader
       ? Array.from(new Set([primaryCategorySlug, ...existingCategories]))
       : [primaryCategorySlug];
+    const resolvedPortfolio =
+      input.portfolio !== undefined
+        ? normalizePortfolioItems(input.portfolio, primaryCategorySlug)
+        : normalizePortfolioItems(existingData.portfolio, primaryCategorySlug);
     const customHeadlineTr =
       existingData.isInfluencerLeader &&
       typeof existingData.headlineTr === "string" &&
@@ -308,6 +325,7 @@ export async function POST(req: Request) {
         `${input.displayName} (@${cleanUsername}) — ${cityNameTr} merkezli ${catLabelTr.toLowerCase()} içerik üreticisi.`,
       ...(cleanSocialUrl ? { socialProfileUrl: cleanSocialUrl } : {}),
       ...(mergedSocialLinks ? { socialLinks: mergedSocialLinks } : {}),
+      portfolio: resolvedPortfolio,
       offersUgc:
         input.platform === "UGC" || Boolean(existingData.offersUgc),
       metricVerificationSource:
@@ -358,6 +376,7 @@ export async function POST(req: Request) {
         offersUgc:
           input.platform === "UGC" || Boolean(existingData.offersUgc),
         verifiedCount: guard.emailVerified ? 1 : 0,
+        portfolioCount: resolvedPortfolio.length,
       }),
       updatedAt: now,
     };

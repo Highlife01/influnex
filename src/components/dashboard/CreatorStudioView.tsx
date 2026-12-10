@@ -4,10 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   Camera,
+  CheckCircle2,
   Crown,
   FileText,
   Globe,
   PlayCircle,
+  PlusCircle,
   Send,
   Sparkles,
   Trash2,
@@ -16,9 +18,14 @@ import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
+import { resolvePortfolioThumbnail } from "@/lib/social/portfolioUtils";
+import { OrderCommunicationBox } from "./OrderCommunicationBox";
+import { SocialVerifyBox } from "./SocialVerifyBox";
 import {
   CAMPAIGN_TYPE_LABELS,
+  type CreatorPortfolioItem,
   type OrderStatus,
+  type SupportedPlatform,
 } from "@/lib/types/domain";
 import {
   type CreatorPayoutSummary,
@@ -41,6 +48,8 @@ export interface CreatorProfileDraft {
   phone?: string;
   bio: string;
   avatarUrl?: string;
+  portfolio?: CreatorPortfolioItem[];
+  socialVerified?: boolean;
   isPublished: boolean;
 }
 
@@ -114,6 +123,69 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
   const [liveUrls, setLiveUrls] = useState<Record<string, string>>({});
   const [disclosureChecks, setDisclosureChecks] = useState<Record<string, boolean>>({});
   const [orderBusyCode, setOrderBusyCode] = useState("");
+  const [pfTitle, setPfTitle] = useState("");
+  const [pfPlatform, setPfPlatform] = useState<SupportedPlatform>("INSTAGRAM");
+  const [pfFormat, setPfFormat] = useState<CreatorPortfolioItem["format"]>("REEL");
+  const [pfUrl, setPfUrl] = useState("");
+  const [pfErr, setPfErr] = useState("");
+
+  const portfolioList = props.creatorProfile.portfolio || [];
+  const hasRealAvatar = Boolean(
+    props.creatorProfile.avatarUrl &&
+      props.creatorProfile.avatarUrl.trim() &&
+      !props.creatorProfile.avatarUrl.startsWith("data:image/svg+xml")
+  );
+  const hasActivePackage = props.creatorServices.length > 0;
+  const hasPortfolioSample = portfolioList.length > 0;
+  const completedChecksCount =
+    (hasRealAvatar ? 1 : 0) +
+    (hasActivePackage ? 1 : 0) +
+    (hasPortfolioSample ? 1 : 0);
+
+  function handleAddPortfolioDraft() {
+    setPfErr("");
+    const cleanTitle = pfTitle.trim();
+    const cleanUrl = pfUrl.trim();
+    if (cleanTitle.length < 2) {
+      setPfErr("Örnek çalışma başlığı en az 2 karakter olmalıdır.");
+      return;
+    }
+    if (!/^https:\/\/.+\..+/i.test(cleanUrl)) {
+      setPfErr("Lütfen https:// ile başlayan geçerli bir video/içerik linki girin.");
+      return;
+    }
+    if (portfolioList.length >= 6) {
+      setPfErr("En fazla 6 örnek çalışma ekleyebilirsiniz.");
+      return;
+    }
+    const nextItem: CreatorPortfolioItem = {
+      id: `pf_${Date.now()}`,
+      title: cleanTitle.slice(0, 100),
+      platform: pfPlatform,
+      format: pfFormat,
+      contentUrl: cleanUrl,
+      thumbnailUrl: resolvePortfolioThumbnail(
+        pfPlatform,
+        pfFormat,
+        cleanTitle,
+        cleanUrl
+      ),
+      brandCategorySlug: "genel",
+    };
+    props.setCreatorProfile({
+      ...props.creatorProfile,
+      portfolio: [...portfolioList, nextItem],
+    });
+    setPfTitle("");
+    setPfUrl("");
+  }
+
+  function handleRemovePortfolioDraft(id: string) {
+    props.setCreatorProfile({
+      ...props.creatorProfile,
+      portfolio: portfolioList.filter((item) => item.id !== id),
+    });
+  }
 
   async function runCreatorOrderStep(
     order: RealLedgerOrder,
@@ -286,6 +358,44 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 influnex.com.tr/{props.locale}/influencer/{cleanHandle} ↗
               </Link>
             ) : null}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+            <span className="font-bold text-slate-800">
+              Vitrin Önceliği ({completedChecksCount}/3)
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                  hasRealAvatar
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                <CheckCircle2 size={12} />
+                Fotoğraf {hasRealAvatar ? "✓" : "Eksik"}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                  hasActivePackage
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                <CheckCircle2 size={12} />
+                Paket Fiyatı {hasActivePackage ? "✓" : "Eksik"}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                  hasPortfolioSample
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                <CheckCircle2 size={12} />
+                Örnek Video {hasPortfolioSample ? "✓" : "Önerilir"}
+              </span>
+            </div>
           </div>
 
           <form
@@ -534,6 +644,104 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               />
             </div>
 
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:col-span-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-slate-900">
+                    Örnek Çalışmalar / Portfolyo ({portfolioList.length}/6)
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    En iyi Reels, TikTok veya YouTube video linklerinizi ekleyin; markalar profilinizden hemen inceleyebilir.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
+                <input
+                  type="text"
+                  value={pfTitle}
+                  onChange={(e) => setPfTitle(e.target.value)}
+                  placeholder="Başlık (ör: Cilt Serumu UGC Reels)"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 sm:col-span-4"
+                />
+                <select
+                  value={pfPlatform}
+                  onChange={(e) =>
+                    setPfPlatform(e.target.value as SupportedPlatform)
+                  }
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 sm:col-span-2"
+                >
+                  <option value="INSTAGRAM">Instagram</option>
+                  <option value="TIKTOK">TikTok</option>
+                  <option value="YOUTUBE">YouTube</option>
+                  <option value="UGC">UGC</option>
+                </select>
+                <select
+                  value={pfFormat}
+                  onChange={(e) =>
+                    setPfFormat(
+                      e.target.value as CreatorPortfolioItem["format"]
+                    )
+                  }
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 sm:col-span-2"
+                >
+                  <option value="REEL">Reels</option>
+                  <option value="SHORT">Short / 9:16</option>
+                  <option value="VIDEO">Video</option>
+                  <option value="IMAGE">Görsel</option>
+                </select>
+                <input
+                  type="url"
+                  value={pfUrl}
+                  onChange={(e) => setPfUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 sm:col-span-3"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddPortfolioDraft}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 font-bold text-white hover:bg-slate-800 sm:col-span-1"
+                  title="Portfolyoya Ekle"
+                >
+                  <PlusCircle size={14} />
+                  Ekle
+                </button>
+              </div>
+              {pfErr ? (
+                <p className="mt-1.5 text-[11px] font-semibold text-red-700">
+                  {pfErr}
+                </p>
+              ) : null}
+
+              {portfolioList.length > 0 ? (
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {portfolioList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-bold text-slate-900">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-[10px] text-slate-500">
+                          {item.platform} • {item.format}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePortfolioDraft(item.id)}
+                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                        title="Örneği Kaldır"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
             <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
               <button
                 type="submit"
@@ -558,6 +766,12 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               ) : null}
             </div>
           </form>
+
+          <SocialVerifyBox
+            creatorProfile={props.creatorProfile}
+            setCreatorProfile={props.setCreatorProfile}
+            isAdminPreview={props.isAdminPreview}
+          />
         </div>
       )}
 
@@ -1059,6 +1273,8 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                         </a>
                       </p>
                     ) : null}
+
+                    <OrderCommunicationBox order={ord} viewerRole="CREATOR" />
                   </div>
                 );
               })}
@@ -1247,6 +1463,12 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               ) : null}
             </div>
           </form>
+
+          <SocialVerifyBox
+            creatorProfile={props.creatorProfile}
+            setCreatorProfile={props.setCreatorProfile}
+            isAdminPreview={props.isAdminPreview}
+          />
         </div>
       )}
 

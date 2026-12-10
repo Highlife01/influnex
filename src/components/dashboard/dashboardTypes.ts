@@ -44,6 +44,7 @@ export interface RealCreatorItem {
   followers: number;
   erPercent: number;
   isLeader: boolean;
+  socialVerified?: boolean;
   email: string;
   phone?: string;
   socialUrl: string;
@@ -546,6 +547,7 @@ export function mergeRemoteCreators(
     totalFollowers?: number;
     averageEngagementRate?: number;
     isInfluencerLeader?: boolean;
+    verificationBadges?: { socialVerified?: boolean };
     socialProfileUrl?: string;
     socialLinks?: Record<string, string>;
     categorySlugs?: string[];
@@ -605,6 +607,11 @@ export function mergeRemoteCreators(
       ),
       isLeader: Boolean(
         data.isLeader ?? data.isInfluencerLeader ?? existing?.isLeader
+      ),
+      socialVerified: Boolean(
+        data.socialVerified ??
+          data.verificationBadges?.socialVerified ??
+          existing?.socialVerified
       ),
       email: privateEmails[data.id] || existing?.email || "",
       phone: privatePhones[data.id] || existing?.phone || "",

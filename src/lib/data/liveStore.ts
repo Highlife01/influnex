@@ -3,6 +3,7 @@ import {
   normalizeCreatorSocialLinks,
   sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
+import { normalizePortfolioItems } from "@/lib/social/portfolioUtils";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -17,7 +18,6 @@ import {
   CAMPAIGN_TYPES,
   type CampaignRecord,
   type CampaignType,
-  type CreatorPortfolioItem,
   type CreatorServiceRecord,
   type ProfileApprovalStatus,
   type PublicCreatorProfile,
@@ -30,7 +30,7 @@ import type {
   CreatorSortOption,
 } from "./marketplaceStore";
 
-const LIVE_CACHE_TTL_MS = 45_000;
+const LIVE_CACHE_TTL_MS = 120_000;
 const firestoreCollectionCache = new Map<
   string,
   { expiresAt: number; docs: unknown[] }
@@ -230,9 +230,10 @@ function normalizeCreatorRecord(
     verificationBadges,
     status,
     qualityScore: 0,
-    portfolio: Array.isArray(raw.portfolio)
-      ? (raw.portfolio as CreatorPortfolioItem[])
-      : [],
+    portfolio: normalizePortfolioItems(
+      raw.portfolio,
+      categorySlugs[0] || "genel"
+    ),
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
   };
   const storedScore =
@@ -557,6 +558,11 @@ function filterAndSortCreators(
     );
   }
 
+  const hasRealPhoto = (avatarUrl: string): boolean =>
+    Boolean(avatarUrl) &&
+    !avatarUrl.startsWith("data:image/svg+xml") &&
+    !avatarUrl.includes("photo-1534528741775-53994a69daeb");
+
   const computeCompositeRankScore = (c: PublicCreatorProfile): number => {
     const leaderBonus = c.isInfluencerLeader ? 35 : 0;
     const verificationBonus =
@@ -565,12 +571,20 @@ function filterAndSortCreators(
         : c.metricVerificationSource === "ADMIN_VERIFIED"
           ? 14
           : 0;
+    const completenessBonus =
+      (hasRealPhoto(c.avatarUrl) ? 22 : 0) +
+      (c.startingPriceMinorUnits > 0 ? 22 : 0) +
+      (c.totalFollowers > 0 ? 14 : 0) +
+      ((c.portfolio?.length ?? 0) > 0 ? 12 : 0) +
+      ((c.completedOrdersCount ?? 0) > 0 ? 8 : 0) +
+      ((c.verifiedReviewCount ?? 0) > 0 ? 6 : 0);
     const engagementScore = Math.min(c.averageEngagementRate * 4, 25);
     const ratingScore = (c.averageRating ?? 0) * 5;
     return (
       c.qualityScore * 0.5 +
       leaderBonus +
       verificationBonus +
+      completenessBonus +
       engagementScore +
       ratingScore
     );
@@ -761,6 +775,45 @@ export async function getLiveCreatorServices(
 ): Promise<CreatorServiceRecord[]> {
   const services = await getAuthenticServices();
   return services.filter((service) => service.creatorId === creatorId);
+}
+
+export interface CreatorReviewSummary {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  creatorId: string;
+  brandName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+export async function getLiveCreatorReviews(
+  creatorId: string
+): Promise<CreatorReviewSummary[]> {
+  const rawDocs =
+    await fetchFirestoreDocs<Record<string, unknown>>("influnex_reviews");
+  if (rawDocs === null) return [];
+  return rawDocs
+    .filter(
+      (d) =>
+        d.creatorId === creatorId &&
+        d.isPublished === true &&
+        (!d.tenantId || d.tenantId === INFLUNEX_TENANT_ID) &&
+        typeof d.rating === "number" &&
+        typeof d.comment === "string"
+    )
+    .map((d) => ({
+      id: String(d.id || ""),
+      orderId: String(d.orderId || ""),
+      orderCode: String(d.orderCode || ""),
+      creatorId: String(d.creatorId || ""),
+      brandName: String(d.brandName || "Doğrulanmış Marka"),
+      rating: Number(d.rating),
+      comment: String(d.comment),
+      createdAt: String(d.createdAt || ""),
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function getLiveServicesByTypeSlug(

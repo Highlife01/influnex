@@ -31,24 +31,35 @@ export function CreatorCard({
       }`}
     >
       <div>
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {creator.isInfluencerLeader ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 text-xs font-bold text-white">
-              👑{" "}
-              {locale === "tr"
-                ? creator.leaderTitleTr || "Öne Çıkan Üretici"
-                : creator.leaderTitleEn || "Featured Creator"}
-            </span>
-          ) : creator.metricVerificationSource === "API_VERIFIED" ||
-            creator.metricVerificationSource === "ADMIN_VERIFIED" ? (
-            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-              ✓ {locale === "tr" ? "Doğrulanmış Profil" : "Verified"}
-            </span>
-          ) : (
-            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
-              {locale === "tr" ? "Aktif Üretici" : "Active Creator"}
-            </span>
-          )}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {creator.isInfluencerLeader ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 text-xs font-bold text-white">
+                👑{" "}
+                {locale === "tr"
+                  ? creator.leaderTitleTr || "Öne Çıkan Üretici"
+                  : creator.leaderTitleEn || "Featured Creator"}
+              </span>
+            ) : creator.metricVerificationSource === "API_VERIFIED" ||
+              creator.metricVerificationSource === "ADMIN_VERIFIED" ||
+              creator.verificationBadges?.socialVerified ? (
+              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                ✓ {locale === "tr" ? "Doğrulanmış Profil" : "Verified"}
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                {locale === "tr" ? "Aktif Üretici" : "Active Creator"}
+              </span>
+            )}
+            {creator.averageRating !== null && creator.verifiedReviewCount > 0 ? (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800">
+                ★ {creator.averageRating.toFixed(1)}{" "}
+                <span className="font-normal text-amber-700">
+                  ({creator.verifiedReviewCount})
+                </span>
+              </span>
+            ) : null}
+          </div>
           <span className="text-xs font-medium text-slate-500">
             {creator.cityNameTr}
           </span>
@@ -89,6 +100,12 @@ export function CreatorCard({
               {PLATFORM_NAMES[p] || p}
             </span>
           ))}
+          {creator.portfolio.length > 0 ? (
+            <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+              {creator.portfolio.length}{" "}
+              {locale === "tr" ? "Örnek Çalışma" : "Portfolio"}
+            </span>
+          ) : null}
         </div>
 
         {/* 3 Clear Numbers */}
@@ -98,9 +115,11 @@ export function CreatorCard({
               {locale === "tr" ? "Takipçi" : "Followers"}
             </dt>
             <dd className="mt-0.5 text-sm font-bold text-slate-900">
-              {Intl.NumberFormat(locale === "tr" ? "tr-TR" : "en-US", {
-                notation: "compact",
-              }).format(creator.totalFollowers)}
+              {creator.totalFollowers > 0
+                ? Intl.NumberFormat(locale === "tr" ? "tr-TR" : "en-US", {
+                    notation: "compact",
+                  }).format(creator.totalFollowers)
+                : "—"}
             </dd>
           </div>
           <div>

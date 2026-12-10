@@ -12,6 +12,7 @@ import {
   TURKIYE_REGIONS,
 } from "@/lib/data/catalog";
 import {
+  getLiveCreatorReviews,
   getLiveCreatorServices,
   resolveLiveDiscoverySlug,
   searchLiveCreators,
@@ -201,7 +202,21 @@ export default async function DynamicSlugPage({
   // CASE A: INDIVIDUAL CREATOR PROFILE PAGE (/tr/influencer/kullanici-adi)
   if (resolved.kind === "CREATOR_PROFILE") {
     const creator = resolved.profile;
-    const services = await getLiveCreatorServices(creator.id);
+    const [services, reviews] = await Promise.all([
+      getLiveCreatorServices(creator.id),
+      getLiveCreatorReviews(creator.id),
+    ]);
+    const effectiveReviewCount = Math.max(
+      creator.verifiedReviewCount,
+      reviews.length
+    );
+    const effectiveAvgRating =
+      reviews.length > 0
+        ? Math.round(
+            (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) *
+              10
+          ) / 10
+        : creator.averageRating;
     const profileJsonLd = buildCreatorProfileJsonLd(creator, services, locale);
     const breadcrumbJsonLd = buildBreadcrumbJsonLd([
       { name: "InfluNex", path: `/${locale}` },
@@ -536,6 +551,69 @@ export default async function DynamicSlugPage({
                     ) : null}
                   </div>
                 </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {reviews.length > 0 ? (
+          <section className="mt-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-950">
+                  {locale === "tr"
+                    ? "Doğrulanmış Marka Değerlendirmeleri"
+                    : "Verified Brand Reviews"}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {locale === "tr"
+                    ? "Yalnızca InfluNex üzerinden ödemesi ve teslimi tamamlanmış gerçek siparişlerden oluşur."
+                    : "Submitted strictly by brands after completed escrow orders on InfluNex."}
+                </p>
+              </div>
+              {effectiveAvgRating !== null && effectiveAvgRating > 0 ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-extrabold text-amber-900">
+                  <span>★ {effectiveAvgRating.toFixed(1)}</span>
+                  <span className="text-amber-700">
+                    ({effectiveReviewCount}{" "}
+                    {locale === "tr" ? "değerlendirme" : "reviews"})
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+              {reviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold text-slate-900">
+                      {rev.brandName}
+                    </span>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                      {"★".repeat(Math.max(1, Math.min(5, Math.round(rev.rating))))}{" "}
+                      {rev.rating}.0
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                    {rev.comment}
+                  </p>
+                  <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span>
+                      {locale === "tr" ? "Doğrulanmış Sipariş" : "Verified Order"} •{" "}
+                      {rev.orderCode}
+                    </span>
+                    {rev.createdAt ? (
+                      <time dateTime={rev.createdAt}>
+                        {new Date(rev.createdAt).toLocaleDateString(
+                          locale === "tr" ? "tr-TR" : "en-US"
+                        )}
+                      </time>
+                    ) : null}
+                  </div>
+                </article>
               ))}
             </div>
           </section>

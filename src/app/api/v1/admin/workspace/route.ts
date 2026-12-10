@@ -119,6 +119,7 @@ const WorkspaceMutationSchema = z.object({
     "DELETE_ORDER",
     "UPSERT_CREATOR",
     "SET_CREATOR_LEADER",
+    "SET_CREATOR_SOCIAL_VERIFIED",
     "UPSERT_CREATOR_EMAIL",
     "UPSERT_CREATOR_PHONE",
     "DELETE_CREATOR",
@@ -133,6 +134,7 @@ const WorkspaceMutationSchema = z.object({
   creator: CreatorInputSchema.optional(),
   creatorId: z.string().min(3).max(128).optional(),
   isInfluencerLeader: z.boolean().optional(),
+  socialVerified: z.boolean().optional(),
   privateEmail: z.string().email().max(160).or(z.literal("")).optional(),
   privatePhone: z.string().trim().max(32).or(z.literal("")).optional(),
   campaign: CampaignInputSchema.optional(),
@@ -681,6 +683,43 @@ export async function POST(req: Request) {
       await audit("SET_CREATOR_LEADER", {
         creatorId: data.creatorId,
         isInfluencerLeader: data.isInfluencerLeader,
+      });
+      return NextResponse.json({ ok: true, creatorId: data.creatorId });
+    }
+
+    if (
+      data.action === "SET_CREATOR_SOCIAL_VERIFIED" &&
+      data.creatorId &&
+      typeof data.socialVerified === "boolean"
+    ) {
+      const profileRef = db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creatorId);
+      const existingSnap = await profileRef.get();
+      if (!existingSnap.exists) {
+        return NextResponse.json({ error: "CREATOR_NOT_FOUND" }, { status: 404 });
+      }
+      const existingData = (existingSnap.data() as Record<string, unknown>) || {};
+      const existingBadges =
+        existingData.verificationBadges &&
+        typeof existingData.verificationBadges === "object"
+          ? (existingData.verificationBadges as Record<string, unknown>)
+          : {};
+      await profileRef.set(
+        {
+          verificationBadges: {
+            ...existingBadges,
+            socialVerified: data.socialVerified,
+          },
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      invalidateLiveStoreCache();
+      await audit("SET_CREATOR_SOCIAL_VERIFIED", {
+        creatorId: data.creatorId,
+        socialVerified: data.socialVerified,
       });
       return NextResponse.json({ ok: true, creatorId: data.creatorId });
     }

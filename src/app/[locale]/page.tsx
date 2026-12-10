@@ -510,6 +510,108 @@ export default async function HomePage({
         </div>
       </section>
 
+      {/* 1C. CURATED PREPAID CAMPAIGN PACKS */}
+      <section className="border-b border-slate-200 bg-white py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                <Lock size={12} />
+                {locale === "tr"
+                  ? "Ön Ödemeli Güvenceli Paketler"
+                  : "Prepaid Protected Budget Packs"}
+              </span>
+              <h2 className="mt-2 text-xl font-black text-slate-950 sm:text-2xl">
+                {locale === "tr"
+                  ? "Markanız İçin Hazır Kampanya Başlangıç Paketleri"
+                  : "Ready-to-Launch Campaign Packs for Brands"}
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              {locale === "tr"
+                ? "Kullanılmayan bütçe markaya iade edilir • Giriş öncesi taslak hazırlanabilir"
+                : "Unused budget refunded to brand • Draft before signing in"}
+            </span>
+          </div>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[
+              {
+                title:
+                  locale === "tr"
+                    ? "3 Üreticili UGC Video Paketi"
+                    : "3-Creator UGC Video Pack",
+                badge: "UGC",
+                budget: "6.000 TL",
+                desc:
+                  locale === "tr"
+                    ? "3 farklı içerik üreticisinden reklam kullanım haklı dikey 9:16 ürün videosu."
+                    : "3 vertical 9:16 product videos from distinct creators with paid ads usage.",
+                href: `/${locale}/reklamveren/panel?preset=ugc-3&budgetTl=6000&funding=PREPAID&type=UGC`,
+              },
+              {
+                title:
+                  locale === "tr"
+                    ? "5 Influencer Lansman Dalgası"
+                    : "5-Creator Launch Wave",
+                badge: locale === "tr" ? "Çok Tercih Edilen" : "Popular",
+                budget: "15.000 TL",
+                desc:
+                  locale === "tr"
+                    ? "Tek bütçe havuzundan 5 üreticiye dağıtılan Reels & TikTok tanıtım kampanyası."
+                    : "Single prepaid budget distributed across 5 Reels & TikTok creators.",
+                href: `/${locale}/reklamveren/panel?preset=launch-5&budgetTl=15000&funding=PREPAID&type=PAID`,
+              },
+              {
+                title:
+                  locale === "tr"
+                    ? "Kendi Bütçeni Belirle"
+                    : "Custom Campaign Budget",
+                badge: locale === "tr" ? "Esnek Bütçe" : "Flexible",
+                budget: locale === "tr" ? "500 TL+" : "500 TRY+",
+                desc:
+                  locale === "tr"
+                    ? "Bütçeni ve kampanya tipini kendin seç, gelen teklifler arasından özgürce onayla."
+                    : "Pick your budget and campaign format, then approve matching proposals.",
+                href: `/${locale}/reklamveren/panel?preset=custom&funding=PREPAID`,
+              },
+            ].map((pack) => (
+              <Link
+                key={pack.title}
+                href={pack.href}
+                className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/60 p-5 transition hover:border-indigo-500 hover:bg-indigo-50/40"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 font-bold text-indigo-800">
+                      {pack.badge}
+                    </span>
+                    <strong className="text-base font-black text-slate-950">
+                      {pack.budget}
+                    </strong>
+                  </div>
+                  <h3 className="mt-2.5 text-base font-extrabold text-slate-900 group-hover:text-indigo-700">
+                    {pack.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    {pack.desc}
+                  </p>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-indigo-700">
+                  {locale === "tr"
+                    ? "Brief Hazırla & Başlat"
+                    : "Prepare Brief & Start"}
+                  <ArrowRight
+                    size={14}
+                    className="transition-transform group-hover:translate-x-0.5"
+                  />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* 2. FEATURED CREATOR PROFILES + SIMPLE SEARCH */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">

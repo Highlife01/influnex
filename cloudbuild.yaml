@@ -32,7 +32,7 @@ steps:
       - "--memory=512Mi"
       - "--concurrency=80"
       - "--min-instances=0"
-      - "--max-instances=10"
+      - "--max-instances=4"
       - "--update-env-vars=NODE_ENV=production,NEXT_PUBLIC_SITE_URL=${_NEXT_PUBLIC_SITE_URL},FIRESTORE_DATABASE_ID=influnex-db,NEXT_PUBLIC_FIRESTORE_DATABASE_ID=influnex-db,LEGAL_TERMS_APPROVED=true,INFLUNEX_SMTP_HOST=mail.kurumsaleposta.com,INFLUNEX_SMTP_PORT=465,INFLUNEX_SMTP_USER=info@influnex.com.tr,INFLUNEX_SMTP_ADMIN_USER=admin@influnex.com.tr"
       - "--update-secrets=INFLUNEX_SMTP_PASS=influnex-smtp-pass:latest"
       - "--quiet"

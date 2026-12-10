@@ -6,6 +6,7 @@ import {
   CampaignNotFoundError,
 } from "@/lib/campaigns/prepaidBudget";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { notifyMatchingCreatorsOfFundedCampaign } from "@/lib/email/campaignAlertEmail";
 import {
   OrderConflictError,
   OrderPersistenceError,
@@ -60,6 +61,17 @@ export async function POST(
 
     invalidateLiveStoreCache("influnex_campaigns");
 
+    const creatorAlerts =
+      parsed.data.action === "APPROVE_FUNDING" &&
+      campaign.fundingStatus === "FUNDED"
+        ? await notifyMatchingCreatorsOfFundedCampaign(campaign).catch(() => ({
+            attempted: 0,
+            sent: 0,
+            failed: 0,
+            skippedReason: "NOTIFICATION_ERROR",
+          }))
+        : undefined;
+
     await recordApiMutationAudit({
       endpoint: "/api/v1/campaigns/[id]/funding",
       actorUid: guard.actorUid,
@@ -73,7 +85,11 @@ export async function POST(
       },
     });
 
-    return NextResponse.json({ ok: true, campaign });
+    return NextResponse.json({
+      ok: true,
+      campaign,
+      ...(creatorAlerts ? { creatorAlerts } : {}),
+    });
   } catch (error) {
     if (error instanceof CampaignNotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 404 });

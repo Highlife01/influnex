@@ -283,6 +283,63 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (tabParam) setActiveTab(tabParam);
     const cmpParam = sp.get("campaignId");
     if (cmpParam) setSelectedCampaignId(cmpParam);
+
+    const preset = sp.get("preset");
+    const budgetParam = Number(sp.get("budgetTl") || 0);
+    const fundingParam = sp.get("funding");
+    const typeParam = sp.get("type") as CampaignType | null;
+    if (preset || budgetParam >= 500 || fundingParam === "PREPAID") {
+      if (fundingParam === "PREPAID") setAdvFundingModel("PREPAID");
+      if (typeParam && ["PAID", "UGC", "HYBRID", "PRODUCT", "AFFILIATE", "EXPERIENCE"].includes(typeParam)) {
+        setAdvCampaignType(typeParam);
+      }
+      if (Number.isFinite(budgetParam) && budgetParam >= 500 && budgetParam <= 5_000_000) {
+        setAdvBudgetTl(Math.round(budgetParam));
+      }
+      if (preset === "ugc-3") {
+        setAdvCampaignType("UGC");
+        setAdvFundingModel("PREPAID");
+        setAdvBudgetTl(6000);
+        setAdvBriefDesc((prev) =>
+          prev || "3 farklı UGC üreticisinden reklam kullanım haklı dikey 9:16 ürün deneyim videosu."
+        );
+      } else if (preset === "launch-5") {
+        setAdvCampaignType("PAID");
+        setAdvFundingModel("PREPAID");
+        setAdvBudgetTl(15000);
+        setAdvBriefDesc((prev) =>
+          prev || "5 içerik üreticisi ile eş zamanlı Instagram Reels / TikTok ürün lansman dalgası."
+        );
+      }
+      if (!tabParam && role === "ADVERTISER") {
+        setActiveTab("campaigns");
+      }
+    }
+
+    try {
+      const savedDraftRaw = window.sessionStorage.getItem(
+        "influnex_pending_adv_draft"
+      );
+      if (savedDraftRaw) {
+        const parsedDraft = JSON.parse(savedDraftRaw) as {
+          brandName?: string;
+          website?: string;
+          briefDesc?: string;
+          budgetTl?: number;
+        };
+        if (parsedDraft.brandName) setAdvBrandName(parsedDraft.brandName);
+        if (parsedDraft.website) setAdvWebsite(parsedDraft.website);
+        if (parsedDraft.briefDesc) setAdvBriefDesc(parsedDraft.briefDesc);
+        if (
+          typeof parsedDraft.budgetTl === "number" &&
+          parsedDraft.budgetTl >= 500
+        ) {
+          setAdvBudgetTl(parsedDraft.budgetTl);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     const srvId = sp.get("serviceId");
     if (srvId) {
       // Title and price come from the stored package: the amount in a link can be edited by anyone.
@@ -462,6 +519,18 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             typeof ownRawCreator.avatarUrl === "string"
               ? ownRawCreator.avatarUrl
               : activeUser.photoURL || "",
+          portfolio: Array.isArray(ownRawCreator.portfolio)
+            ? ownRawCreator.portfolio
+            : [],
+          socialVerified: Boolean(
+            (ownRawCreator as Record<string, unknown>).verificationBadges &&
+              typeof (ownRawCreator as Record<string, unknown>)
+                .verificationBadges === "object" &&
+              (
+                (ownRawCreator as Record<string, unknown>)
+                  .verificationBadges as Record<string, unknown>
+              ).socialVerified
+          ),
           isPublished: true,
         });
       } else {
@@ -692,6 +761,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             typeof p.avatarUrl === "string" && p.avatarUrl
               ? p.avatarUrl
               : activeUser.photoURL || "",
+          portfolio: Array.isArray(p.portfolio) ? p.portfolio : [],
+          socialVerified: Boolean(
+            p.verificationBadges &&
+              typeof p.verificationBadges === "object" &&
+              (p.verificationBadges as Record<string, unknown>).socialVerified
+          ),
           isPublished: p.status === "APPROVED",
         });
       } else {
@@ -928,6 +1003,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           if (isAdminAccount) {
             void syncRemoteWorkspace(nextUser);
           } else {
+            try {
+              window.sessionStorage.removeItem("influnex_pending_adv_draft");
+            } catch {
+              // ignore storage errors
+            }
             void syncUserFirestoreWorkspace(nextUser);
           }
         } catch {
@@ -966,6 +1046,54 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : "Google doğrulaması tamamlanamadı."
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleQuickGoogleRoleLogin(targetRole: "ADVERTISER" | "CREATOR") {
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      if (typeof window !== "undefined" && targetRole === "ADVERTISER") {
+        try {
+          window.sessionStorage.setItem(
+            "influnex_pending_adv_draft",
+            JSON.stringify({
+              brandName: advBrandName,
+              website: advWebsite,
+              briefDesc: advBriefDesc,
+              budgetTl: advBudgetTl,
+            })
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      const cred = await signInWithPopup(
+        getInfluNexAuth(),
+        getInfluNexGoogleProvider()
+      );
+      const idToken = await cred.user.getIdToken();
+      await fetch("/api/auth/profile", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+          "x-influnex-locale": locale,
+        },
+        body: JSON.stringify({
+          role: targetRole,
+          ...(targetRole === "ADVERTISER" && advBrandName.trim()
+            ? { displayName: advBrandName.trim() }
+            : {}),
+        }),
+      }).catch(() => null);
+      await cred.user.getIdToken(true);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : "Google girişi tamamlanamadı."
       );
     } finally {
       setAuthBusy(false);
@@ -1035,11 +1163,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           phone: normalizedPhone,
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
+          portfolio: ownCreatorProfile.portfolio || [],
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
         error?: string;
-        profile?: { avatarUrl?: string };
+        profile?: {
+          avatarUrl?: string;
+          portfolio?: CreatorProfileDraft["portfolio"];
+        };
       };
       if (!res.ok) {
         setProfileError(
@@ -1054,6 +1186,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         username: cleanUsername,
         phone: formatPhoneDisplay(normalizedPhone),
         avatarUrl: payload.profile?.avatarUrl || prev.avatarUrl,
+        portfolio: payload.profile?.portfolio || prev.portfolio,
         isPublished: true,
       }));
       setProfileNotice(
@@ -1426,6 +1559,26 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       prev.map((c) => (c.id === id ? { ...c, isLeader: !target.isLeader } : c))
     );
     pushLog("Influencer Lideri (👑) rozeti güncellendi.");
+  }
+
+  async function handleToggleCreatorSocialVerified(id: string) {
+    const target = adminCreators.find((c) => c.id === id);
+    if (!target) return;
+    const nextVerified = !target.socialVerified;
+    const result = await postAdminWorkspace({
+      action: "SET_CREATOR_SOCIAL_VERIFIED",
+      creatorId: id,
+      socialVerified: nextVerified,
+    });
+    if (!result.ok) return;
+    setAdminCreators((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, socialVerified: nextVerified } : c))
+    );
+    pushLog(
+      nextVerified
+        ? `${target.name} için Sosyal Hesap Doğrulandı rozeti açıldı.`
+        : `${target.name} için Sosyal Hesap Doğrulandı rozeti kaldırıldı.`
+    );
   }
 
   async function handleDeleteCreator(id: string) {
@@ -2701,6 +2854,121 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   if (role !== "ADMIN" && !user) {
+    if (role === "ADVERTISER") {
+      return (
+        <main className="mx-auto grid min-h-[75vh] max-w-2xl place-items-center px-4 py-10">
+          <div className="w-full rounded-3xl border border-indigo-200 bg-white p-7 shadow-xl sm:p-9">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-800">
+              <Sparkles size={13} />
+              30 Saniyede Ücretsiz Brief &amp; İş Birliği
+            </span>
+            <h1 className="mt-3 text-2xl font-black text-slate-950 sm:text-3xl">
+              Marka Talebinizi Hemen Hazırlayın
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Bilgilerinizi şimdiden yazın; tek tıkla Google hesabınızla bağlandığınız anda taslağınız kaybolmadan doğrudan ödeme ve teklif paneline aktarılır.
+            </p>
+
+            {selectedServiceDraft ? (
+              <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+                <p className="font-bold text-emerald-900">
+                  Seçilen Paket: @{selectedServiceDraft.creatorUsername}
+                </p>
+                <p className="mt-0.5 text-sm font-black text-slate-950">
+                  {selectedServiceDraft.serviceTitle} —{" "}
+                  {selectedServiceDraft.priceTl.toLocaleString("tr-TR")} TL
+                </p>
+              </div>
+            ) : advFundingModel === "PREPAID" && advBriefDesc ? (
+              <div className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs">
+                <p className="font-bold text-indigo-900">
+                  Seçilen Hazır Bütçe Paketi ({advBudgetTl.toLocaleString("tr-TR")} TL)
+                </p>
+                <p className="mt-0.5 text-slate-700">{advBriefDesc}</p>
+              </div>
+            ) : null}
+
+            <div className="mt-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-800">
+                  Marka / İşletme Adı
+                </label>
+                <input
+                  type="text"
+                  value={advBrandName}
+                  onChange={(e) => setAdvBrandName(e.target.value)}
+                  placeholder="Örn: Parfüm Evi / Anadolu Kozmetik"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-800">
+                  Web Sitesi veya Instagram (Opsiyonel)
+                </label>
+                <input
+                  type="text"
+                  value={advWebsite}
+                  onChange={(e) => setAdvWebsite(e.target.value)}
+                  placeholder="https://markaniz.com"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              {!selectedServiceDraft ? (
+                <div>
+                  <label className="block font-bold text-slate-800">
+                    Kısa Brief / Hedefiniz
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={advBriefDesc}
+                    onChange={(e) => setAdvBriefDesc(e.target.value)}
+                    placeholder="Örn: Yeni parfüm lansmanımız için 9:16 ürün deneyim Reels videoları arıyoruz."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {authError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-800"
+              >
+                {authError}
+              </p>
+            ) : null}
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void handleQuickGoogleRoleLogin("ADVERTISER")}
+                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-black text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {authBusy
+                  ? "Bağlanılıyor..."
+                  : "Google ile Tek Tıkla Bağlan & Devam Et →"}
+              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                <Link
+                  href={`/${locale}/giris`}
+                  className="font-bold text-slate-600 hover:text-indigo-700"
+                >
+                  E-posta / Şifre ile Giriş Yap →
+                </Link>
+                <Link
+                  href={`/${locale}/kayit?role=ADVERTISER`}
+                  className="font-bold text-indigo-700 hover:underline"
+                >
+                  Ücretsiz Marka Hesabı Aç
+                </Link>
+              </div>
+            </div>
+          </div>
+        </main>
+      );
+    }
+
     return (
       <main className="mx-auto grid min-h-[70vh] max-w-xl place-items-center px-4 py-12">
         <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl">
@@ -2708,9 +2976,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             <Lock size={24} />
           </div>
           <h1 className="mt-4 text-2xl font-black text-slate-950">
-            {role === "CREATOR"
-              ? "Yayıncı Paneline Erişmek İçin Giriş Yapın"
-              : "Reklamveren Paneline Erişmek İçin Giriş Yapın"}
+            Yayıncı Paneline Erişmek İçin Giriş Yapın
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Profilinizi yönetmek, hizmet paketi eklemek ve siparişlerinizi takip
@@ -2718,15 +2984,23 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             oluşturun.
           </p>
           <div className="mt-6 flex flex-col gap-3">
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleQuickGoogleRoleLogin("CREATOR")}
+              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-600 px-5 text-sm font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {authBusy ? "Bağlanılıyor..." : "Google ile Tek Tıkla Giriş Yap →"}
+            </button>
             <Link
               href={`/${locale}/giris`}
-              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-black text-white shadow-sm hover:bg-indigo-700"
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
             >
-              Hesabıma Giriş Yap →
+              E-posta ile Giriş Yap
             </Link>
             <Link
               href={`/${locale}/kayit?role=${role}`}
-              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="text-xs font-bold text-indigo-700 hover:underline"
             >
               Ücretsiz Hesap Oluştur
             </Link>
@@ -3694,6 +3968,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     onUpdatePhone={handleUpdateCreatorPhone}
                     onSavePhone={handleSaveCreatorPhone}
                     onToggleLeader={handleToggleCreatorLeader}
+                    onToggleSocialVerified={handleToggleCreatorSocialVerified}
                     onDeleteCreator={handleDeleteCreator}
                   />
                 )}

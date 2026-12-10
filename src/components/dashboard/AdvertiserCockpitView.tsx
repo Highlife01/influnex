@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
+import { OrderCommunicationBox } from "./OrderCommunicationBox";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import {
   CAMPAIGN_TYPES,
@@ -1463,6 +1464,8 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                       </code>
                     </p>
                   )}
+
+                  <OrderCommunicationBox order={ord} viewerRole="ADVERTISER" />
                 </div>
               );
             })}
