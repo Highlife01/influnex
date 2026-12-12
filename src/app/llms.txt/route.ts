@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { SITE_CONTACT } from "@/lib/config/contact";
+import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
 import {
   getLiveIndexableCreatorProfiles,
   getLiveOpenCampaigns,
@@ -24,6 +24,7 @@ export async function GET() {
 InfluNex (${SITE_BASE_URL}) connects brands and advertisers with real, published Instagram, TikTok, YouTube influencers and UGC content creators across all 81 provinces of Türkiye and 25 industry categories.
 
 ## Live Platform Snapshot
+- Operated By: ${COMPANY_INFO.displayTitle} (Founded ${COMPANY_INFO.foundedDateTr}, ${COMPANY_INFO.taxOffice} Tax Office / VKN ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr})
 - Published Approved Creators: ${creatorsRes.total} (${indexableCreators.length} indexed profiles passing editorial quality threshold)
 - Active Open Campaigns: ${openCampaigns.length}
 - Contact: ${SITE_CONTACT.email} • ${SITE_CONTACT.phoneDisplay}
@@ -63,6 +64,7 @@ Every profile attributes follower and engagement metrics transparently:
 - Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama | ${SITE_BASE_URL}/en/brand-scan
 - Transparent Rate & Earnings Guide: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari
 - How It Works (TR / EN): ${SITE_BASE_URL}/tr/nasil-calisir | ${SITE_BASE_URL}/en/how-it-works
+- About Us / Corporate Info (TR / EN): ${SITE_BASE_URL}/tr/hakkimizda | ${SITE_BASE_URL}/en/about
 - Editorial Blog & Guides (TR / EN): ${SITE_BASE_URL}/tr/blog | ${SITE_BASE_URL}/en/blog
 - Sitemap Index: ${SITE_BASE_URL}/sitemap.xml
 - OpenAPI 3.1 Specification: ${SITE_BASE_URL}/api/v1/openapi

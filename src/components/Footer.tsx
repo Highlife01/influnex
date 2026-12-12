@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BookOpen, BriefcaseBusiness, LogIn, Search, Workflow } from "lucide-react";
 import type { SupportedLocale } from "@/lib/types/domain";
-import { SITE_CONTACT } from "@/lib/config/contact";
+import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { LEGAL_DOCUMENTS } from "@/lib/data/blogAndLegal";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
@@ -40,6 +40,31 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               {locale === "tr"
                 ? "Markaları doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileriyle buluşturan yeni nesil dijital reklam pazaryeri."
                 : "Next-generation digital advertising marketplace connecting brands with verified Instagram, TikTok, YouTube influencers and UGC creators."}
+            </p>
+            <p className="mt-2.5 max-w-sm text-xs leading-relaxed text-slate-700">
+              {locale === "tr" ? (
+                <>
+                  InfluNex,{" "}
+                  <Link
+                    href={localizedPath(locale, "about")}
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    {COMPANY_INFO.displayTitle}
+                  </Link>{" "}
+                  kuruluşudur.
+                </>
+              ) : (
+                <>
+                  InfluNex is operated by{" "}
+                  <Link
+                    href={localizedPath(locale, "about")}
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    {COMPANY_INFO.displayTitle}
+                  </Link>
+                  .
+                </>
+              )}
             </p>
             <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-500">
               <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium">
@@ -113,6 +138,14 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <ul className="mt-3 space-y-2 text-sm">
               <li>
                 <Link
+                  href={localizedPath(locale, "about")}
+                  className="font-semibold text-slate-900 hover:text-indigo-600"
+                >
+                  {t.nav.about}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href={localizedPath(locale, "howItWorks")}
                   className="hover:text-indigo-600"
                 >
@@ -145,9 +178,16 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
           <p>
-            © 2026 InfluNex — Global Influencer & UGC Marketplace. {locale === "tr" ? "Tüm hakları saklıdır." : "All rights reserved."}
+            © 2026 InfluNex — {COMPANY_INFO.displayTitle}{" "}
+            {locale === "tr" ? "kuruluşudur. Tüm hakları saklıdır." : "All rights reserved."}
           </p>
           <div className="flex flex-wrap gap-4">
+            <Link
+              href={localizedPath(locale, "about")}
+              className="font-medium hover:text-indigo-600"
+            >
+              {t.nav.about}
+            </Link>
             <a
               href={SITE_CONTACT.telHref}
               className="font-medium hover:text-indigo-600"

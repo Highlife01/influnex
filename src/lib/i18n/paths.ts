@@ -15,6 +15,7 @@ const PUBLIC_PATHS = {
     admin: "/tr/admin",
     legal: "/tr/hukuki",
     services: "/tr/hizmetler",
+    about: "/tr/hakkimizda",
   },
   en: {
     creators: "/en/creators",
@@ -30,6 +31,7 @@ const PUBLIC_PATHS = {
     admin: "/en/admin",
     legal: "/en/hukuki",
     services: "/en/hizmetler",
+    about: "/en/about",
   },
 } as const satisfies Record<SupportedLocale, Record<string, string>>;
 

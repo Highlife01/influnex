@@ -10,7 +10,7 @@ import type {
   PublicCreatorProfile,
   SupportedLocale,
 } from "../types/domain";
-import { SITE_CONTACT } from "../config/contact";
+import { COMPANY_INFO, SITE_CONTACT } from "../config/contact";
 import { resolveCreatorSocialLinks } from "../social/creatorSocialLinks";
 import { getCategoryNameBySlug, SITE_BASE_URL } from "./routeRegistry";
 
@@ -42,9 +42,19 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
         "@type": "Organization",
         "@id": `${SITE_BASE_URL}/#organization`,
         name: "InfluNex",
+        legalName: COMPANY_INFO.legalTitle,
+        taxID: COMPANY_INFO.taxNumber,
+        foundingDate: COMPANY_INFO.foundedDateIso,
         url: SITE_BASE_URL,
         logo: `${SITE_BASE_URL}/logo.png`,
         telephone: SITE_CONTACT.phoneE164,
+        address: {
+          "@type": "PostalAddress",
+          streetAddress: COMPANY_INFO.streetAddress,
+          addressLocality: COMPANY_INFO.district,
+          addressRegion: COMPANY_INFO.city,
+          addressCountry: COMPANY_INFO.country,
+        },
         contactPoint: {
           "@type": "ContactPoint",
           telephone: SITE_CONTACT.phoneE164,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
 import { EDITORIAL_BLOG_POSTS, LEGAL_DOCUMENTS } from "@/lib/data/blogAndLegal";
 import {
   INITIAL_CATEGORIES,
@@ -86,6 +87,8 @@ export async function GET() {
 > Canonical Origin: ${SITE_BASE_URL}
 > Summary Index: ${SITE_BASE_URL}/llms.txt
 > Architecture: Bilingual (Turkish & English) Influencer + UGC Marketplace in Türkiye
+> Operated By: ${COMPANY_INFO.displayTitle} (VKN: ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr}, Tel: ${SITE_CONTACT.phoneDisplay})
+> About Pages: ${SITE_BASE_URL}/tr/hakkimizda | ${SITE_BASE_URL}/en/about
 
 ## 1. Platform Rules, Pricing & Protection
 - **Free Membership & Briefs**: Both creators and advertisers register and publish briefs/proposals at zero fixed cost.

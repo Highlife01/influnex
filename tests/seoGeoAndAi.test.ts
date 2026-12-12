@@ -19,7 +19,7 @@ import { GET as getCreatorAvatar } from "@/app/creator-avatar/[username]/route";
 import { POST as postFirmanexWebhook } from "@/app/api/v1/firmanex/webhook/route";
 import { metadata as panelMetadata } from "@/app/[locale]/panel/layout";
 import { generateMetadata as generateLegalMetadata } from "@/app/[locale]/hukuki/[slug]/page";
-import { SITE_CONTACT } from "@/lib/config/contact";
+import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
 import {
   generateAiCampaignDraft,
   recommendCreatorsFromNaturalLanguage,
@@ -217,12 +217,27 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
     expect(SITE_CONTACT.phoneDigits).toBe("05514549432");
     expect(SITE_CONTACT.whatsappUrl).toContain("https://wa.me/905514549432");
     expect(orgGraph["@graph"][0]).toMatchObject({
+      legalName: COMPANY_INFO.legalTitle,
+      taxID: "7290579568",
+      foundingDate: "2016-03-28",
       telephone: "+905514549432",
       contactPoint: {
         telephone: "+905514549432",
         email: "info@influnex.com.tr",
       },
     });
+    expect(COMPANY_INFO.displayTitle).toContain("Peteks");
+    const aboutAlternates = buildHreflangAlternates(
+      "/tr/hakkimizda",
+      "/en/about",
+      "tr"
+    );
+    expect(aboutAlternates.canonical).toBe(
+      "https://www.influnex.com.tr/tr/hakkimizda"
+    );
+    expect(aboutAlternates.languages.en).toBe(
+      "https://www.influnex.com.tr/en/about"
+    );
 
     const creator = marketplaceStore.resolveCreatorByUsername("emre-toros-oto");
     expect(creator.type).toBe("FOUND");
@@ -477,16 +492,28 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
 
     const llmsText = await (await getLlmsTxt()).text();
     expect(llmsText).toContain("/llms-full.txt");
+    expect(llmsText).toContain("Peteks");
+    expect(llmsText).toContain("/tr/hakkimizda");
     expect(llmsText).toContain("Published Approved Creators: 1");
     expect(llmsText).toContain("Active Open Campaigns: 1");
     expect(llmsText).toContain("5 Supported Collaboration Models");
 
     const llmsFullText = await (await getLlmsFullTxt()).text();
     expect(llmsFullText).toContain("Complete Public GEO Knowledge Document");
+    expect(llmsFullText).toContain("Peteks");
     expect(llmsFullText).toContain("@cihaztv");
     expect(llmsFullText).toContain("Teknoloji Lansman Kampanyası");
     expect(llmsFullText).not.toContain("+905514549432");
     expect(llmsFullText).not.toContain("gizli@cihaztv.com");
+
+    const pagesXml = await (
+      await getSubSitemap(
+        new Request("https://www.influnex.com.tr/sitemaps/pages.xml"),
+        { params: Promise.resolve({ type: "pages.xml" }) }
+      )
+    ).text();
+    expect(pagesXml).toContain("https://www.influnex.com.tr/tr/hakkimizda");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/en/about");
 
     const profilesXml = await (
       await getSubSitemap(

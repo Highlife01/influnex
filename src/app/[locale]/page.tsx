@@ -95,6 +95,11 @@ const HOME_FAQS = {
       answer:
         "Influencer, hazırladığı içeriği kendi sosyal medya hesabında takipçileriyle paylaşır. UGC içerik üreticisi ise videoyu kendi hesabında paylaşmak zorunda olmadan doğrudan markanın kendi reklamlarında ve sayfasında kullanması için üretir.",
     },
+    {
+      question: "InfluNex hangi şirketin kuruluşudur?",
+      answer:
+        "InfluNex, 28 Mart 2016'da kurulan Peteks Moda Tasarım Tekstil İnşaat Sanayi ve Ticaret Ltd. Şti. (Yüreğir Vergi Dairesi, VKN: 7290579568, Adana) kuruluşudur.",
+    },
   ],
   en: [
     {
@@ -116,6 +121,11 @@ const HOME_FAQS = {
       question: "What is the difference between a UGC creator and an influencer?",
       answer:
         "Influencers publish content on their own social media accounts. UGC creators produce videos for the brand to use on the brand's own channels and ads.",
+    },
+    {
+      question: "Which company operates InfluNex?",
+      answer:
+        "InfluNex is operated by Peteks Moda Tasarım Tekstil İnşaat Sanayi ve Ticaret Ltd. Şti., established in March 2016 in Adana, Türkiye (Yüreğir Tax Office, VKN: 7290579568).",
     },
   ],
 };

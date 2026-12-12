@@ -7,6 +7,8 @@
  *   and KVKK data controller, retention periods, recipient groups, and application channels).
  */
 
+import { COMPANY_INFO } from "@/lib/config/contact";
+
 export interface EditorialBlogPost {
   id: string;
   slug: string;
@@ -219,7 +221,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentRecord[] = [
     sectionsTr: [
       {
         heading: "1. Taraflar, Platformun Hukuki Niteliği ve Sorumluluk Sınırı",
-        body: "InfluNex, reklamverenler (Marka/İşletme) ile içerik üreticilerini (Influencer/UGC Üreticisi) bir araya getiren dijital bir pazaryeri altyapısıdır. Şirket unvanı ve MERSİS kaydı canlı ticari aktivasyon öncesinde ilgili ortam değişkenleriyle yürürlüğe girer. Platform, üretilen içeriğin editoryal görüşlerinden veya üçüncü taraf platform (Instagram, TikTok, YouTube) algoritma değişikliklerinden sorumlu tutulamaz.",
+        body: `InfluNex, reklamverenler (Marka/İşletme) ile içerik üreticilerini (Influencer/UGC Üreticisi) bir araya getiren ve ${COMPANY_INFO.displayTitle} (${COMPANY_INFO.taxOffice} Vergi Dairesi, VKN: ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr}) bünyesinde faaliyet gösteren dijital bir pazaryeri altyapısıdır. Platform, üretilen içeriğin editoryal görüşlerinden veya üçüncü taraf platform (Instagram, TikTok, YouTube) algoritma değişikliklerinden sorumlu tutulamaz.`,
       },
       {
         heading: "2. Yaş Sınırı (18+) ve Hesap Doğrulama",
@@ -271,7 +273,7 @@ export const LEGAL_DOCUMENTS: LegalDocumentRecord[] = [
     sectionsTr: [
       {
         heading: "1. Veri Sorumlusu ve İşleme Amaçları",
-        body: "Kişisel verileriniz 6698 sayılı Kişisel Verilerin Korunması Kanunu Madde 5/2 (c) sözleşmenin kurulması ve ifası ile (ç) hukuki yükümlülüğün yerine getirilmesi hukuki sebeplerine dayanılarak; üyelik, sipariş takibi, faturalandırma ve denetim izi oluşturulması amacıyla işlenmektedir.",
+        body: `Veri sorumlusu sıfatıyla ${COMPANY_INFO.displayTitle} (InfluNex) tarafından işlenen kişisel verileriniz, 6698 sayılı Kişisel Verilerin Korunması Kanunu Madde 5/2 (c) sözleşmenin kurulması ve ifası ile (ç) hukuki yükümlülüğün yerine getirilmesi hukuki sebeplerine dayanılarak; üyelik, sipariş takibi, faturalandırma ve denetim izi oluşturulması amacıyla işlenmektedir.`,
       },
       {
         heading: "2. Aktarım Alıcı Grupları",

@@ -87,6 +87,12 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               <Link className={mobileLinkClass} href={brandScanHref}>
                 {locale === "tr" ? "Ücretsiz Marka Taraması" : "Free Brand Scan"}
               </Link>
+              <Link
+                className={mobileLinkClass}
+                href={localizedPath(locale, "about")}
+              >
+                {t.nav.about}
+              </Link>
               <Link className={mobileLinkClass} href={dashboardHref}>
                 {t.nav.dashboard}
               </Link>
