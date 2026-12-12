@@ -13,6 +13,7 @@ interface TlAmountInputProps {
   value: number;
   onChange: (valueTl: number) => void;
   required?: boolean;
+  disabled?: boolean;
   placeholder?: string;
   className?: string;
 }
@@ -41,6 +42,7 @@ export function TlAmountInput(props: TlAmountInputProps) {
       enterKeyHint="done"
       maxLength={14}
       required={props.required}
+      disabled={props.disabled}
       placeholder={props.placeholder}
       value={draft}
       onFocus={() => {

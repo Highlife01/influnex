@@ -422,6 +422,12 @@ function normalizeCampaignRecord(
     rawFundingStatus === "CANCELLED"
       ? rawFundingStatus
       : undefined;
+  const distributionMode =
+    raw.distributionMode === "FOLLOWER_POOL"
+      ? "FOLLOWER_POOL"
+      : raw.distributionMode === "MANUAL_PROPOSALS"
+        ? "MANUAL_PROPOSALS"
+        : undefined;
 
   return {
     id,
@@ -431,6 +437,13 @@ function normalizeCampaignRecord(
       : {}),
     advertiserId: String(raw.advertiserId || "admin_influnex"),
     campaignType,
+    ...(distributionMode ? { distributionMode } : {}),
+    ...(typeof raw.poolUgcAddonMinorUnits === "number"
+      ? { poolUgcAddonMinorUnits: raw.poolUgcAddonMinorUnits }
+      : {}),
+    ...(typeof raw.poolMaxCreatorSharePercent === "number"
+      ? { poolMaxCreatorSharePercent: raw.poolMaxCreatorSharePercent }
+      : {}),
     ...(fundingModel ? { fundingModel } : {}),
     ...(fundingStatus ? { fundingStatus } : {}),
     ...(typeof raw.fundedAmountMinorUnits === "number"

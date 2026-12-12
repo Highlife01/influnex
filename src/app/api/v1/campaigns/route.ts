@@ -100,12 +100,20 @@ export async function POST(req: Request) {
     const fundingInit = resolveInitialCampaignFunding({
       campaignType: parsed.data.campaignType,
       requestedFundingModel: parsed.data.fundingModel,
+      requestedDistributionMode: parsed.data.distributionMode,
     });
     const campaignCode =
       fundingInit.fundingModel === "PREPAID"
         ? await allocateNextCampaignCode()
         : undefined;
-    const { fundingModel: _reqModel, ...campaignFields } = parsed.data;
+    const {
+      fundingModel: _reqModel,
+      distributionMode: _reqDistMode,
+      poolUgcAddonMinorUnits,
+      poolMaxCreatorSharePercent,
+      ...campaignFields
+    } = parsed.data;
+    const isPool = fundingInit.distributionMode === "FOLLOWER_POOL";
     const now = new Date().toISOString();
 
     const created: CampaignRecord = {
@@ -113,6 +121,17 @@ export async function POST(req: Request) {
       ...(campaignCode ? { campaignCode } : {}),
       ...campaignFields,
       ...fundingInit,
+      ...(isPool && typeof poolUgcAddonMinorUnits === "number"
+        ? { poolUgcAddonMinorUnits }
+        : {}),
+      ...(isPool
+        ? {
+            poolMaxCreatorSharePercent:
+              typeof poolMaxCreatorSharePercent === "number"
+                ? poolMaxCreatorSharePercent
+                : 25,
+          }
+        : {}),
       tenantId: INFLUNEX_TENANT_ID,
       proposalsCount: 0,
       createdAt: now,

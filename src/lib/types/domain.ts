@@ -247,6 +247,8 @@ export type CampaignFundingModel =
   | "POSTPAID_PER_ORDER"
   | "NON_CASH_BARTER";
 
+export type CampaignDistributionMode = "MANUAL_PROPOSALS" | "FOLLOWER_POOL";
+
 export type CampaignFundingStatus =
   | "PAYMENT_PENDING"
   | "PAYMENT_REVIEW"
@@ -265,6 +267,11 @@ export interface CampaignRecord {
   campaignCode?: string;
   advertiserId: string;
   campaignType?: CampaignType;
+  distributionMode?: CampaignDistributionMode;
+  /** Fixed gross bonus per participant shooting UGC inside FOLLOWER_POOL (kuruş). */
+  poolUgcAddonMinorUnits?: number;
+  /** Maximum percentage (15-100) of the reach pool any single creator may receive. */
+  poolMaxCreatorSharePercent?: number;
   productDetails?: string;
   affiliateCommissionPercent?: number;
   title: string;

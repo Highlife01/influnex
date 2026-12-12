@@ -63,7 +63,7 @@ export function mapOrderStatusToAdminLedgerState(
   }
 }
 
-function stripUndefinedDeep<T>(value: T): T {
+export function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
   }
@@ -79,7 +79,7 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-function buildOrderFirestorePayload(order: OrderRecord): Record<string, unknown> {
+export function buildOrderFirestorePayload(order: OrderRecord): Record<string, unknown> {
   const grossTl = Math.round(order.snapshot.grossAmountMinorUnits / 100);
   const ledgerState = mapOrderStatusToAdminLedgerState(order.status);
 
@@ -97,18 +97,22 @@ function buildOrderFirestorePayload(order: OrderRecord): Record<string, unknown>
   });
 }
 
-function sanitizeDocId(raw: string): string {
+export function sanitizeOrderDocId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
 }
 
-async function allocateSequentialCode(params: {
+const sanitizeDocId = sanitizeOrderDocId;
+
+async function allocateSequentialCodeBatch(params: {
   counterDocId: string;
   collectionName: string;
   codeField: string;
   codePrefix: string;
   year: number;
-  fallback: () => string;
-}): Promise<string> {
+  count: number;
+  fallback: (indexOffset: number) => string;
+}): Promise<string[]> {
+  const safeCount = Math.max(1, Math.floor(params.count));
   let db: ReturnType<typeof getInfluNexAdminServices>["firestore"];
   try {
     db = getInfluNexAdminServices().firestore;
@@ -119,7 +123,7 @@ async function allocateSequentialCode(params: {
     typeof db?.collection !== "function" ||
     typeof db?.runTransaction !== "function"
   ) {
-    return params.fallback();
+    return Array.from({ length: safeCount }, (_, idx) => params.fallback(idx));
   }
 
   try {
@@ -140,7 +144,7 @@ async function allocateSequentialCode(params: {
       }
     }
 
-    const nextSeq = await db.runTransaction(async (tx) => {
+    const startSeq = await db.runTransaction(async (tx) => {
       const snap = await tx.get(counterRef);
       const data = snap.exists
         ? (snap.data() as { seq?: unknown } | undefined)
@@ -149,24 +153,46 @@ async function allocateSequentialCode(params: {
         typeof data?.seq === "number" && Number.isFinite(data.seq)
           ? data.seq
           : 0;
-      const next = Math.max(currentSeq, seedMax) + 1;
+      const start = Math.max(currentSeq, seedMax) + 1;
+      const end = start + safeCount - 1;
       tx.set(
         counterRef,
         {
           tenantId: INFLUNEX_TENANT_ID,
           year: params.year,
-          seq: next,
+          seq: end,
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       );
-      return next;
+      return start;
     });
 
-    return `${prefix}${String(nextSeq).padStart(6, "0")}`;
+    return Array.from({ length: safeCount }, (_, idx) =>
+      `${prefix}${String(startSeq + idx).padStart(6, "0")}`
+    );
   } catch (error) {
     throw new OrderPersistenceError(error);
   }
+}
+
+/**
+ * Allocates `count` collision-free sequential order codes (`INF-YYYY-XXXXXX`)
+ * in one Firestore counter transaction.
+ */
+export async function allocateNextOrderCodeBatch(
+  count: number,
+  year = new Date().getFullYear()
+): Promise<string[]> {
+  return allocateSequentialCodeBatch({
+    counterDocId: `orders_${year}`,
+    collectionName: "influnex_orders",
+    codeField: "orderCode",
+    codePrefix: "INF",
+    year,
+    count,
+    fallback: () => globalOrderEngine.generateOrderCode(year),
+  });
 }
 
 /**
@@ -176,14 +202,8 @@ async function allocateSequentialCode(params: {
 export async function allocateNextOrderCode(
   year = new Date().getFullYear()
 ): Promise<string> {
-  return allocateSequentialCode({
-    counterDocId: `orders_${year}`,
-    collectionName: "influnex_orders",
-    codeField: "orderCode",
-    codePrefix: "INF",
-    year,
-    fallback: () => globalOrderEngine.generateOrderCode(year),
-  });
+  const [code] = await allocateNextOrderCodeBatch(1, year);
+  return code!;
 }
 
 let inMemoryCampaignSeq = 0;
@@ -195,17 +215,19 @@ let inMemoryCampaignSeq = 0;
 export async function allocateNextCampaignCode(
   year = new Date().getFullYear()
 ): Promise<string> {
-  return allocateSequentialCode({
+  const [code] = await allocateSequentialCodeBatch({
     counterDocId: `campaigns_${year}`,
     collectionName: "influnex_campaigns",
     codeField: "campaignCode",
     codePrefix: "CMP",
     year,
+    count: 1,
     fallback: () => {
       inMemoryCampaignSeq += 1;
       return `CMP-${year}-${String(inMemoryCampaignSeq).padStart(6, "0")}`;
     },
   });
+  return code!;
 }
 
 export async function loadOrderFromFirestore(

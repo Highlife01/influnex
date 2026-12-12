@@ -9,6 +9,7 @@ import {
   OrderPersistenceError,
 } from "@/lib/orders/repository";
 import type {
+  CampaignDistributionMode,
   CampaignFundingModel,
   CampaignRecord,
   CampaignType,
@@ -66,8 +67,10 @@ export function isNonCashCampaignType(campaignType?: CampaignType): boolean {
 export function resolveInitialCampaignFunding(params: {
   campaignType?: CampaignType;
   requestedFundingModel?: "PREPAID" | "POSTPAID_PER_ORDER";
+  requestedDistributionMode?: CampaignDistributionMode;
 }): {
   fundingModel: CampaignFundingModel;
+  distributionMode: CampaignDistributionMode;
   status: CampaignRecord["status"];
   fundingStatus?: CampaignRecord["fundingStatus"];
   fundedAmountMinorUnits?: number;
@@ -75,21 +78,30 @@ export function resolveInitialCampaignFunding(params: {
   remainingAmountMinorUnits?: number;
   refundedAmountMinorUnits?: number;
 } {
+  const wantPool = params.requestedDistributionMode === "FOLLOWER_POOL";
   if (isNonCashCampaignType(params.campaignType)) {
-    if (params.requestedFundingModel === "PREPAID") {
+    if (params.requestedFundingModel === "PREPAID" || wantPool) {
       throw new CampaignFundingValidationError(
-        "Ürün veya deneyim takaslı kampanyalarda ön ödemeli nakit havale akışı kullanılmaz."
+        "Ürün veya deneyim takaslı kampanyalarda ön ödemeli nakit havale veya bütçe havuzu dağıtımı kullanılmaz."
       );
     }
     return {
       fundingModel: "NON_CASH_BARTER",
+      distributionMode: "MANUAL_PROPOSALS",
       status: "OPEN",
     };
+  }
+
+  if (wantPool && params.requestedFundingModel !== "PREPAID") {
+    throw new CampaignFundingValidationError(
+      "Takipçi sayısına göre bütçe dağıtımı yalnızca Ön Ödemeli Garantili Bütçe (PREPAID) modelinde kullanılabilir."
+    );
   }
 
   if (params.requestedFundingModel === "PREPAID") {
     return {
       fundingModel: "PREPAID",
+      distributionMode: wantPool ? "FOLLOWER_POOL" : "MANUAL_PROPOSALS",
       fundingStatus: "PAYMENT_PENDING",
       status: "IN_REVIEW",
       fundedAmountMinorUnits: 0,
@@ -101,6 +113,7 @@ export function resolveInitialCampaignFunding(params: {
 
   return {
     fundingModel: "POSTPAID_PER_ORDER",
+    distributionMode: "MANUAL_PROPOSALS",
     status: "OPEN",
   };
 }
@@ -221,6 +234,7 @@ export async function applyCampaignFundingAction(params: {
       const next: CampaignRecord = {
         ...cmp,
         fundingModel: "POSTPAID_PER_ORDER",
+        distributionMode: "MANUAL_PROPOSALS",
         fundingStatus: "CANCELLED",
         status: "OPEN",
         updatedAt: now,

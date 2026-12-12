@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CampaignType, OrderStatus } from "@/lib/types/domain";
+import type {
+  CampaignDistributionMode,
+  CampaignType,
+  OrderStatus,
+} from "@/lib/types/domain";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -55,6 +59,7 @@ import { formatMinorUnits } from "@/lib/finance/commission";
 import {
   isIncompleteThousandsDraft,
   MIN_CAMPAIGN_BUDGET_TL,
+  MIN_LISTING_PRICE_TL,
   parseTlAmountInput,
   tlAmountError,
 } from "@/lib/finance/tlAmountInput";
@@ -75,6 +80,7 @@ import {
   AdvertiserCockpitView,
   type SelectedServiceOrderDraft,
 } from "./AdvertiserCockpitView";
+import type { DistributePoolPayload } from "./FollowerPoolDistributor";
 import {
   type CreatorProfileDraft,
   CreatorStudioView,
@@ -226,6 +232,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [advFundingModel, setAdvFundingModel] = useState<
     "PREPAID" | "POSTPAID_PER_ORDER"
   >("PREPAID");
+  const [advDistributionMode, setAdvDistributionMode] =
+    useState<CampaignDistributionMode>("MANUAL_PROPOSALS");
+  const [advPoolUgcEnabled, setAdvPoolUgcEnabled] = useState<boolean>(true);
+  const [advPoolUgcAddonTl, setAdvPoolUgcAddonTl] = useState<number>(1500);
+  const [advPoolMaxSharePercent, setAdvPoolMaxSharePercent] =
+    useState<number>(25);
   const [bankDetails, setBankDetails] =
     useState<BankTransferDetailsInfo | null>(null);
   const [creatorPayoutsMap, setCreatorPayoutsMap] = useState<
@@ -869,15 +881,26 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           setBankDetails((await bankRes.json()) as BankTransferDetailsInfo);
         }
         if (role === "ADVERTISER") {
-          const mineRes = await fetch("/api/v1/campaigns?mine=true", {
-            headers: { Authorization: `Bearer ${idToken}` },
-          }).catch(() => null);
+          const [mineRes, creatorsRes] = await Promise.all([
+            fetch("/api/v1/campaigns?mine=true", {
+              headers: { Authorization: `Bearer ${idToken}` },
+            }).catch(() => null),
+            fetch("/api/v1/creators").catch(() => null),
+          ]);
           if (mineRes?.ok) {
             const mineData = (await mineRes.json()) as {
               items?: Partial<RealCampaignItem>[];
             };
             if (Array.isArray(mineData.items)) {
               setAdminCampaigns(normalizeRemoteCampaigns(mineData.items));
+            }
+          }
+          if (creatorsRes?.ok) {
+            const creatorsData = (await creatorsRes.json()) as {
+              items?: Record<string, unknown>[];
+            };
+            if (Array.isArray(creatorsData.items)) {
+              setAdminCreators(mergeRemoteCreators(creatorsData.items));
             }
           }
         } else if (role === "CREATOR") {
@@ -2080,6 +2103,24 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       return;
     }
 
+    const useFollowerPool =
+      advCampaignType !== "PRODUCT" &&
+      advCampaignType !== "EXPERIENCE" &&
+      advFundingModel === "PREPAID" &&
+      advDistributionMode === "FOLLOWER_POOL";
+
+    if (useFollowerPool && advPoolUgcEnabled) {
+      const ugcErr = tlAmountError(
+        advPoolUgcAddonTl,
+        "UGC ek ücreti",
+        MIN_LISTING_PRICE_TL
+      );
+      if (ugcErr) {
+        setAdvStatusError(ugcErr);
+        return;
+      }
+    }
+
     const aiTitle =
       advAiResult && typeof advAiResult.campaignTitle === "string"
         ? advAiResult.campaignTitle
@@ -2129,7 +2170,22 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           categorySlug: advCategorySlug || "guzellik",
           campaignType: advCampaignType,
           ...(advCampaignType !== "PRODUCT" && advCampaignType !== "EXPERIENCE"
-            ? { fundingModel: advFundingModel }
+            ? {
+                fundingModel: advFundingModel,
+                ...(advFundingModel === "PREPAID"
+                  ? {
+                      distributionMode: advDistributionMode,
+                      ...(advDistributionMode === "FOLLOWER_POOL"
+                        ? {
+                            poolUgcAddonMinorUnits: advPoolUgcEnabled
+                              ? Math.round(advPoolUgcAddonTl * 100)
+                              : 0,
+                            poolMaxCreatorSharePercent: advPoolMaxSharePercent,
+                          }
+                        : {}),
+                    }
+                  : {}),
+              }
             : {}),
           ...(advProductDetails.trim()
             ? { productDetails: advProductDetails.trim() }
@@ -2350,6 +2406,83 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       const netErr = "Kampanya bütçe işlemi sırasında bağlantı hatası oluştu.";
       setAdvStatusError(netErr);
       if (verifiedAdmin) pushLog(`Hata: ${netErr}`);
+    }
+  }
+
+  async function handleDistributeCampaignPool(
+    campaignId: string,
+    payload: DistributePoolPayload
+  ): Promise<boolean> {
+    if (!user) return false;
+    setAdvStatusNotice("");
+    setAdvStatusError("");
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(
+        `/api/v1/campaigns/${encodeURIComponent(campaignId)}/distribute`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        campaign?: Partial<RealCampaignItem>;
+        orders?: Record<string, unknown>[];
+        acceptedProposalIds?: string[];
+        distribution?: {
+          totalGrossMinorUnits?: number;
+          totalCreatorNetMinorUnits?: number;
+          totalPlatformCommissionMinorUnits?: number;
+        };
+        error?: string;
+      };
+      if (!res.ok || !data.campaign) {
+        const errText = data.error || "Kampanya bütçe dağıtımı tamamlanamadı.";
+        setAdvStatusError(errText);
+        if (verifiedAdmin) pushLog(`Hata: ${errText}`);
+        return false;
+      }
+      const [normalizedCmp] = normalizeRemoteCampaigns([data.campaign]);
+      if (normalizedCmp) {
+        setAdminCampaigns((prev) =>
+          prev.map((c) => (c.id === campaignId ? { ...c, ...normalizedCmp } : c))
+        );
+      }
+      if (Array.isArray(data.orders) && data.orders.length > 0) {
+        const newOrders = normalizeRemoteOrders(
+          data.orders as Parameters<typeof normalizeRemoteOrders>[0]
+        );
+        if (newOrders.length > 0) {
+          setLedgerOrders((prev) => [...newOrders, ...prev]);
+        }
+      }
+      if (Array.isArray(data.acceptedProposalIds) && data.acceptedProposalIds.length > 0) {
+        const accSet = new Set(data.acceptedProposalIds);
+        setProposals((prev) =>
+          prev.map((p) => (accSet.has(p.id) ? { ...p, status: "ACCEPTED" } : p))
+        );
+      }
+      const grossTl = Math.round(
+        Number(data.distribution?.totalGrossMinorUnits ?? payload.poolBudgetMinorUnits) /
+          100
+      );
+      const netTl = Math.round(
+        Number(data.distribution?.totalCreatorNetMinorUnits ?? 0) / 100
+      );
+      const createdCount = Array.isArray(data.orders) ? data.orders.length : payload.allocations.length;
+      const msg = `${createdCount} üreticiye toplam ${grossTl.toLocaleString("tr-TR")} TL (Yayıncılara net ${netTl.toLocaleString("tr-TR")} TL) takipçi bazlı dağıtıldı ve ${createdCount} güvenceli (PAID) sipariş açıldı!`;
+      setAdvStatusNotice(msg);
+      if (verifiedAdmin) pushLog(msg);
+      return true;
+    } catch {
+      const netErr = "Bütçe dağıtımı sırasında bağlantı hatası oluştu.";
+      setAdvStatusError(netErr);
+      if (verifiedAdmin) pushLog(`Hata: ${netErr}`);
+      return false;
     }
   }
 
@@ -4149,6 +4282,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 isAdminPreview={verifiedAdmin}
                 adminCampaigns={adminCampaigns}
                 bankDetails={bankDetails}
+                approvedCreators={adminCreators}
                 ledgerOrders={
                   verifiedAdmin ? activeOrdersForTotals : ledgerOrders
                 }
@@ -4156,6 +4290,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 paidEscrowGrossMinor={paidEscrowGrossMinor}
                 advFundingModel={advFundingModel}
                 setAdvFundingModel={setAdvFundingModel}
+                advDistributionMode={advDistributionMode}
+                setAdvDistributionMode={setAdvDistributionMode}
+                advPoolUgcEnabled={advPoolUgcEnabled}
+                setAdvPoolUgcEnabled={setAdvPoolUgcEnabled}
+                advPoolUgcAddonTl={advPoolUgcAddonTl}
+                setAdvPoolUgcAddonTl={setAdvPoolUgcAddonTl}
+                advPoolMaxSharePercent={advPoolMaxSharePercent}
+                setAdvPoolMaxSharePercent={setAdvPoolMaxSharePercent}
+                onDistributeCampaignPool={handleDistributeCampaignPool}
                 onCampaignFundingAction={handleCampaignFundingAction}
                 advBrandName={advBrandName}
                 setAdvBrandName={setAdvBrandName}

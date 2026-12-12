@@ -167,6 +167,13 @@ export default async function CampaignsPage({
                             : "✓ Pre-Funded Budget"}
                         </span>
                       ) : null}
+                      {cmp.distributionMode === "FOLLOWER_POOL" ? (
+                        <span className="rounded-md border border-sky-300 bg-sky-50 px-2 py-0.5 font-extrabold text-sky-900">
+                          {locale === "tr"
+                            ? "⚖️ Takipçiye Göre Dağıtım"
+                            : "⚖️ Follower-Weighted Pool"}
+                        </span>
+                      ) : null}
                     </div>
                     <span className="rounded-md bg-slate-100 px-2.5 py-1 font-bold text-slate-900">
                       {isBarterType
@@ -231,6 +238,30 @@ export default async function CampaignsPage({
                       </dt>
                       <dd className="inline">{cmp.usageRights}</dd>
                     </div>
+                    {cmp.distributionMode === "FOLLOWER_POOL" ? (
+                      <div className="border-t border-slate-200 pt-1.5 text-sky-900">
+                        <dt className="inline font-semibold">
+                          {locale === "tr"
+                            ? "Havuz Dağıtım Planı: "
+                            : "Pool Distribution: "}
+                        </dt>
+                        <dd className="inline font-bold">
+                          {locale === "tr"
+                            ? `%85 Yayıncı Havuzu / %15 Platform • √Takipçi ağırlıklı${
+                                cmp.poolUgcAddonMinorUnits &&
+                                cmp.poolUgcAddonMinorUnits > 0
+                                  ? ` + ${formatMinorUnits(cmp.poolUgcAddonMinorUnits)} UGC ek ücreti`
+                                  : ""
+                              }`
+                            : `85% Creator Pool / 15% Platform • √Follower-weighted${
+                                cmp.poolUgcAddonMinorUnits &&
+                                cmp.poolUgcAddonMinorUnits > 0
+                                  ? ` + ${formatMinorUnits(cmp.poolUgcAddonMinorUnits)} UGC add-on`
+                                  : ""
+                              }`}
+                        </dd>
+                      </div>
+                    ) : null}
                     <div className="border-t border-slate-200 pt-1.5">
                       <dt className="inline font-semibold">
                         {locale === "tr"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BriefcaseBusiness,
@@ -21,13 +21,23 @@ import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import {
   CAMPAIGN_TYPES,
   CAMPAIGN_TYPE_LABELS,
+  type CampaignDistributionMode,
   type CampaignType,
   type OrderStatus,
 } from "@/lib/types/domain";
+import {
+  allocateFollowerWeightedPool,
+  summarizePoolCommissionSplit,
+} from "@/lib/campaigns/poolDistribution";
 import { formatMinorUnits } from "@/lib/finance/commission";
+import {
+  FollowerPoolDistributor,
+  type DistributePoolPayload,
+} from "./FollowerPoolDistributor";
 import type {
   BankTransferDetailsInfo,
   RealCampaignItem,
+  RealCreatorItem,
   RealLedgerOrder,
   RealProposalItem,
 } from "./dashboardTypes";
@@ -45,11 +55,24 @@ interface AdvertiserCockpitViewProps {
   isAdminPreview?: boolean;
   adminCampaigns: RealCampaignItem[];
   bankDetails: BankTransferDetailsInfo | null;
+  approvedCreators: RealCreatorItem[];
   ledgerOrders: RealLedgerOrder[];
   proposals: RealProposalItem[];
   paidEscrowGrossMinor: number;
   advFundingModel: "PREPAID" | "POSTPAID_PER_ORDER";
   setAdvFundingModel: (v: "PREPAID" | "POSTPAID_PER_ORDER") => void;
+  advDistributionMode: CampaignDistributionMode;
+  setAdvDistributionMode: (v: CampaignDistributionMode) => void;
+  advPoolUgcEnabled: boolean;
+  setAdvPoolUgcEnabled: (v: boolean) => void;
+  advPoolUgcAddonTl: number;
+  setAdvPoolUgcAddonTl: (v: number) => void;
+  advPoolMaxSharePercent: number;
+  setAdvPoolMaxSharePercent: (v: number) => void;
+  onDistributeCampaignPool: (
+    campaignId: string,
+    payload: DistributePoolPayload
+  ) => Promise<boolean>;
   onCampaignFundingAction: (
     campaignId: string,
     payload: Record<string, unknown>
@@ -178,6 +201,68 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
       setCmpBusyId("");
     }
   }
+
+  async function runCampaignPoolDistribute(
+    campaignId: string,
+    payload: DistributePoolPayload
+  ): Promise<boolean> {
+    setCmpBusyId(campaignId);
+    try {
+      return await props.onDistributeCampaignPool(campaignId, payload);
+    } finally {
+      setCmpBusyId("");
+    }
+  }
+
+  const builderPoolSplit = useMemo(
+    () =>
+      summarizePoolCommissionSplit(
+        Math.max(0, Math.round((props.advBudgetTl || 0) * 100))
+      ),
+    [props.advBudgetTl]
+  );
+
+  const builderSampleSimulation = useMemo(() => {
+    if (
+      props.advFundingModel !== "PREPAID" ||
+      props.advDistributionMode !== "FOLLOWER_POOL" ||
+      props.advBudgetTl < 500
+    ) {
+      return null;
+    }
+    const sampleParticipants = [
+      { id: "s1", user: "mikro_10b", name: "Mikro (10K)", f: 10_000, ugc: props.advPoolUgcEnabled },
+      { id: "s2", user: "kobi_35b", name: "Mikro+ (35K)", f: 35_000, ugc: props.advPoolUgcEnabled },
+      { id: "s3", user: "orta_100b", name: "Orta (100K)", f: 100_000, ugc: false },
+      { id: "s4", user: "makro_250b", name: "Makro (250K)", f: 250_000, ugc: false },
+      { id: "s5", user: "mega_400b", name: "Makro+ (400K)", f: 400_000, ugc: false },
+    ];
+    try {
+      return allocateFollowerWeightedPool({
+        totalPoolMinorUnits: Math.round(props.advBudgetTl * 100),
+        ugcAddonMinorUnits: props.advPoolUgcEnabled
+          ? Math.max(0, Math.round(props.advPoolUgcAddonTl * 100))
+          : 0,
+        maxCreatorSharePercent: props.advPoolMaxSharePercent,
+        participants: sampleParticipants.map((s) => ({
+          creatorId: s.id,
+          creatorUsername: s.user,
+          creatorDisplayName: s.name,
+          followersCount: s.f,
+          includesUgc: s.ugc,
+        })),
+      });
+    } catch {
+      return null;
+    }
+  }, [
+    props.advFundingModel,
+    props.advDistributionMode,
+    props.advBudgetTl,
+    props.advPoolUgcEnabled,
+    props.advPoolUgcAddonTl,
+    props.advPoolMaxSharePercent,
+  ]);
 
   const isCashCampaignType =
     props.advCampaignType !== "PRODUCT" &&
@@ -723,6 +808,171 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   </p>
                 </button>
               </div>
+
+              {props.advFundingModel === "PREPAID" ? (
+                <div className="mt-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="block font-bold text-sky-950">
+                        Havuz Dağıtım Planı
+                      </span>
+                      <p className="text-[11px] text-sky-900">
+                        Bütçeyi klasik teklif onaylarıyla mı yoksa tek tıkla{" "}
+                        <strong>takipçi sayısına göre otomatik</strong> mi dağıtacaksınız?
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => props.setAdvDistributionMode("MANUAL_PROPOSALS")}
+                        className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${
+                          props.advDistributionMode === "MANUAL_PROPOSALS"
+                            ? "border-slate-900 bg-slate-900 text-white"
+                            : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                        }`}
+                      >
+                        Teklif Bazlı Onay
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => props.setAdvDistributionMode("FOLLOWER_POOL")}
+                        className={`rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${
+                          props.advDistributionMode === "FOLLOWER_POOL"
+                            ? "border-sky-700 bg-sky-700 text-white"
+                            : "border-sky-300 bg-white text-sky-900 hover:bg-sky-100"
+                        }`}
+                      >
+                        ⚖️ Takipçiye Göre Dağıt (Hibrit Havuz)
+                      </button>
+                    </div>
+                  </div>
+
+                  {props.advDistributionMode === "FOLLOWER_POOL" ? (
+                    <div className="mt-3 space-y-3 border-t border-sky-200 pt-3">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-sky-200 bg-white p-3">
+                          <span className="block text-[10px] font-bold uppercase text-slate-500">
+                            Otomatik Havuz Bölüşümü
+                          </span>
+                          <p className="mt-1 text-xs font-bold text-slate-950">
+                            Toplam Brüt:{" "}
+                            {Math.round(
+                              builderPoolSplit.totalGrossMinorUnits / 100
+                            ).toLocaleString("tr-TR")}{" "}
+                            TL
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-emerald-800">
+                            Yayıncılara Net (%85):{" "}
+                            <strong>
+                              {Math.round(
+                                builderPoolSplit.creatorPoolMinorUnits / 100
+                              ).toLocaleString("tr-TR")}{" "}
+                              TL
+                            </strong>
+                          </p>
+                          <p className="text-[11px] text-indigo-800">
+                            InfluNex (%15):{" "}
+                            <strong>
+                              {Math.round(
+                                builderPoolSplit.platformCommissionMinorUnits / 100
+                              ).toLocaleString("tr-TR")}{" "}
+                              TL
+                            </strong>
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-sky-200 bg-white p-3">
+                          <label className="flex items-center gap-1.5 font-bold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={props.advPoolUgcEnabled}
+                              onChange={(e) =>
+                                props.setAdvPoolUgcEnabled(e.target.checked)
+                              }
+                            />
+                            UGC Çekerse Sabit Ek Ücret (Brüt TL)
+                          </label>
+                          <TlAmountInput
+                            id="adv-pool-ugc"
+                            placeholder="Örn: 1500"
+                            disabled={!props.advPoolUgcEnabled}
+                            value={
+                              props.advPoolUgcEnabled ? props.advPoolUgcAddonTl : 0
+                            }
+                            onChange={props.setAdvPoolUgcAddonTl}
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 disabled:bg-slate-100"
+                          />
+                          <span className="mt-1 block text-[10px] text-slate-500">
+                            UGC üreten her seçili yayıncıya önce sabit ayrılır.
+                          </span>
+                        </div>
+
+                        <div className="rounded-xl border border-sky-200 bg-white p-3">
+                          <label
+                            htmlFor="adv-pool-cap"
+                            className="block font-bold text-slate-800"
+                          >
+                            Tek Yayıncı Tavan Payı (%)
+                          </label>
+                          <input
+                            id="adv-pool-cap"
+                            type="number"
+                            min={15}
+                            max={100}
+                            value={props.advPoolMaxSharePercent}
+                            onChange={(e) =>
+                              props.setAdvPoolMaxSharePercent(
+                                Math.max(
+                                  15,
+                                  Math.min(100, Math.round(Number(e.target.value) || 25))
+                                )
+                              )
+                            }
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
+                          />
+                          <span className="mt-1 block text-[10px] text-slate-500">
+                            √Takipçi ağırlığı + tavan limiti ile tek hesap havuzu tüketemez.
+                          </span>
+                        </div>
+                      </div>
+
+                      {builderSampleSimulation ? (
+                        <div className="rounded-xl border border-emerald-200 bg-white p-3">
+                          <strong className="block text-[11px] text-emerald-950">
+                            Örnek Simülasyon (5 Farklı Takipçi Ölçeği • İlk 2&apos;si +UGC Seçili):
+                          </strong>
+                          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                            {builderSampleSimulation.allocations.map((a) => (
+                              <div
+                                key={a.creatorId}
+                                className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-[10px]"
+                              >
+                                <div className="font-bold text-slate-900">
+                                  {a.creatorDisplayName}
+                                </div>
+                                <div className="font-black text-indigo-900">
+                                  {Math.round(
+                                    a.totalGrossMinorUnits / 100
+                                  ).toLocaleString("tr-TR")}{" "}
+                                  TL
+                                </div>
+                                <div className="text-emerald-800">
+                                  Net:{" "}
+                                  {Math.round(
+                                    a.creatorNetMinorUnits / 100
+                                  ).toLocaleString("tr-TR")}{" "}
+                                  TL
+                                  {a.includesUgc ? " (+UGC)" : ""}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -888,6 +1138,18 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                         <p className="mt-0.5 text-slate-600">
                           Hedef Bütçe: <strong>{cmp.budgetTl.toLocaleString("tr-TR")} TL</strong> •{" "}
                           {cmp.platform} • {cmp.proposalCount} Başvuru
+                          {cmp.distributionMode === "FOLLOWER_POOL" ? (
+                            <>
+                              {" "}
+                              •{" "}
+                              <span className="font-bold text-sky-800">
+                                ⚖️ Takipçiye Göre Havuz
+                                {cmp.poolUgcAddonTl && cmp.poolUgcAddonTl > 0
+                                  ? ` (+${cmp.poolUgcAddonTl.toLocaleString("tr-TR")} TL UGC)`
+                                  : ""}
+                              </span>
+                            </>
+                          ) : null}
                         </p>
                       </div>
 
@@ -1055,6 +1317,15 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                               : "Kampanyayı Kapat & Sonlandır"}
                           </button>
                         </div>
+                        {cmp.status === "OPEN" && remainingTl >= 100 ? (
+                          <FollowerPoolDistributor
+                            campaign={cmp}
+                            proposals={props.proposals}
+                            approvedCreators={props.approvedCreators}
+                            busy={busy}
+                            onDistributePool={runCampaignPoolDistribute}
+                          />
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -1217,6 +1488,68 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
       setCmpBusyId("");
     }
   }
+
+  async function runCampaignPoolDistribute(
+    campaignId: string,
+    payload: DistributePoolPayload
+  ): Promise<boolean> {
+    setCmpBusyId(campaignId);
+    try {
+      return await props.onDistributeCampaignPool(campaignId, payload);
+    } finally {
+      setCmpBusyId("");
+    }
+  }
+
+  const builderPoolSplit = useMemo(
+    () =>
+      summarizePoolCommissionSplit(
+        Math.max(0, Math.round((props.advBudgetTl || 0) * 100))
+      ),
+    [props.advBudgetTl]
+  );
+
+  const builderSampleSimulation = useMemo(() => {
+    if (
+      props.advFundingModel !== "PREPAID" ||
+      props.advDistributionMode !== "FOLLOWER_POOL" ||
+      props.advBudgetTl < 500
+    ) {
+      return null;
+    }
+    const sampleParticipants = [
+      { id: "s1", user: "mikro_10b", name: "Mikro (10K)", f: 10_000, ugc: props.advPoolUgcEnabled },
+      { id: "s2", user: "kobi_35b", name: "Mikro+ (35K)", f: 35_000, ugc: props.advPoolUgcEnabled },
+      { id: "s3", user: "orta_100b", name: "Orta (100K)", f: 100_000, ugc: false },
+      { id: "s4", user: "makro_250b", name: "Makro (250K)", f: 250_000, ugc: false },
+      { id: "s5", user: "mega_400b", name: "Makro+ (400K)", f: 400_000, ugc: false },
+    ];
+    try {
+      return allocateFollowerWeightedPool({
+        totalPoolMinorUnits: Math.round(props.advBudgetTl * 100),
+        ugcAddonMinorUnits: props.advPoolUgcEnabled
+          ? Math.max(0, Math.round(props.advPoolUgcAddonTl * 100))
+          : 0,
+        maxCreatorSharePercent: props.advPoolMaxSharePercent,
+        participants: sampleParticipants.map((s) => ({
+          creatorId: s.id,
+          creatorUsername: s.user,
+          creatorDisplayName: s.name,
+          followersCount: s.f,
+          includesUgc: s.ugc,
+        })),
+      });
+    } catch {
+      return null;
+    }
+  }, [
+    props.advFundingModel,
+    props.advDistributionMode,
+    props.advBudgetTl,
+    props.advPoolUgcEnabled,
+    props.advPoolUgcAddonTl,
+    props.advPoolMaxSharePercent,
+  ]);
 
   const isCashCampaignType =
     props.advCampaignType !== "PRODUCT" &&

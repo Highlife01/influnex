@@ -5,6 +5,7 @@ import {
 import { calculateCommissionBreakdown } from "@/lib/finance/commission";
 import {
   CAMPAIGN_TYPES,
+  type CampaignDistributionMode,
   type CampaignFundingModel,
   type CampaignFundingStatus,
   type CampaignType,
@@ -101,6 +102,7 @@ export interface RealProposalItem {
   creatorUsername: string;
   creatorDisplayName: string;
   priceTl: number;
+  allocatedTl?: number;
   deliveryDays: number;
   pitchMessage: string;
   status: "PENDING" | "ACCEPTED" | "REJECTED";
@@ -113,6 +115,9 @@ export interface RealCampaignItem {
   brandName: string;
   title: string;
   campaignType?: CampaignType;
+  distributionMode?: CampaignDistributionMode;
+  poolUgcAddonTl?: number;
+  poolMaxCreatorSharePercent?: number;
   fundingModel?: CampaignFundingModel;
   fundingStatus?: CampaignFundingStatus;
   fundedTl?: number;
@@ -425,6 +430,9 @@ export function normalizeRemoteCampaigns(
     allocatedAmountMinorUnits?: number;
     remainingAmountMinorUnits?: number;
     refundedAmountMinorUnits?: number;
+    poolUgcAddonMinorUnits?: number;
+    poolMaxCreatorSharePercent?: number;
+    distributionMode?: string;
     categorySlug?: string;
     requestedPlatforms?: string[];
     proposalsCount?: number;
@@ -471,12 +479,27 @@ export function normalizeRemoteCampaigns(
         data.fundingStatus === "CANCELLED"
           ? data.fundingStatus
           : undefined;
+      const distributionMode: CampaignDistributionMode | undefined =
+        data.distributionMode === "FOLLOWER_POOL"
+          ? "FOLLOWER_POOL"
+          : data.distributionMode === "MANUAL_PROPOSALS"
+            ? "MANUAL_PROPOSALS"
+            : undefined;
       return {
         id: data.id!,
         ...(data.campaignCode ? { campaignCode: data.campaignCode } : {}),
         brandName: data.brandName || "",
         title: data.title!,
         campaignType,
+        ...(distributionMode ? { distributionMode } : {}),
+        ...(typeof data.poolUgcAddonMinorUnits === "number"
+          ? { poolUgcAddonTl: Math.round(data.poolUgcAddonMinorUnits / 100) }
+          : typeof data.poolUgcAddonTl === "number"
+            ? { poolUgcAddonTl: data.poolUgcAddonTl }
+            : {}),
+        ...(typeof data.poolMaxCreatorSharePercent === "number"
+          ? { poolMaxCreatorSharePercent: data.poolMaxCreatorSharePercent }
+          : {}),
         ...(fundingModel ? { fundingModel } : {}),
         ...(fundingStatus ? { fundingStatus } : {}),
         ...(typeof data.fundedAmountMinorUnits === "number"

@@ -116,9 +116,40 @@ export const CampaignCreateInputSchema = z.object({
   brandRules: z.string().trim().min(5).max(1000),
   campaignType: z.enum(CAMPAIGN_TYPES).default("PAID"),
   fundingModel: z.enum(["PREPAID", "POSTPAID_PER_ORDER"]).optional(),
+  distributionMode: z.enum(["MANUAL_PROPOSALS", "FOLLOWER_POOL"]).optional(),
+  poolUgcAddonMinorUnits: z.number().int().min(0).max(50_000_000).optional(),
+  poolMaxCreatorSharePercent: z.number().int().min(15).max(100).optional(),
   productDetails: z.string().trim().max(500).optional(),
   affiliateCommissionPercent: z.number().min(1).max(60).optional(),
   firmanexCompanyId: z.string().max(120).optional(),
+});
+
+export const CampaignDistributeInputSchema = z.object({
+  poolBudgetMinorUnits: z
+    .number()
+    .int()
+    .min(10_000, "Dağıtılacak bütçe en az 100 TL olmalıdır.")
+    .max(500_000_000)
+    .optional(),
+  ugcAddonMinorUnits: z
+    .number()
+    .int()
+    .min(0)
+    .max(50_000_000)
+    .optional(),
+  maxCreatorSharePercent: z.number().int().min(15).max(100).optional(),
+  deliveryDays: z.number().int().min(1).max(60).optional(),
+  acceptedTermsVersion: z.string().trim().min(3).default("v1.1"),
+  allocations: z
+    .array(
+      z.object({
+        creatorId: z.string().min(3).max(128),
+        includesUgc: z.boolean().default(false),
+        proposalId: z.string().min(3).max(128).optional(),
+      })
+    )
+    .min(1, "En az 1 içerik üreticisi seçmelisiniz.")
+    .max(30, "Tek seferde en fazla 30 üreticiye dağıtım yapılabilir."),
 });
 
 export const ProposalCreateInputSchema = z.object({
