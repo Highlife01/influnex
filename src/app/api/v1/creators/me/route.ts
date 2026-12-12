@@ -23,7 +23,10 @@ import {
   normalizeCreatorSocialLinks,
   sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
-import { normalizePortfolioItems } from "@/lib/social/portfolioUtils";
+import {
+  MAX_PORTFOLIO_ITEMS,
+  normalizePortfolioItems,
+} from "@/lib/social/portfolioUtils";
 
 export const runtime = "nodejs";
 
@@ -32,8 +35,8 @@ const PortfolioItemInputSchema = z.object({
   title: z.string().trim().min(2).max(100),
   platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
   format: z.enum(["VIDEO", "IMAGE", "SHORT", "REEL"]).default("REEL"),
-  contentUrl: z.string().trim().min(8).max(500),
-  thumbnailUrl: z.string().trim().max(500).optional(),
+  contentUrl: z.string().trim().min(8).max(1000),
+  thumbnailUrl: z.string().trim().max(1000).optional(),
   brandCategorySlug: z.string().trim().max(80).optional(),
   durationSeconds: z.number().int().min(1).max(3600).optional(),
 });
@@ -59,7 +62,7 @@ const OwnCreatorProfileSchema = z.object({
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
   startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
-  portfolio: z.array(PortfolioItemInputSchema).max(6).optional(),
+  portfolio: z.array(PortfolioItemInputSchema).max(MAX_PORTFOLIO_ITEMS).optional(),
 });
 
 function isSafeAvatarUrl(raw: string): boolean {
@@ -169,7 +172,7 @@ export async function POST(req: Request) {
     const ownRef = profilesCol.doc(guard.actorUid);
     const [ownSnap, authUser] = await Promise.all([
       ownRef.get(),
-      services.auth.getUser(guard.actorUid).catch(() => null),
+      Promise.resolve(services.auth.getUser?.(guard.actorUid)).catch(() => null),
     ]);
     const existingData = ownSnap.exists
       ? (ownSnap.data() as Record<string, unknown>)

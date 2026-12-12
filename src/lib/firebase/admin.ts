@@ -8,9 +8,11 @@ import {
 } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import {
   INFLUNEX_FIREBASE_PROJECT_ID,
   INFLUNEX_FIRESTORE_DATABASE_ID,
+  INFLUNEX_STORAGE_BUCKET_NAME,
 } from "./isolation";
 
 const ADMIN_APP_NAME = "influnex-server";
@@ -59,4 +61,11 @@ export function getInfluNexAdminServices(): {
     auth: getAuth(app),
     firestore: getFirestore(app, INFLUNEX_FIRESTORE_DATABASE_ID),
   };
+}
+
+export function getInfluNexAdminStorageBucket() {
+  const app = getApps().some((candidate) => candidate.name === ADMIN_APP_NAME)
+    ? getApp(ADMIN_APP_NAME)
+    : getAdminApp();
+  return getStorage(app).bucket(INFLUNEX_STORAGE_BUCKET_NAME);
 }

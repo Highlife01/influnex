@@ -11,8 +11,13 @@ export const INFLUNEX_FIRESTORE_DATABASE_ID =
   process.env.NEXT_PUBLIC_FIRESTORE_DATABASE_ID ||
   process.env.FIRESTORE_DATABASE_ID ||
   "influnex-db";
-export const INFLUNEX_STORAGE_BUCKET =
-  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "gs://influnex-b202f";
+export const INFLUNEX_STORAGE_BUCKET_NAME = (
+  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+  "karacateknik-b202f.firebasestorage.app"
+)
+  .replace(/^gs:\/\//i, "")
+  .trim();
+export const INFLUNEX_STORAGE_BUCKET = `gs://${INFLUNEX_STORAGE_BUCKET_NAME}`;
 export const INFLUNEX_COLLECTION_PREFIX = "influnex_" as const;
 export const INFLUNEX_STORAGE_ROOT_PREFIX = "influnex" as const;
 export const INFLUNEX_LOCAL_STORAGE_PREFIX = "influnex_v1_" as const;

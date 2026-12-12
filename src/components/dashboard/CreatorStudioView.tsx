@@ -13,12 +13,19 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
-import { resolvePortfolioThumbnail } from "@/lib/social/portfolioUtils";
+import { getInfluNexAuth } from "@/lib/firebase/client";
+import {
+  isDirectPortfolioVideoUrl,
+  MAX_PORTFOLIO_ITEMS,
+  MAX_PORTFOLIO_VIDEO_BYTES,
+  resolvePortfolioThumbnail,
+} from "@/lib/social/portfolioUtils";
 import { OrderCommunicationBox } from "./OrderCommunicationBox";
 import { SocialVerifyBox } from "./SocialVerifyBox";
 import {
@@ -128,6 +135,8 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
   const [pfFormat, setPfFormat] = useState<CreatorPortfolioItem["format"]>("REEL");
   const [pfUrl, setPfUrl] = useState("");
   const [pfErr, setPfErr] = useState("");
+  const [pfNotice, setPfNotice] = useState("");
+  const [pfUploading, setPfUploading] = useState(false);
 
   const portfolioList = props.creatorProfile.portfolio || [];
   const hasRealAvatar = Boolean(
@@ -144,6 +153,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
   function handleAddPortfolioDraft() {
     setPfErr("");
+    setPfNotice("");
     const cleanTitle = pfTitle.trim();
     const cleanUrl = pfUrl.trim();
     if (cleanTitle.length < 2) {
@@ -154,8 +164,8 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
       setPfErr("Lütfen https:// ile başlayan geçerli bir video/içerik linki girin.");
       return;
     }
-    if (portfolioList.length >= 6) {
-      setPfErr("En fazla 6 örnek çalışma ekleyebilirsiniz.");
+    if (portfolioList.length >= MAX_PORTFOLIO_ITEMS) {
+      setPfErr(`En fazla ${MAX_PORTFOLIO_ITEMS} video / örnek çalışma ekleyebilirsiniz.`);
       return;
     }
     const nextItem: CreatorPortfolioItem = {
@@ -178,6 +188,105 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
     });
     setPfTitle("");
     setPfUrl("");
+    setPfNotice("Portfolyo örneği eklendi — kalıcı olması için Profili Güncelle / Kaydet butonuna tıklayın.");
+  }
+
+  async function handlePortfolioVideoFilesSelected(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const fileList = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (fileList.length === 0) return;
+
+    setPfErr("");
+    setPfNotice("");
+
+    const remainingSlots = MAX_PORTFOLIO_ITEMS - portfolioList.length;
+    if (remainingSlots <= 0) {
+      setPfErr(
+        `Sayfanıza en fazla ${MAX_PORTFOLIO_ITEMS} video ekleyebilirsiniz. Yeni eklemek için mevcutlardan birini kaldırın.`
+      );
+      return;
+    }
+
+    const activeUser = getInfluNexAuth().currentUser;
+    if (!activeUser) {
+      setPfErr("Video yüklemek için lütfen hesabınızla giriş yapın.");
+      return;
+    }
+
+    const toUpload = fileList.slice(0, remainingSlots);
+    const oversized = toUpload.find((f) => f.size > MAX_PORTFOLIO_VIDEO_BYTES);
+    if (oversized) {
+      setPfErr(
+        `"${oversized.name}" 25 MB sınırını aşıyor. Lütfen 25 MB altında MP4, MOV veya WebM seçin.`
+      );
+      return;
+    }
+
+    setPfUploading(true);
+    try {
+      const idToken = await activeUser.getIdToken();
+      const uploadedItems: CreatorPortfolioItem[] = [];
+      for (let i = 0; i < toUpload.length; i++) {
+        const file = toUpload[i]!;
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch("/api/v1/creators/me/portfolio-video", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${idToken}` },
+          body: form,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          contentUrl?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.contentUrl) {
+          setPfErr(
+            data.error || `"${file.name}" yüklenirken hata oluştu.`
+          );
+          break;
+        }
+        const baseName = file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[_-]+/g, " ")
+          .trim();
+        const title =
+          (pfTitle.trim() && toUpload.length === 1
+            ? pfTitle.trim()
+            : baseName || `Örnek Video ${portfolioList.length + uploadedItems.length + 1}`
+          ).slice(0, 100);
+        uploadedItems.push({
+          id: `pf_vid_${Date.now()}_${i}`,
+          title,
+          platform: pfPlatform,
+          format: pfFormat,
+          contentUrl: data.contentUrl,
+          thumbnailUrl: resolvePortfolioThumbnail(
+            pfPlatform,
+            pfFormat,
+            title,
+            data.contentUrl
+          ),
+          brandCategorySlug: "genel",
+        });
+      }
+
+      if (uploadedItems.length > 0) {
+        props.setCreatorProfile({
+          ...props.creatorProfile,
+          portfolio: [...portfolioList, ...uploadedItems],
+        });
+        if (toUpload.length === 1) setPfTitle("");
+        setPfNotice(
+          `${uploadedItems.length} video bulut depolamaya yüklendi! Yayınlamak için "Profili Güncelle / Kaydet" butonuna tıklayın.`
+        );
+      }
+    } catch {
+      setPfErr("Video yüklenirken bağlantı hatası oluştu.");
+    } finally {
+      setPfUploading(false);
+    }
   }
 
   function handleRemovePortfolioDraft(id: string) {
@@ -648,12 +757,32 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-bold text-slate-900">
-                    Örnek Çalışmalar / Portfolyo ({portfolioList.length}/6)
+                    Örnek Çalışmalar / Videolar ({portfolioList.length}/{MAX_PORTFOLIO_ITEMS})
                   </p>
                   <p className="text-[11px] text-slate-600">
-                    En iyi Reels, TikTok veya YouTube video linklerinizi ekleyin; markalar profilinizden hemen inceleyebilir.
+                    En iyi Reels, TikTok, YouTube linklerinizi ekleyin veya doğrudan{" "}
+                    <strong>.mp4 / .mov / .webm</strong> video dosyanızı yükleyin (sayfa başına en fazla{" "}
+                    {MAX_PORTFOLIO_ITEMS} adet, video başı maks. 25 MB).
                   </p>
                 </div>
+                <label
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-indigo-700 ${
+                    pfUploading || portfolioList.length >= MAX_PORTFOLIO_ITEMS
+                      ? "pointer-events-none opacity-60"
+                      : ""
+                  }`}
+                >
+                  <Upload size={14} />
+                  {pfUploading ? "Video Yükleniyor..." : "Dosyadan Video Yükle (.mp4)"}
+                  <input
+                    type="file"
+                    multiple
+                    accept="video/mp4,video/quicktime,video/webm"
+                    disabled={pfUploading || portfolioList.length >= MAX_PORTFOLIO_ITEMS}
+                    onChange={(e) => void handlePortfolioVideoFilesSelected(e)}
+                    className="hidden"
+                  />
+                </label>
               </div>
 
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
@@ -712,32 +841,51 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   {pfErr}
                 </p>
               ) : null}
+              {pfNotice ? (
+                <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
+                  ✓ {pfNotice}
+                </p>
+              ) : null}
 
               {portfolioList.length > 0 ? (
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {portfolioList.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-slate-900">
-                          {item.title}
-                        </p>
-                        <p className="truncate text-[10px] text-slate-500">
-                          {item.platform} • {item.format}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePortfolioDraft(item.id)}
-                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
-                        title="Örneği Kaldır"
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {portfolioList.map((item) => {
+                    const isVideo = isDirectPortfolioVideoUrl(item.contentUrl);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5"
                       >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  ))}
+                        {isVideo && item.contentUrl ? (
+                          <video
+                            src={item.contentUrl}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="h-40 w-full rounded-lg bg-slate-950 object-contain"
+                          />
+                        ) : null}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-bold text-slate-900">
+                              {item.title}
+                            </p>
+                            <p className="truncate text-[10px] text-slate-500">
+                              {item.platform} • {item.format}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePortfolioDraft(item.id)}
+                            className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                            title="Örneği Kaldır"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
@@ -1544,6 +1692,33 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                     );
                   })}
                 </select>
+                {(() => {
+                  const selCmp = props.openCampaigns.find(
+                    (c) => c.id === props.selectedCampaignId
+                  );
+                  if (!selCmp || selCmp.distributionMode !== "FOLLOWER_POOL") {
+                    return null;
+                  }
+                  const poolNetTl = Math.round((selCmp.remainingTl ?? selCmp.budgetTl) * 0.85);
+                  return (
+                    <div className="mt-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[11px] text-sky-950">
+                      <strong>⚖️ Takipçiye Göre Havuz Dağıtımı Kampanyası:</strong>{" "}
+                      Marka dağıtım yaptığında onaylı takipçi sayınız ve{" "}
+                      {selCmp.poolUgcAddonTl && selCmp.poolUgcAddonTl > 0 ? (
+                        <strong>
+                          +{selCmp.poolUgcAddonTl.toLocaleString("tr-TR")} TL sabit UGC ek
+                          ücreti
+                        </strong>
+                      ) : (
+                        "yayın payınız"
+                      )}{" "}
+                      esas alınarak net <strong>%85 hakedişiniz</strong> hesaplanır (dağıtılacak
+                      havuzun toplam net %85 yayıncı payı:{" "}
+                      <strong>{poolNetTl.toLocaleString("tr-TR")} TL</strong>). Başvuru için
+                      referans bir tutar girip notunuzu bırakabilirsiniz.
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>

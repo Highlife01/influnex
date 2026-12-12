@@ -4,6 +4,9 @@ import type {
   SupportedPlatform,
 } from "@/lib/types/domain";
 
+export const MAX_PORTFOLIO_ITEMS = 10;
+export const MAX_PORTFOLIO_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
+
 function escapeSvgText(raw: string): string {
   return String(raw || "")
     .replace(/&/g, "&amp;")
@@ -62,6 +65,79 @@ export function buildPortfolioPlaceholderSvg(
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
+export function isDirectPortfolioVideoUrl(rawUrl?: string): boolean {
+  const safe = sanitizeSocialUrl(rawUrl);
+  if (!safe) return false;
+  try {
+    const parsed = new URL(safe);
+    const decodedPath = decodeURIComponent(parsed.pathname).toLowerCase();
+    return /\.(mp4|mov|webm|m4v)$/i.test(decodedPath);
+  } catch {
+    return false;
+  }
+}
+
+export type PortfolioVideoFormatCheck =
+  | { ok: true; ext: "mp4" | "mov" | "webm"; mimeType: "video/mp4" | "video/quicktime" | "video/webm" }
+  | { ok: false; error: string };
+
+/**
+ * Validates size, container extension/MIME, and file signature bytes before
+ * storing a creator's portfolio video in Cloud Storage.
+ */
+export function validatePortfolioVideoUpload(
+  bytes: Uint8Array,
+  rawMimeType: string,
+  fileName = ""
+): PortfolioVideoFormatCheck {
+  if (!bytes || bytes.length === 0) {
+    return { ok: false, error: "Boş video dosyası yüklenemez." };
+  }
+  if (bytes.length > MAX_PORTFOLIO_VIDEO_BYTES) {
+    return {
+      ok: false,
+      error: "Video dosyası en fazla 25 MB olabilir.",
+    };
+  }
+
+  const cleanMime = rawMimeType.trim().toLowerCase().split(";")[0] || "";
+  const lowerName = fileName.trim().toLowerCase();
+
+  // Check ISO Base Media File Format (`ftyp` at bytes 4..7 -> MP4 / MOV)
+  const hasFtyp =
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70;
+  // Check EBML header (`1A 45 DF A3` -> WebM)
+  const hasWebmHeader =
+    bytes.length >= 4 &&
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3;
+
+  if (hasFtyp) {
+    const isMov =
+      cleanMime === "video/quicktime" || lowerName.endsWith(".mov");
+    return isMov
+      ? { ok: true, ext: "mov", mimeType: "video/quicktime" }
+      : { ok: true, ext: "mp4", mimeType: "video/mp4" };
+  }
+  if (
+    hasWebmHeader &&
+    (cleanMime === "video/webm" || lowerName.endsWith(".webm") || !cleanMime)
+  ) {
+    return { ok: true, ext: "webm", mimeType: "video/webm" };
+  }
+
+  return {
+    ok: false,
+    error: "Yalnızca geçerli MP4, MOV veya WebM video dosyaları yüklenebilir.",
+  };
+}
+
 export function resolvePortfolioThumbnail(
   platform: SupportedPlatform,
   format: CreatorPortfolioItem["format"],
@@ -77,6 +153,7 @@ export function resolvePortfolioThumbnail(
   if (
     cleanThumb.startsWith("https://i.ytimg.com/") ||
     cleanThumb.startsWith("https://firebasestorage.googleapis.com/") ||
+    cleanThumb.startsWith("https://storage.googleapis.com/") ||
     cleanThumb.startsWith("https://images.unsplash.com/")
   ) {
     return cleanThumb;
@@ -103,7 +180,7 @@ export function normalizePortfolioItems(
 ): CreatorPortfolioItem[] {
   if (!Array.isArray(rawItems)) return [];
   const clean: CreatorPortfolioItem[] = [];
-  for (let i = 0; i < rawItems.length && clean.length < 6; i++) {
+  for (let i = 0; i < rawItems.length && clean.length < MAX_PORTFOLIO_ITEMS; i++) {
     const raw = rawItems[i];
     if (!raw || typeof raw !== "object") continue;
     const rec = raw as Record<string, unknown>;

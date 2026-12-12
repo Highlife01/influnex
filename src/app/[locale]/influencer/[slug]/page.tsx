@@ -44,6 +44,7 @@ import {
   getPlatformContentActionLabel,
   resolveCreatorSocialLinks,
 } from "@/lib/social/creatorSocialLinks";
+import { isDirectPortfolioVideoUrl } from "@/lib/social/portfolioUtils";
 
 export const dynamic = "force-dynamic";
 
@@ -516,50 +517,74 @@ export default async function DynamicSlugPage({
                 ? "İçerik üreticisinin yayınladığı örnek Reels ve marka iş birliği formatları."
                 : "Sample Reels and brand collaboration deliverables published by this creator."}
             </p>
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {creator.portfolio.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
-                >
-                  <div className="h-44 w-full bg-slate-100">
-                    <img
-                      src={item.thumbnailUrl}
-                      alt={item.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-4">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700">
-                        <span>
-                          {item.platform} • {item.format}
-                        </span>
-                        {item.durationSeconds ? (
-                          <span>
-                            {item.durationSeconds}{" "}
-                            {locale === "tr" ? "sn" : "sec"}
-                          </span>
-                        ) : null}
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {creator.portfolio.map((item) => {
+                const isDirectVideo = isDirectPortfolioVideoUrl(item.contentUrl);
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
+                  >
+                    {isDirectVideo && item.contentUrl ? (
+                      <div className="h-80 w-full bg-slate-950">
+                        <video
+                          src={item.contentUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          poster={
+                            item.thumbnailUrl.startsWith("https://")
+                              ? item.thumbnailUrl
+                              : undefined
+                          }
+                          className="h-full w-full bg-slate-950 object-contain"
+                        />
                       </div>
-                      <h3 className="mt-1 text-sm font-bold text-slate-900">
-                        {item.title}
-                      </h3>
+                    ) : (
+                      <div className="h-44 w-full bg-slate-100">
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700">
+                          <span>
+                            {item.platform} • {item.format}
+                          </span>
+                          {item.durationSeconds ? (
+                            <span>
+                              {item.durationSeconds}{" "}
+                              {locale === "tr" ? "sn" : "sec"}
+                            </span>
+                          ) : null}
+                        </div>
+                        <h3 className="mt-1 text-sm font-bold text-slate-900">
+                          {item.title}
+                        </h3>
+                      </div>
+                      {item.contentUrl ? (
+                        <a
+                          href={item.contentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-3 inline-flex items-center text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                        >
+                          {isDirectVideo
+                            ? locale === "tr"
+                              ? "Videoyu Yeni Sekmede Aç ↗"
+                              : "Open Video in New Tab ↗"
+                            : getPlatformContentActionLabel(item.platform, locale)}
+                        </a>
+                      ) : null}
                     </div>
-                    {item.contentUrl ? (
-                      <a
-                        href={item.contentUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-3 inline-flex items-center text-xs font-bold text-indigo-600 hover:text-indigo-800"
-                      >
-                        {getPlatformContentActionLabel(item.platform, locale)}
-                      </a>
-                    ) : null}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         ) : null}
