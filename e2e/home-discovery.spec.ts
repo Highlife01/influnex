@@ -28,7 +28,7 @@ test.describe("InfluNex Unified Multilingual Discovery, Detail & Auth Flows", ()
     await expect(page.locator('a[href="/tr/influencer"]')).toHaveCount(0);
   });
 
-  test("renders a real creator profile with its package breakdown", async ({
+  test("renders a real creator profile with its package pricing", async ({
     page,
   }) => {
     // Profiles come from Firestore only, so this needs a server with database access.
@@ -39,10 +39,11 @@ test.describe("InfluNex Unified Multilingual Discovery, Detail & Auth Flows", ()
     await page.goto("/tr/influencer/guldkoc");
     await expect(page.locator("h1")).toContainText("Gül Koç");
     await expect(
-      page.getByText("Toplam Hizmet Bedeli (Brüt)").first()
+      page.getByRole("heading", { name: "Hizmet Paketleri ve Fiyatlar" })
     ).toBeVisible();
+    await expect(page.getByText("Paket Fiyatı").first()).toBeVisible();
     await expect(
-      page.getByText("Üretici Brüt Payı (%85)").first()
+      page.getByRole("link", { name: "İş Birliği Başlat" }).first()
     ).toBeVisible();
   });
 
