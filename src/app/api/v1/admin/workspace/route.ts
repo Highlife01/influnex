@@ -5,7 +5,9 @@ import { formatIbanDisplay } from "@/lib/finance/iban";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { syncCreatorStartingPrice } from "@/lib/data/creatorServices";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { submitIndexNowUrls } from "@/lib/seo/indexNow";
 import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
+import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import {
   enforcePublicProfileDataIsolation,
@@ -316,6 +318,9 @@ export async function GET(req: Request) {
     const users = (usersSnap?.docs || [])
       .map((d) => {
         const raw = (d.data() || {}) as Record<string, unknown>;
+        if (!privateEmails[d.id] && typeof raw.email === "string" && raw.email.trim()) {
+          privateEmails[d.id] = raw.email.trim().toLowerCase();
+        }
         const resolvedPhone = String(
           raw.phone || privatePhones[d.id] || advertiserPhones[d.id] || ""
         ).trim();
@@ -589,6 +594,26 @@ export async function POST(req: Request) {
       enforcePublicProfileDataIsolation(
         data.creator as unknown as Record<string, unknown>
       );
+      const cleanUsername = data.creator.username.trim().toLowerCase();
+      const staticTarget = resolveDiscoverySlug(cleanUsername, "tr");
+      if (
+        staticTarget.kind === "PLATFORM" ||
+        staticTarget.kind === "COUNTRY" ||
+        staticTarget.kind === "CITY" ||
+        staticTarget.kind === "CATEGORY"
+      ) {
+        return conflict(
+          `"${cleanUsername}" sistem şehir, kategori veya platform adresi olduğu için kullanıcı adı olarak seçilemez.`
+        );
+      }
+      const existingByUsername = await db
+        .collection("influnex_publicCreatorProfiles")
+        .where("username", "==", cleanUsername)
+        .get();
+      if (existingByUsername.docs.some((d) => d.id !== data.creator!.id)) {
+        return conflict(`@${cleanUsername} kullanıcı adı başka bir üreticiye aittir.`);
+      }
+
       const normalizedSocialLinks = normalizeCreatorSocialLinks(
         data.creator.socialLinks,
         data.creator.socialProfileUrl,
@@ -615,6 +640,7 @@ export async function POST(req: Request) {
       } else {
         await profileRef.set({
           ...data.creator,
+          username: cleanUsername,
           ...(normalizedSocialLinks ? { socialLinks: normalizedSocialLinks } : {}),
           tenantId: INFLUNEX_TENANT_ID,
           countryCode: "TR",
@@ -634,7 +660,7 @@ export async function POST(req: Request) {
           },
           qualityScore: computeCreatorQualityScore({
             displayName: data.creator.displayName,
-            username: data.creator.username,
+            username: cleanUsername,
             citySlug: data.creator.citySlug,
             categorySlugs: data.creator.categorySlugs,
             bioTr: data.creator.bioTr,
@@ -650,6 +676,13 @@ export async function POST(req: Request) {
         });
       }
       invalidateLiveStoreCache();
+      if (data.creator.status === "APPROVED") {
+        void submitIndexNowUrls([
+          `/tr/influencer/${cleanUsername}`,
+          `/en/creators/${cleanUsername}`,
+          `/tr/influencer/${data.creator.citySlug}`,
+        ]);
+      }
       await audit("UPSERT_CREATOR", {
         creatorId: data.creator.id,
         username: data.creator.username,
@@ -670,10 +703,38 @@ export async function POST(req: Request) {
       if (!existingSnap.exists) {
         return NextResponse.json({ error: "CREATOR_NOT_FOUND" }, { status: 404 });
       }
-      // Only the badge changes; the profile's status and own data stay as they are.
+      const existingData = (existingSnap.data() as Record<string, unknown>) || {};
+      const badges =
+        existingData.verificationBadges &&
+        typeof existingData.verificationBadges === "object"
+          ? (existingData.verificationBadges as Record<string, unknown>)
+          : {};
       await profileRef.set(
         {
           isInfluencerLeader: data.isInfluencerLeader,
+          qualityScore: computeCreatorQualityScore({
+            displayName: String(existingData.displayName || ""),
+            username: String(existingData.username || ""),
+            citySlug: String(existingData.citySlug || ""),
+            categorySlugs: Array.isArray(existingData.categorySlugs)
+              ? existingData.categorySlugs.map(String)
+              : [],
+            bioTr: String(existingData.bioTr || ""),
+            headlineTr: String(existingData.headlineTr || ""),
+            hasSocialLink: Boolean(
+              existingData.socialProfileUrl ||
+                (existingData.socialLinks &&
+                  Object.keys(existingData.socialLinks as Record<string, unknown>).length > 0)
+            ),
+            totalFollowers: Number(existingData.totalFollowers || 0),
+            startingPriceMinorUnits: Number(existingData.startingPriceMinorUnits || 0),
+            isInfluencerLeader: data.isInfluencerLeader,
+            offersUgc: Boolean(existingData.offersUgc),
+            verifiedCount: Object.values(badges).filter(Boolean).length,
+            portfolioCount: Array.isArray(existingData.portfolio)
+              ? existingData.portfolio.length
+              : 0,
+          }),
           updatedBy: guard.actorUid,
           updatedAt: now,
         },
@@ -705,12 +766,36 @@ export async function POST(req: Request) {
         typeof existingData.verificationBadges === "object"
           ? (existingData.verificationBadges as Record<string, unknown>)
           : {};
+      const nextBadges = {
+        ...existingBadges,
+        socialVerified: data.socialVerified,
+      };
       await profileRef.set(
         {
-          verificationBadges: {
-            ...existingBadges,
-            socialVerified: data.socialVerified,
-          },
+          verificationBadges: nextBadges,
+          qualityScore: computeCreatorQualityScore({
+            displayName: String(existingData.displayName || ""),
+            username: String(existingData.username || ""),
+            citySlug: String(existingData.citySlug || ""),
+            categorySlugs: Array.isArray(existingData.categorySlugs)
+              ? existingData.categorySlugs.map(String)
+              : [],
+            bioTr: String(existingData.bioTr || ""),
+            headlineTr: String(existingData.headlineTr || ""),
+            hasSocialLink: Boolean(
+              existingData.socialProfileUrl ||
+                (existingData.socialLinks &&
+                  Object.keys(existingData.socialLinks as Record<string, unknown>).length > 0)
+            ),
+            totalFollowers: Number(existingData.totalFollowers || 0),
+            startingPriceMinorUnits: Number(existingData.startingPriceMinorUnits || 0),
+            isInfluencerLeader: Boolean(existingData.isInfluencerLeader),
+            offersUgc: Boolean(existingData.offersUgc),
+            verifiedCount: Object.values(nextBadges).filter(Boolean).length,
+            portfolioCount: Array.isArray(existingData.portfolio)
+              ? existingData.portfolio.length
+              : 0,
+          }),
           updatedBy: guard.actorUid,
           updatedAt: now,
         },
@@ -783,6 +868,20 @@ export async function POST(req: Request) {
     }
 
     if (data.action === "DELETE_CREATOR" && data.creatorId) {
+      const creatorOrdersSnap = await db
+        .collection("influnex_orders")
+        .where("creatorId", "==", data.creatorId)
+        .get();
+      const openCreatorOrder = creatorOrdersSnap.docs.find((d) => {
+        const st = orderStatusOf(d.data() as OrderDoc);
+        return st === "PAYMENT_REVIEW" || FUNDS_HELD_ORDER_STATUSES.includes(st);
+      });
+      if (openCreatorOrder) {
+        return conflict(
+          "Bu yayıncının aktif veya ödeme incelemesindeki siparişi bulunuyor; önce sipariş sonuçlandırılmalı."
+        );
+      }
+
       await db
         .collection("influnex_publicCreatorProfiles")
         .doc(data.creatorId)
@@ -845,6 +944,41 @@ export async function POST(req: Request) {
     }
 
     if (data.action === "DELETE_CAMPAIGN" && data.campaignId) {
+      const cmpSnap = await db
+        .collection("influnex_campaigns")
+        .doc(data.campaignId)
+        .get();
+      if (cmpSnap.exists) {
+        const cmpData = (cmpSnap.data() || {}) as {
+          fundingModel?: unknown;
+          fundingStatus?: unknown;
+          remainingAmountMinorUnits?: unknown;
+        };
+        if (
+          cmpData.fundingModel === "PREPAID" &&
+          (Number(cmpData.remainingAmountMinorUnits ?? 0) > 0 ||
+            cmpData.fundingStatus === "FUNDED" ||
+            cmpData.fundingStatus === "PAYMENT_REVIEW" ||
+            cmpData.fundingStatus === "CLOSED_REFUND_PENDING")
+        ) {
+          return conflict(
+            "Ön ödemeli ve bakiyesi/incelemesi süren kampanya silinemez; önce bütçe kapatılıp iade edilmelidir."
+          );
+        }
+      }
+      const linkedOrders = await db
+        .collection("influnex_orders")
+        .where("campaignId", "==", data.campaignId)
+        .get();
+      const activeLinkedOrder = linkedOrders.docs.find((d) => {
+        const st = orderStatusOf(d.data() as OrderDoc);
+        return st === "PAYMENT_REVIEW" || FUNDS_HELD_ORDER_STATUSES.includes(st);
+      });
+      if (activeLinkedOrder) {
+        return conflict(
+          "Bu kampanyaya bağlı aktif/ödemesi incelenen sipariş var; kampanya silinemez."
+        );
+      }
       await db.collection("influnex_campaigns").doc(data.campaignId).delete();
       invalidateLiveStoreCache();
       await audit("DELETE_CAMPAIGN", { campaignId: data.campaignId });
@@ -919,12 +1053,13 @@ export async function POST(req: Request) {
         ordersCol.where("advertiserId", "==", userId).get(),
         ordersCol.where("creatorId", "==", userId).get(),
       ]);
-      const openOrder = [...asAdvertiser.docs, ...asCreator.docs].find((d) =>
-        FUNDS_HELD_ORDER_STATUSES.includes(orderStatusOf(d.data() as OrderDoc))
-      );
+      const openOrder = [...asAdvertiser.docs, ...asCreator.docs].find((d) => {
+        const st = orderStatusOf(d.data() as OrderDoc);
+        return st === "PAYMENT_REVIEW" || FUNDS_HELD_ORDER_STATUSES.includes(st);
+      });
       if (openOrder) {
         return conflict(
-          "Bu üyenin ödemesi alınmış ve henüz kapanmamış siparişi var. Önce hakediş veya iade tamamlanmalı."
+          "Bu üyenin ödemesi alınmış veya incelemede olan siparişi var. Önce hakediş veya iade tamamlanmalı."
         );
       }
 
@@ -932,6 +1067,30 @@ export async function POST(req: Request) {
         .collection("influnex_services")
         .where("creatorId", "==", userId)
         .get();
+      const ownedCampaigns = await db
+        .collection("influnex_campaigns")
+        .where("advertiserId", "==", userId)
+        .get();
+      const fundedCampaign = ownedCampaigns.docs.find((d) => {
+        const c = (d.data() || {}) as {
+          fundingModel?: unknown;
+          fundingStatus?: unknown;
+          remainingAmountMinorUnits?: unknown;
+        };
+        return (
+          c.fundingModel === "PREPAID" &&
+          (Number(c.remainingAmountMinorUnits ?? 0) > 0 ||
+            c.fundingStatus === "FUNDED" ||
+            c.fundingStatus === "PAYMENT_REVIEW" ||
+            c.fundingStatus === "CLOSED_REFUND_PENDING")
+        );
+      });
+      if (fundedCampaign) {
+        return conflict(
+          "Bu üyenin ön ödemeli bakiyesi veya ödeme/iade incelemesi süren kampanyası var. Önce bütçe kapatılmalıdır."
+        );
+      }
+
       for (const serviceDoc of ownedServices.docs) {
         await db.collection("influnex_services").doc(serviceDoc.id).delete();
       }
@@ -941,10 +1100,6 @@ export async function POST(req: Request) {
         guard.actorUid,
         now
       );
-      const ownedCampaigns = await db
-        .collection("influnex_campaigns")
-        .where("advertiserId", "==", userId)
-        .get();
       for (const campaignDoc of ownedCampaigns.docs) {
         if ((campaignDoc.data() as { status?: unknown }).status === "OPEN") {
           await db

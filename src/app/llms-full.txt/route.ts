@@ -12,14 +12,16 @@ import {
   getLiveServicesByTypeSlug,
 } from "@/lib/data/liveStore";
 import { formatMinorUnits } from "@/lib/finance/commission";
+import { getLiveMarketplaceGeoStats } from "@/lib/seo/marketplaceStats";
 import { getCategoryNameBySlug, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [creators, openCampaigns, serviceSummaries] = await Promise.all([
+  const [creators, openCampaigns, stats, serviceSummaries] = await Promise.all([
     getLiveIndexableCreatorProfiles(),
     getLiveOpenCampaigns(),
+    getLiveMarketplaceGeoStats(),
     Promise.all(
       SERVICE_TEMPLATES.map(async (tpl) => {
         const list = await getLiveServicesByTypeSlug(tpl.slug);
@@ -82,10 +84,20 @@ export async function GET() {
     (d) => `- **${d.titleTr}** (${d.version}): ${SITE_BASE_URL}/tr/hukuki/${d.slug}`
   );
 
+  const benchmarkSummaryLines = stats.platformBenchmarks.map((b) => {
+    if (b.packageCount === 0 || b.minPriceMinorUnits === null) {
+      return `- **${b.labelTr}**: ${b.creatorCount} approved creators (no fixed package price published yet).`;
+    }
+    return `- **${b.labelTr}**: ${b.creatorCount} creators, ${b.packageCount} active packages — Min: ${formatMinorUnits(b.minPriceMinorUnits)}, Median: ${formatMinorUnits(b.medianPriceMinorUnits ?? b.minPriceMinorUnits)}, Max: ${formatMinorUnits(b.maxPriceMinorUnits ?? b.minPriceMinorUnits)}${b.avgDeliveryDays ? `, Avg Delivery: ~${b.avgDeliveryDays} days` : ""}.`;
+  });
+
   const markdown = `# InfluNex — Complete Public GEO Knowledge Document
 
 > Canonical Origin: ${SITE_BASE_URL}
 > Summary Index: ${SITE_BASE_URL}/llms.txt
+> Structured JSON Benchmarks: ${SITE_BASE_URL}/geo-facts.json
+> Glossary (TR/EN): ${SITE_BASE_URL}/tr/sozluk | ${SITE_BASE_URL}/en/glossary
+> Comparison Matrix (TR/EN): ${SITE_BASE_URL}/tr/karsilastirma | ${SITE_BASE_URL}/en/compare
 > Architecture: Bilingual (Turkish & English) Influencer + UGC Marketplace in Türkiye
 > Operated By: ${COMPANY_INFO.displayTitle} (VKN: ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr}, Tel: ${SITE_CONTACT.phoneDisplay})
 > About Pages: ${SITE_BASE_URL}/tr/hakkimizda | ${SITE_BASE_URL}/en/about
@@ -95,6 +107,10 @@ export async function GET() {
 - **85% / 15% Transparent Split**: Creators define their own service price (minimum 100 TL for packages, 500 TL for campaign budgets). Upon completed delivery and verified \`#reklam\` / \`#işbirliği\` disclosure, the creator receives **85%** and the platform retains **15%** included in that price. Brands never pay hidden surcharges or commissions on top of listed prices.
 - **Order Code & Banking**: Order codes (\`INF-YYYY-NNNNNN\`) are allocated atomically on the backend. Payments are matched via bank transfer reference verification and held until delivery acceptance. Cancelled unpaid/undelivered orders return 100% to the advertiser with 0% platform commission.
 - **Strict Data Separation**: Personal details (phone numbers, IBANs, private emails, national IDs) are physically isolated from public profiles and never appear in public endpoints or this document.
+
+## 1B. Live Platform Price & Verification Benchmarks
+- Verification Split: \`API_VERIFIED\`=${stats.verificationBreakdown.apiVerified}, \`ADMIN_VERIFIED\`=${stats.verificationBreakdown.adminVerified}, \`USER_DECLARED\`=${stats.verificationBreakdown.userDeclared}
+${benchmarkSummaryLines.join("\n")}
 
 ## 2. Live Service Templates & Active Pricing
 ${serviceLines.join("\n")}

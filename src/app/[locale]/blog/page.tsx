@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
+import { localizedPath } from "@/lib/i18n/paths";
 import {
   buildBlogIndexJsonLd,
   buildBreadcrumbJsonLd,
@@ -79,8 +80,29 @@ export default async function BlogIndexPage({
           : "Editorial guides grounded in real marketplace mechanics and digital advertising disclosure rules."}
       </p>
 
+      <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
+        <Link
+          href={localizedPath(locale, "glossary")}
+          className="rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-indigo-800 hover:bg-indigo-100"
+        >
+          {locale === "tr" ? "Terimler Sözlüğü →" : "Creator Glossary →"}
+        </Link>
+        <Link
+          href={localizedPath(locale, "compare")}
+          className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-indigo-400"
+        >
+          {locale === "tr" ? "Ajans vs InfluNex Karşılaştırması →" : "Agencies vs InfluNex →"}
+        </Link>
+        <Link
+          href={localizedPath(locale, "pricing")}
+          className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-slate-700 hover:border-indigo-400"
+        >
+          {locale === "tr" ? "Canlı Pazar Fiyat Verileri →" : "Live Market Benchmarks →"}
+        </Link>
+      </div>
+
       <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-        {EDITORIAL_BLOG_POSTS.map((post) => (
+        {EDITORIAL_BLOG_POSTS.filter((p) => p.status === "PUBLISHED").map((post) => (
           <article
             key={post.id}
             className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs"

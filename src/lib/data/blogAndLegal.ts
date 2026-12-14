@@ -24,6 +24,15 @@ export interface EditorialBlogPost {
   updatedAt: string;
   status: "PUBLISHED" | "DRAFT";
   indexable: boolean;
+  readingMinutes?: number;
+  tldrTr?: string;
+  tldrEn?: string;
+  faqs?: Array<{
+    questionTr: string;
+    answerTr: string;
+    questionEn: string;
+    answerEn: string;
+  }>;
   relatedPaths: Array<{ label: string; href: string }>;
 }
 
@@ -206,6 +215,94 @@ export const EDITORIAL_BLOG_POSTS: EditorialBlogPost[] = [
       { label: "Açık Kampanyalar", href: "/tr/kampanyalar" },
       { label: "Marka Taraması Başlat", href: "/tr/marka-tarama" },
       { label: "Tahsilat ve Hakediş Politikası", href: "/tr/hukuki/komisyon-politikasi" },
+    ],
+  },
+  {
+    id: "post_07",
+    slug: "takipci-bazli-butce-dagitimi-ve-coklu-influencer-kampanyasi",
+    titleTr: "Takipçi Bazlı Bütçe Dağıtımı Nedir? Çoklu Influencer Kampanyası Nasıl Yönetilir?",
+    titleEn: "Follower-Weighted Budget Distribution for Multi-Creator Campaigns",
+    summaryTr: "Ön ödemeli 100.000 TL gibi bir marka bütçesini tek tek pazarlık yapmadan onlarca mikro ve makro içerik üreticisine takipçi payına ve UGC bonusuna göre nasıl dağıtırsınız?",
+    summaryEn: "How brands allocate a single prepaid budget fairly across multiple creators using follower weighting and optional fixed UGC production bonuses.",
+    tldrTr: "Ön ödemeli kampanya havuzunda net dağıtım bütçesi (üreticiye ayrılan %85 pay üzerinden veya marka bütçesi bazlı) seçilen üreticilerin toplam takipçi sayısına orantılı paylaştırılır; ayrıca UGC çekimi isteyen üreticilere sabit çekim bonusu eklenebilir.",
+    tldrEn: "In a prepaid campaign pool, net creator budgets are divided proportionally by follower reach across selected creators, with optional fixed UGC production bonuses added per creator.",
+    readingMinutes: 4,
+    contentTr: [
+      "Çoklu influencer kampanyalarında reklamverenlerin en çok zorlandığı nokta, 10 veya 20 farklı üreticiyle ayrı ayrı fiyat pazarlığı yapmak ve bütçeyi adil paylaştırmaktır.",
+      "InfluNex ön ödemeli kampanya bütçesi sistemiyle marka tek seferde toplam kampanya bütçesini (örneğin 100.000 TL) güvenceye alır; platform payı ayrıldıktan sonra net dağıtılabilir havuz tutarı, seçilen yayıncıların toplam takipçi sayısındaki oranına göre otomatik paylaştırılır.",
+      "Buna ek olarak marka, içerik üreticisinden kendi hesabında yayınlamasına ek olarak ham veya düzenlenmiş UGC reklam videosu çekmesini de istiyorsa sabit bir çekim bonusu (örneğin +1.500 TL) tanımlayabilir; bu bonus da her seçili üreticinin sipariş tutarına eşit olarak eklenir.",
+      "Dağıtım onaylandığı anda her üretici için bağımsız INF-YYYY-NNNNNN sipariş kodu açılır ve tüm siparişler doğrudan PAID (ödemesi güvencede) statüsünde başlar.",
+    ],
+    contentEn: [
+      "Managing multi-creator campaigns often stalls when advertisers have to negotiate individual quotes with 10 to 20 creators separately.",
+      "With InfluNex prepaid campaign pools, a brand funds one master campaign budget and distributes shares automatically in proportion to each selected creator's follower reach.",
+      "If the brand also requests reusable UGC ad video production, a fixed UGC bonus per creator can be stacked automatically alongside each follower-weighted share.",
+      "Each generated collaboration starts immediately as an independent, escrow-backed PAID order with an atomic order code.",
+    ],
+    categorySlug: "is-dunyasi",
+    authorName: "InfluNex Editoryal Ekibi",
+    publishedAt: "2026-12-12T10:00:00.000Z",
+    updatedAt: "2026-12-13T10:00:00.000Z",
+    status: "PUBLISHED",
+    indexable: true,
+    faqs: [
+      {
+        questionTr: "Takipçi bazlı havuz dağıtımında minimum kaç TL bütçe gerekir?",
+        answerTr: "Kampanya bütçesi alt sınırı 500 TL olup her üreticiye düşen tekil sipariş tutarı minimum 100 TL olacak şekilde dağıtılır.",
+        questionEn: "What is the minimum budget for follower-weighted distribution?",
+        answerEn: "Campaign budgets start at TRY 500 and each allocated creator order must meet the TRY 100 minimum package threshold.",
+      },
+      {
+        questionTr: "Dağıtımdan sonra kalan bakiye yanar mı?",
+        answerTr: "Hayır. Kullanılmayan havuz bakiyesi sonraki onaylı üreticilere dağıtılabilir veya reklamveren talebiyle banka hesabına iade edilir.",
+        questionEn: "What happens to leftover prepaid balance?",
+        answerEn: "Remaining balance stays available for additional creators or can be refunded cleanly without extra commission.",
+      },
+    ],
+    relatedPaths: [
+      { label: "Model & Ajans Karşılaştırması", href: "/tr/karsilastirma" },
+      { label: "Açık Kampanyalar", href: "/tr/kampanyalar" },
+      { label: "Influencer Sözlüğü", href: "/tr/sozluk" },
+    ],
+  },
+  {
+    id: "post_08",
+    slug: "ticaret-bakanligi-reklam-etiketi-ve-mevzuat-kurallari",
+    titleTr: "Ticaret Bakanlığı #reklam Etiketi ve 2026 Influencer Reklam Kuralları",
+    titleEn: "2026 Turkish Ad Disclosure (#reklam / #işbirliği) Compliance Guide",
+    summaryTr: "Instagram Reels, Story, TikTok ve YouTube sponsorlu paylaşımlarında Reklam Kurulu cezalarından kaçınmak için doğru etiketleme, gizli reklam yasağı ve sözleşme kontrol listesi.",
+    summaryEn: "Practical checklist for #reklam and #işbirliği disclosures across Instagram Reels, TikTok, YouTube, and product barter collaborations.",
+    tldrTr: "Ücretli sponsorluk, ücretsiz ürün gönderimi (barter) veya mekan daveti fark etmeksizin tüm iş birliklerinde tüketicinin 'Devamını Gör'e basmadan görebileceği #reklam veya #işbirliği açıklaması zorunludur.",
+    tldrEn: "Whether paid, product barter, or hospitality experience, sponsored posts must display #reklam or #işbirliği clearly above the fold before completion.",
+    readingMinutes: 4,
+    contentTr: [
+      "T.C. Ticaret Bakanlığı Reklam Kurulu'nun Sosyal Medya Etkileyicileri Tarafından Yapılan Ticari Reklam ve Haksız Ticari Uygulamalar Hakkında Kılavuzu uyarınca, maddi kazanç, ürün hediyesi, indirim kodu veya ortaklık bağlantısı içeren tüm paylaşımlar açıkça belirtilmek zorundadır.",
+      "Etiketler gönderi açıklamasının sonunda kalabalık hashtag grupları arasına gizlenmemeli; Story paylaşımlarında arka planla aynı renkte veya okunmayacak kadar küçük puntoyla yazılmamalıdır.",
+      "InfluNex sipariş akışında içerik üreticisi yayını teslim ederken zorunlu reklam açıklamasının yer aldığına dair onay verir; marka yayını inceleyip onayladıktan sonra ödeme serbest bırakılır.",
+    ],
+    contentEn: [
+      "Turkish Ministry of Trade rules mandate unambiguous commercial disclosure on every sponsored post, gifted item unboxing, affiliate link, or hospitality visit.",
+      "Disclosures cannot be buried after long hashtag blocks or hidden inside low-contrast Story stickers.",
+      "Every InfluNex workflow verifies published disclosure URLs before unlocking escrow payouts.",
+    ],
+    categorySlug: "is-dunyasi",
+    authorName: "InfluNex Editoryal Ekibi",
+    publishedAt: "2026-12-13T10:00:00.000Z",
+    updatedAt: "2026-12-13T10:00:00.000Z",
+    status: "PUBLISHED",
+    indexable: true,
+    faqs: [
+      {
+        questionTr: "Ücretsiz ürün (barter) karşılığı videoda da #reklam etiketi şart mı?",
+        answerTr: "Evet. Nakit ödeme olmasa bile ücretsiz gönderilen ürün veya sağlanan mekan deneyimi ticari menfaat sayıldığı için açık #reklam / #işbirliği etiketi zorunludur.",
+        questionEn: "Does product barter require #reklam disclosure too?",
+        answerEn: "Yes. Complimentary products, services, or venue stays count as commercial consideration and require explicit disclosure.",
+      },
+    ],
+    relatedPaths: [
+      { label: "Influencer & UGC Sözlüğü", href: "/tr/sozluk" },
+      { label: "81 İl Influencer Rehberi", href: "/tr/influencer/turkiye" },
+      { label: "Nasıl Çalışır?", href: "/tr/nasil-calisir" },
     ],
   },
 ];

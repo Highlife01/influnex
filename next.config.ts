@@ -91,11 +91,27 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/api/v1/:path*",
+        source: "/api/:path*",
         headers: [
           { key: "Cache-Control", value: "no-store, max-age=0" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
+      },
+    ];
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/ai-plugin.json",
+        destination: "/ai-plugin.json",
+      },
+      {
+        source: "/.well-known/agent.json",
+        destination: "/agent.json",
+      },
+      {
+        source: "/.well-known/llms.txt",
+        destination: "/llms.txt",
       },
     ];
   },
@@ -104,7 +120,7 @@ const nextConfig: NextConfig = {
       {
         source: "/",
         destination: "/tr",
-        permanent: false,
+        permanent: true,
       },
     ];
   },

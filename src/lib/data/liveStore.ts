@@ -30,7 +30,15 @@ import type {
   CreatorSortOption,
 } from "./marketplaceStore";
 
-const LIVE_CACHE_TTL_MS = 120_000;
+const LIVE_CACHE_TTL_MS = 45_000;
+const ALLOWED_AVATAR_REDIRECT_HOSTS = new Set([
+  "lh3.googleusercontent.com",
+  "firebasestorage.googleapis.com",
+  "storage.googleapis.com",
+  "images.unsplash.com",
+  "i.ytimg.com",
+  "img.youtube.com",
+]);
 const RASTER_DATA_URI_RE =
   /^data:image\/(jpeg|jpg|png|webp|avif);base64,([A-Za-z0-9+/=\s]+)$/i;
 
@@ -49,12 +57,15 @@ const firestoreCollectionCache = new Map<
   string,
   { expiresAt: number; docs: unknown[] }
 >();
+const inflightFirestoreFetches = new Map<string, Promise<unknown[] | null>>();
 
 export function invalidateLiveStoreCache(collectionName?: string): void {
   if (collectionName) {
     firestoreCollectionCache.delete(collectionName);
+    inflightFirestoreFetches.delete(collectionName);
   } else {
     firestoreCollectionCache.clear();
+    inflightFirestoreFetches.clear();
   }
 }
 
@@ -66,22 +77,34 @@ async function fetchFirestoreDocs<T>(
   if (cached && cached.expiresAt > now) {
     return cached.docs as T[];
   }
-  try {
-    const db = getInfluNexAdminServices().firestore;
-    if (typeof db?.collection !== "function") return null;
-    const snap = await db.collection(collectionName).get();
-    const docs = snap.docs.map((doc) => ({
-      id: doc.id,
-      ...(doc.data() as Record<string, unknown>),
-    }));
-    firestoreCollectionCache.set(collectionName, {
-      expiresAt: now + LIVE_CACHE_TTL_MS,
-      docs,
-    });
-    return docs as T[];
-  } catch {
-    return null;
+  const existingFetch = inflightFirestoreFetches.get(collectionName);
+  if (existingFetch) {
+    return (await existingFetch) as T[] | null;
   }
+
+  const fetchPromise = (async (): Promise<unknown[] | null> => {
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      if (typeof db?.collection !== "function") return null;
+      const snap = await db.collection(collectionName).get();
+      const docs = snap.docs.map((doc) => ({
+        id: doc.id,
+        ...(doc.data() as Record<string, unknown>),
+      }));
+      firestoreCollectionCache.set(collectionName, {
+        expiresAt: Date.now() + LIVE_CACHE_TTL_MS,
+        docs,
+      });
+      return docs;
+    } catch {
+      return null;
+    } finally {
+      inflightFirestoreFetches.delete(collectionName);
+    }
+  })();
+
+  inflightFirestoreFetches.set(collectionName, fetchPromise);
+  return (await fetchPromise) as T[] | null;
 }
 
 function normalizeStatus(rawStatus: unknown): ProfileApprovalStatus {
@@ -211,10 +234,7 @@ function normalizeCreatorRecord(
       }
       return rawAvatar;
     })(),
-    coverUrl: String(
-      raw.coverUrl ||
-        "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=80"
-    ),
+    coverUrl: typeof raw.coverUrl === "string" ? raw.coverUrl.trim() : "",
     countryCode: String(raw.countryCode || "TR"),
     citySlug,
     cityNameTr,
@@ -573,7 +593,9 @@ function filterAndSortCreators(
   }
   if (filters.maxDeliveryDays !== undefined) {
     list = list.filter(
-      (c) => c.averageDeliveryDays <= filters.maxDeliveryDays!
+      (c) =>
+        c.averageDeliveryDays > 0 &&
+        c.averageDeliveryDays <= filters.maxDeliveryDays!
     );
   }
   if (filters.ugcOnly) {
@@ -627,10 +649,18 @@ function filterAndSortCreators(
   const sortBy: CreatorSortOption = filters.sortBy || "RECOMMENDED";
   list.sort((a, b) => {
     switch (sortBy) {
-      case "PRICE_ASC":
+      case "PRICE_ASC": {
+        const aPriced = a.startingPriceMinorUnits > 0;
+        const bPriced = b.startingPriceMinorUnits > 0;
+        if (aPriced !== bPriced) return aPriced ? -1 : 1;
         return a.startingPriceMinorUnits - b.startingPriceMinorUnits;
-      case "PRICE_DESC":
+      }
+      case "PRICE_DESC": {
+        const aPriced = a.startingPriceMinorUnits > 0;
+        const bPriced = b.startingPriceMinorUnits > 0;
+        if (aPriced !== bPriced) return aPriced ? -1 : 1;
         return b.startingPriceMinorUnits - a.startingPriceMinorUnits;
+      }
       case "FOLLOWERS_DESC":
         return b.totalFollowers - a.totalFollowers;
       case "RATING_DESC":
@@ -668,6 +698,10 @@ async function withLivePackageStartingPrices(
   if (!rawDocs) return creators;
 
   const cheapestByCreatorId = new Map<string, number>();
+  const deliveryStatsByCreatorId = new Map<
+    string,
+    { sumDays: number; count: number }
+  >();
   for (const raw of rawDocs) {
     const service = normalizeServiceRecord(raw);
     if (!service || !service.isActive || !(service.priceMinorUnits > 0)) continue;
@@ -675,13 +709,31 @@ async function withLivePackageStartingPrices(
     if (current === undefined || service.priceMinorUnits < current) {
       cheapestByCreatorId.set(service.creatorId, service.priceMinorUnits);
     }
+    if (service.deliveryDays > 0) {
+      const prev = deliveryStatsByCreatorId.get(service.creatorId) || {
+        sumDays: 0,
+        count: 0,
+      };
+      deliveryStatsByCreatorId.set(service.creatorId, {
+        sumDays: prev.sumDays + service.deliveryDays,
+        count: prev.count + 1,
+      });
+    }
   }
 
   return creators.map((creator) => {
     const cheapest = cheapestByCreatorId.get(creator.id);
+    const dStats = deliveryStatsByCreatorId.get(creator.id);
+    const derivedDelivery =
+      creator.averageDeliveryDays > 0
+        ? creator.averageDeliveryDays
+        : dStats && dStats.count > 0
+          ? Math.max(1, Math.round(dStats.sumDays / dStats.count))
+          : 0;
     const updated: PublicCreatorProfile = {
       ...creator,
       startingPriceMinorUnits: cheapest ?? 0,
+      averageDeliveryDays: derivedDelivery,
     };
     return {
       ...updated,
@@ -710,15 +762,35 @@ async function getAuthenticCreators(): Promise<PublicCreatorProfile[] | null> {
 }
 
 async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
-  const rawDocs =
-    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
-  if (!rawDocs) return [];
-  return rawDocs
+  const [rawServiceDocs, rawCreatorDocs] = await Promise.all([
+    fetchFirestoreDocs<Record<string, unknown>>("influnex_services"),
+    fetchFirestoreDocs<Record<string, unknown>>("influnex_publicCreatorProfiles"),
+  ]);
+  if (!rawServiceDocs) return [];
+  const approvedCreatorIds = new Set<string>();
+  if (rawCreatorDocs) {
+    for (const raw of rawCreatorDocs) {
+      const normalized = normalizeCreatorRecord(raw);
+      if (normalized && normalized.status === "APPROVED") {
+        approvedCreatorIds.add(normalized.id);
+      }
+    }
+  }
+  return rawServiceDocs
     .map((raw) => normalizeServiceRecord(raw))
     .filter(
       (service): service is CreatorServiceRecord =>
-        service !== null && service.isActive
+        service !== null &&
+        service.isActive &&
+        (approvedCreatorIds.size === 0 || approvedCreatorIds.has(service.creatorId))
     );
+}
+
+/**
+ * Returns active service packages belonging to approved live creators.
+ */
+export async function getLiveApprovedServices(): Promise<CreatorServiceRecord[]> {
+  return getAuthenticServices();
 }
 
 function isShowcaseSeedWebsite(website: unknown): boolean {
@@ -855,7 +927,10 @@ export async function getLiveServicesByTypeSlug(
 ): Promise<CreatorServiceRecord[]> {
   const services = await getAuthenticServices();
   return services.filter(
-    (service) => service.serviceTypeSlug === serviceTypeSlug
+    (service) =>
+      service.serviceTypeSlug === serviceTypeSlug ||
+      (serviceTypeSlug === "youtube-urun-tanitimi" &&
+        service.serviceTypeSlug === "youtube-entegrasyon")
   );
 }
 
@@ -935,8 +1010,21 @@ export async function getLiveCreatorAvatarAsset(
     if (parsed) {
       return { kind: "binary", ...parsed };
     }
-    if (rawAvatar.startsWith("https://") || rawAvatar.startsWith("/")) {
+    if (rawAvatar.startsWith("/")) {
       return { kind: "redirect", url: rawAvatar };
+    }
+    if (rawAvatar.startsWith("https://")) {
+      try {
+        const host = new URL(rawAvatar).hostname.toLowerCase();
+        if (
+          ALLOWED_AVATAR_REDIRECT_HOSTS.has(host) ||
+          host.endsWith(".googleusercontent.com")
+        ) {
+          return { kind: "redirect", url: rawAvatar };
+        }
+      } catch {
+        return null;
+      }
     }
     return null;
   }

@@ -219,17 +219,20 @@ export function buildServicePageJsonLd(params: {
   description: string;
   path: string;
   services: CreatorServiceRecord[];
+  locale?: SupportedLocale;
 }) {
+  const locale: SupportedLocale = params.locale === "en" ? "en" : "tr";
   const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  const creatorBase = locale === "en" ? "en/creators" : "tr/influencer";
   const offers = params.services
     .filter((s) => s.isActive && s.priceMinorUnits > 0)
     .slice(0, 12)
     .map((s) => ({
       "@type": "Offer",
-      name: s.titleTr,
+      name: locale === "en" ? s.titleEn || s.titleTr : s.titleTr,
       price: (s.priceMinorUnits / 100).toFixed(2),
       priceCurrency: s.currency || "TRY",
-      url: `${SITE_BASE_URL}/tr/influencer/${s.creatorUsername}`,
+      url: `${SITE_BASE_URL}/${creatorBase}/${s.creatorUsername}`,
       availability: "https://schema.org/InStock",
     }));
 
@@ -356,5 +359,160 @@ export function buildFaqJsonLd(
         text: faq.answer,
       },
     })),
+  };
+}
+
+/**
+ * Emits Schema.org VideoObject nodes for a creator's uploaded/linked portfolio videos
+ * so Google Video Search and AI crawlers understand video deliverables.
+ */
+export function buildCreatorPortfolioVideoObjectsJsonLd(
+  profile: PublicCreatorProfile,
+  locale: SupportedLocale
+) {
+  const profileUrl =
+    locale === "tr"
+      ? `${SITE_BASE_URL}/tr/influencer/${profile.username}`
+      : `${SITE_BASE_URL}/en/creators/${profile.username}`;
+  const fallbackThumb = `${SITE_BASE_URL}/og/creator/${encodeURIComponent(profile.username)}`;
+  const items = (profile.portfolio ?? []).filter(
+    (item): item is typeof item & { contentUrl: string } =>
+      typeof item.contentUrl === "string" &&
+      (item.format === "VIDEO" || item.format === "REEL" || item.format === "SHORT") &&
+      /^https:\/\//i.test(item.contentUrl)
+  );
+  if (items.length === 0) return null;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": items.slice(0, 10).map((item, idx) => {
+      const thumb =
+        item.thumbnailUrl && /^https:\/\//i.test(item.thumbnailUrl)
+          ? item.thumbnailUrl
+          : fallbackThumb;
+      const isDirectStream = /\.(mp4|webm|mov)(\?|$)/i.test(item.contentUrl);
+      return {
+        "@type": "VideoObject",
+        "@id": `${profileUrl}#video-${idx + 1}`,
+        name: item.title || `${profile.displayName} ${item.platform} ${item.format}`,
+        description:
+          locale === "tr"
+            ? `${profile.displayName} (@${profile.username}) tarafından hazırlanan ${item.platform} ${item.format} örnek içeriği.`
+            : `${item.platform} ${item.format} showcase work by ${profile.displayName} (@${profile.username}).`,
+        thumbnailUrl: [thumb],
+        uploadDate: profile.updatedAt,
+        inLanguage: locale === "tr" ? "tr-TR" : "en-US",
+        ...(isDirectStream
+          ? { contentUrl: item.contentUrl }
+          : { embedUrl: item.contentUrl }),
+        ...(item.durationSeconds && item.durationSeconds > 0
+          ? { duration: `PT${Math.round(item.durationSeconds)}S` }
+          : {}),
+        creator: { "@id": `${profileUrl}#person` },
+      };
+    }),
+  };
+}
+
+/**
+ * Emits a Schema.org Dataset describing real InfluNex marketplace pricing and
+ * creator availability statistics for AI search citation and data indexing.
+ */
+export function buildDatasetJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  locale: SupportedLocale;
+  dateModified: string;
+  variablesMeasured: string[];
+  distributionJsonPath?: string;
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    "@id": `${pageUrl}#dataset`,
+    name: params.name,
+    description: params.description,
+    url: pageUrl,
+    inLanguage: params.locale === "tr" ? "tr-TR" : "en-US",
+    isAccessibleForFree: true,
+    license: `${SITE_BASE_URL}/tr/hukuki/kullanim-kosullari`,
+    dateModified: params.dateModified,
+    spatialCoverage: {
+      "@type": "Country",
+      name: "Türkiye",
+    },
+    variableMeasured: params.variablesMeasured,
+    creator: { "@id": `${SITE_BASE_URL}/#organization` },
+    ...(params.distributionJsonPath
+      ? {
+          distribution: [
+            {
+              "@type": "DataDownload",
+              encodingFormat: "application/json",
+              contentUrl: `${SITE_BASE_URL}${params.distributionJsonPath}`,
+            },
+          ],
+        }
+      : {}),
+  };
+}
+
+/**
+ * Emits a Schema.org DefinedTermSet for industry terminology and GEO direct answers.
+ */
+export function buildDefinedTermSetJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  locale: SupportedLocale;
+  terms: Array<{ slug: string; term: string; definition: string }>;
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "DefinedTermSet",
+    "@id": `${pageUrl}#termset`,
+    name: params.name,
+    description: params.description,
+    url: pageUrl,
+    inLanguage: params.locale === "tr" ? "tr-TR" : "en-US",
+    publisher: { "@id": `${SITE_BASE_URL}/#organization` },
+    hasDefinedTerm: params.terms.map((t) => ({
+      "@type": "DefinedTerm",
+      "@id": `${pageUrl}#${t.slug}`,
+      name: t.term,
+      description: t.definition,
+      url: `${pageUrl}#${t.slug}`,
+      inDefinedTermSet: `${pageUrl}#termset`,
+    })),
+  };
+}
+
+/**
+ * Marks AI- and voice-extractable answer summaries cleanly via SpeakableSpecification.
+ */
+export function buildSpeakableWebPageJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  locale: SupportedLocale;
+  cssSelectors?: string[];
+}) {
+  const pageUrl = `${SITE_BASE_URL}${params.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${pageUrl}#webpage`,
+    url: pageUrl,
+    name: params.name,
+    description: params.description,
+    inLanguage: params.locale === "tr" ? "tr-TR" : "en-US",
+    publisher: { "@id": `${SITE_BASE_URL}/#organization` },
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: params.cssSelectors ?? ["h1", ".geo-summary", ".geo-answer"],
+    },
   };
 }

@@ -31,6 +31,10 @@ export async function GET() {
     "Allow: /sitemaps/",
     "Allow: /llms.txt",
     "Allow: /llms-full.txt",
+    "Allow: /rss.xml",
+    "Allow: /geo-facts.json",
+    "Allow: /og/",
+    "Allow: /.well-known/",
     ...protectedPaths,
     "",
     "# Google & Microsoft Bing Explicit Crawlers",
@@ -41,6 +45,10 @@ export async function GET() {
     "Allow: /sitemaps/",
     "Allow: /llms.txt",
     "Allow: /llms-full.txt",
+    "Allow: /rss.xml",
+    "Allow: /geo-facts.json",
+    "Allow: /og/",
+    "Allow: /.well-known/",
     ...protectedPaths,
     "",
     "# Generative Search & Citation Engines (ChatGPT Search, Perplexity, Claude Search, Applebot)",
@@ -67,6 +75,9 @@ export async function GET() {
     `Sitemap: ${SITE_BASE_URL}/sitemap.xml`,
     `# GEO Knowledge Base: ${SITE_BASE_URL}/llms.txt`,
     `# GEO Full Index: ${SITE_BASE_URL}/llms-full.txt`,
+    `# GEO Machine Facts: ${SITE_BASE_URL}/geo-facts.json`,
+    `# RSS Feed: ${SITE_BASE_URL}/rss.xml`,
+    `# AI Agent Discovery: ${SITE_BASE_URL}/.well-known/agent.json`,
   ];
 
   return new NextResponse(lines.join("\n"), {

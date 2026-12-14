@@ -37,7 +37,7 @@ export async function GET() {
     { file: "cities.xml", lastmod: latestProfileDate },
     { file: "services.xml", lastmod: latestProfileDate },
     { file: "blog.xml", lastmod: latestBlogDate },
-    { file: "pages.xml", lastmod: baselineDate },
+    { file: "pages.xml", lastmod: "2026-12-13T00:00:00.000Z" },
   ] as const;
 
   const xml = [

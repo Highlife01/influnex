@@ -207,7 +207,7 @@ export function buildBilingualPageMetadata(
       ? input.imageUrl.startsWith("http")
         ? input.imageUrl
         : `${SITE_BASE_URL}${input.imageUrl.startsWith("/") ? input.imageUrl : `/${input.imageUrl}`}`
-      : undefined;
+      : `${SITE_BASE_URL}/opengraph-image`;
 
   return {
     title: input.title,
@@ -224,15 +224,13 @@ export function buildBilingualPageMetadata(
       locale: input.locale === "tr" ? "tr_TR" : "en_US",
       alternateLocale: input.locale === "tr" ? ["en_US"] : ["tr_TR"],
       type: input.ogType ?? "website",
-      ...(resolvedImageUrl
-        ? { images: [{ url: resolvedImageUrl, alt: input.title }] }
-        : {}),
+      images: [{ url: resolvedImageUrl, alt: input.title }],
     },
     twitter: {
       card: "summary_large_image",
       title: fullTitle,
       description: input.description,
-      ...(resolvedImageUrl ? { images: [resolvedImageUrl] } : {}),
+      images: [resolvedImageUrl],
     },
   };
 }

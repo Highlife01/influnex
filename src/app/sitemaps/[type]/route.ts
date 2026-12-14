@@ -300,13 +300,17 @@ export async function GET(
       { path: "/en/brand-scan", priority: "0.7" },
       { path: "/tr/influencer-reklam-fiyatlari", priority: "0.8" },
       { path: "/en/influencer-reklam-fiyatlari", priority: "0.7" },
+      { path: "/tr/karsilastirma", priority: "0.8" },
+      { path: "/en/compare", priority: "0.7" },
+      { path: "/tr/sozluk", priority: "0.8" },
+      { path: "/en/glossary", priority: "0.7" },
       { path: "/tr/blog", priority: "0.7" },
       { path: "/en/blog", priority: "0.7" },
     ];
     for (const p of corePaths) {
       entries.push({
         loc: `${SITE_BASE_URL}${p.path}`,
-        lastmod: DEFAULT_LASTMOD,
+        lastmod: "2026-12-13T00:00:00.000Z",
         changefreq: "daily",
         priority: p.priority,
       });

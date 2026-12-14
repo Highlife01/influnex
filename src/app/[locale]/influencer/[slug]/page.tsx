@@ -26,6 +26,7 @@ import { localizedPath } from "@/lib/i18n/paths";
 import {
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
+  buildCreatorPortfolioVideoObjectsJsonLd,
   buildCreatorProfileJsonLd,
   buildFaqJsonLd,
 } from "@/lib/seo/jsonLd";
@@ -73,8 +74,8 @@ export async function generateMetadata({
       enPath: `/en/creators/${p.username}`,
       locale,
       ogType: "profile",
-      imageUrl: p.avatarUrl,
-      indexable: true,
+      imageUrl: `/og/creator/${encodeURIComponent(p.username)}`,
+      indexable: p.qualityScore >= 70,
     });
   }
 
@@ -142,7 +143,7 @@ export async function generateMetadata({
       path: `${basePath}/${resolved.slug}`,
       approvedCreatorCount: items.length,
       activeServiceCount: items.length,
-      uniqueDescriptionText: `${label.nameTr} platformunda onaylı influencer ve içerik üreticileri listesi, reklam fiyatları ve iş birliği seçenekleri.`,
+      uniqueDescriptionText: `${label.nameTr} platformunda onaylı influencer ve UGC içerik üreticileri listesi, şeffaf reklam fiyatları, teslimat süreleri ve doğrudan marka iş birliği seçenekleri.`,
     });
     return buildBilingualPageMetadata({
       title:
@@ -224,6 +225,10 @@ export default async function DynamicSlugPage({
           ) / 10
         : creator.averageRating;
     const profileJsonLd = buildCreatorProfileJsonLd(creator, services, locale);
+    const portfolioVideoJsonLd = buildCreatorPortfolioVideoObjectsJsonLd(
+      creator,
+      locale
+    );
     const breadcrumbJsonLd = buildBreadcrumbJsonLd([
       { name: "InfluNex", path: `/${locale}` },
       {
@@ -243,6 +248,7 @@ export default async function DynamicSlugPage({
     return (
       <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
         <JsonLd data={profileJsonLd} />
+        {portfolioVideoJsonLd ? <JsonLd data={portfolioVideoJsonLd} /> : null}
         <JsonLd data={breadcrumbJsonLd} />
 
         <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
@@ -268,12 +274,16 @@ export default async function DynamicSlugPage({
 
         {/* Creator Profile Header Card */}
         <div className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
-          <div className="h-40 w-full bg-slate-900 sm:h-52">
-            <img
-              src={creator.coverUrl}
-              alt={`${creator.displayName} ${locale === "tr" ? "kapak görseli" : "cover banner"}`}
-              className="h-full w-full object-cover opacity-85"
-            />
+          <div className="h-40 w-full bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 sm:h-52">
+            {creator.coverUrl ? (
+              <img
+                src={creator.coverUrl}
+                alt={`${creator.displayName} ${locale === "tr" ? "kapak görseli" : "cover banner"}`}
+                width={1200}
+                height={208}
+                className="h-full w-full object-cover opacity-85"
+              />
+            ) : null}
           </div>
 
           <div className="p-6 sm:p-8">
@@ -384,8 +394,11 @@ export default async function DynamicSlugPage({
                   {locale === "tr" ? "Ortalama Teslim" : "Avg. Delivery"}
                 </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {creator.averageDeliveryDays}{" "}
-                  {locale === "tr" ? "İş Günü" : "Business Days"}
+                  {creator.averageDeliveryDays > 0
+                    ? `${creator.averageDeliveryDays} ${
+                        locale === "tr" ? "İş Günü" : "Business Days"
+                      }`
+                    : "—"}
                 </dd>
               </div>
             </dl>
@@ -726,13 +739,11 @@ export default async function DynamicSlugPage({
       locale === "tr"
         ? resolved.city.descriptionTr
         : resolved.city.descriptionEn;
-    const res = await searchLiveCreators({
-      citySlug: resolved.city.slug,
-      limit: 24,
-      authenticOnly: true,
-    });
-    creators = res.items;
-    totalMatches = res.total;
+    const filtered = initialRes.items.filter(
+      (c) => c.citySlug === resolved.city.slug
+    );
+    creators = filtered.slice(0, 24);
+    totalMatches = filtered.length;
   } else if (resolved.kind === "CATEGORY") {
     const catName =
       locale === "tr" ? resolved.category.nameTr : resolved.category.nameEn;
@@ -744,13 +755,11 @@ export default async function DynamicSlugPage({
       locale === "tr"
         ? resolved.category.descriptionTr
         : resolved.category.descriptionEn;
-    const res = await searchLiveCreators({
-      categorySlug: resolved.category.slugTr,
-      limit: 24,
-      authenticOnly: true,
-    });
-    creators = res.items;
-    totalMatches = res.total;
+    const filtered = initialRes.items.filter((c) =>
+      c.categorySlugs.includes(resolved.category.slugTr)
+    );
+    creators = filtered.slice(0, 24);
+    totalMatches = filtered.length;
   } else if (resolved.kind === "PLATFORM") {
     const label = PLATFORM_LABELS[resolved.platform];
     const pName = locale === "tr" ? label.nameTr : label.nameEn;
@@ -762,13 +771,13 @@ export default async function DynamicSlugPage({
       locale === "tr"
         ? `${pName} üzerinde markanız için gerçek etkileşimli sponsorlu içerik ve reklam iş birlikleri oluşturun.`
         : `Collaborate with verified ${pName} creators for authentic sponsored campaigns and high-converting video deliverables.`;
-    const res = await searchLiveCreators({
-      platform: resolved.platform,
-      limit: 24,
-      authenticOnly: true,
-    });
-    creators = res.items;
-    totalMatches = res.total;
+    const filtered = initialRes.items.filter(
+      (c) =>
+        c.primaryPlatform === resolved.platform ||
+        c.platforms.includes(resolved.platform)
+    );
+    creators = filtered.slice(0, 24);
+    totalMatches = filtered.length;
   } else if (resolved.kind === "COUNTRY") {
     heading =
       locale === "tr"
@@ -778,9 +787,8 @@ export default async function DynamicSlugPage({
       locale === "tr"
         ? "Türkiye'nin 7 coğrafi bölgesindeki 81 il ve 25 uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri."
         : "Verified Instagram, TikTok, YouTube influencers and UGC creators across 81 Turkish provinces and 25 industry categories.";
-    const res = await searchLiveCreators({ limit: 12, authenticOnly: true });
-    creators = res.items;
-    totalMatches = res.total;
+    creators = initialRes.items.slice(0, 12);
+    totalMatches = initialRes.total;
   }
 
   const pagePath = `${basePath}/${slug}`;

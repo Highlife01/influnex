@@ -16,6 +16,8 @@ const PUBLIC_PATHS = {
     legal: "/tr/hukuki",
     services: "/tr/hizmetler",
     about: "/tr/hakkimizda",
+    glossary: "/tr/sozluk",
+    compare: "/tr/karsilastirma",
   },
   en: {
     creators: "/en/creators",
@@ -32,6 +34,8 @@ const PUBLIC_PATHS = {
     legal: "/en/hukuki",
     services: "/en/hizmetler",
     about: "/en/about",
+    glossary: "/en/glossary",
+    compare: "/en/compare",
   },
 } as const satisfies Record<SupportedLocale, Record<string, string>>;
 

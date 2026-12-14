@@ -26,7 +26,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               className="inline-flex items-center"
             >
               <img
-                src="/logo.png?v=2"
+                src="/logo.png?v=3"
                 alt="InfluNex"
                 width={160}
                 height={30}
@@ -152,16 +152,38 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
                   {locale === "tr" ? "Nasıl Çalışır?" : "How It Works"}
                 </Link>
               </li>
-              {locale === "tr" ? (
-                <li>
-                  <Link
-                    href={localizedPath(locale, "pricing")}
-                    className="hover:text-indigo-600"
-                  >
-                    Influencer Reklam Fiyatları
-                  </Link>
-                </li>
-              ) : null}
+              <li>
+                <Link
+                  href={localizedPath(locale, "pricing")}
+                  className="hover:text-indigo-600"
+                >
+                  {locale === "tr" ? "Influencer Reklam Fiyatları" : "Creator Rates & Pricing"}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={localizedPath(locale, "compare")}
+                  className="hover:text-indigo-600"
+                >
+                  {locale === "tr" ? "Model Karşılaştırması" : "Agency vs Marketplace"}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={localizedPath(locale, "glossary")}
+                  className="hover:text-indigo-600"
+                >
+                  {locale === "tr" ? "Influencer & UGC Sözlüğü" : "Creator & UGC Glossary"}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={localizedPath(locale, "brandScan")}
+                  className="hover:text-indigo-600"
+                >
+                  {locale === "tr" ? "Ücretsiz Marka Tarama" : "Free Brand Scan"}
+                </Link>
+              </li>
               {LEGAL_DOCUMENTS.map((doc) => (
                 <li key={doc.slug}>
                   <Link

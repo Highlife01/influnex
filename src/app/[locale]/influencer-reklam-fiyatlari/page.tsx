@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CommissionCalculatorWidget } from "@/components/CommissionCalculatorWidget";
 import { JsonLd } from "@/components/JsonLd";
+import { formatMinorUnits } from "@/lib/finance/commission";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
+import { localizedPath } from "@/lib/i18n/paths";
 import {
   buildBreadcrumbJsonLd,
+  buildDatasetJsonLd,
   buildFaqJsonLd,
+  buildSpeakableWebPageJsonLd,
 } from "@/lib/seo/jsonLd";
-import { buildBilingualPageMetadata, SITE_BASE_URL } from "@/lib/seo/routeRegistry";
+import { getLiveMarketplaceGeoStats } from "@/lib/seo/marketplaceStats";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -38,17 +46,38 @@ export default async function InfluencerAdPricingPage({
   const pagePath = isTr
     ? "/tr/influencer-reklam-fiyatlari"
     : "/en/influencer-reklam-fiyatlari";
-  const webPageJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    "@id": `${SITE_BASE_URL}${pagePath}#pricing`,
-    url: `${SITE_BASE_URL}${pagePath}`,
+  const stats = await getLiveMarketplaceGeoStats();
+
+  const webPageJsonLd = buildSpeakableWebPageJsonLd({
     name: isTr
       ? "Influencer Reklam Fiyatları ve Şeffaf Kazanç Modeli"
       : "Influencer Rates & Transparent Payout Model",
-    inLanguage: isTr ? "tr-TR" : "en-US",
-    publisher: { "@id": `${SITE_BASE_URL}/#organization` },
-  };
+    description: isTr
+      ? "Yayıncı paket fiyatını kendisi belirler ve iş bitince %85'ini alır. Canlı Instagram, TikTok, YouTube ve UGC paket fiyat aralıkları."
+      : "Creators set their package price and keep 85% upon job completion. Live Instagram, TikTok, YouTube, and UGC package price benchmarks.",
+    path: pagePath,
+    locale,
+    cssSelectors: ["h1", ".geo-summary", ".geo-answer"],
+  });
+  const datasetJsonLd = buildDatasetJsonLd({
+    name: isTr
+      ? "Türkiye Influencer & UGC Reklam Fiyatları Veri Seti (InfluNex Canlı Verisi)"
+      : "Türkiye Influencer & UGC Advertising Rates Dataset (InfluNex Live Data)",
+    description: isTr
+      ? "InfluNex üzerindeki aktif influencer ve UGC hizmet paketlerinden hesaplanan minimum, medyan, maksimum tutar ve ortalama teslim süresi verileri."
+      : "Minimum, median, maximum rates and average delivery times calculated strictly from active creator packages on InfluNex.",
+    path: pagePath,
+    locale,
+    dateModified: stats.latestUpdatedAt,
+    variablesMeasured: [
+      "Platform active creators",
+      "Active priced packages",
+      "Minimum rate (TRY)",
+      "Median rate (TRY)",
+      "Maximum rate (TRY)",
+    ],
+    distributionJsonPath: "/geo-facts.json",
+  });
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "InfluNex", path: `/${locale}` },
     {
@@ -96,6 +125,7 @@ export default async function InfluencerAdPricingPage({
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <JsonLd data={webPageJsonLd} />
+      <JsonLd data={datasetJsonLd} />
       <JsonLd data={breadcrumbJsonLd} />
       <JsonLd data={faqJsonLd} />
       <h1 className="text-3xl font-extrabold text-slate-900">
@@ -103,7 +133,7 @@ export default async function InfluencerAdPricingPage({
           ? "Influencer Reklam Fiyatları: Yayıncı Ne Kazanır, Marka Ne Öder?"
           : "Influencer Rates: What the Creator Earns and What the Brand Pays"}
       </h1>
-      <p className="mt-3 text-sm leading-relaxed text-slate-600">
+      <p className="geo-summary mt-3 text-sm leading-relaxed text-slate-600">
         {isTr
           ? "Üyelik ve ilan ücretsizdir. Yayıncı paket fiyatını kendisi belirler ve iş tamamlanınca bu bedelin %85'ini alır. Reklamveren ekranda gördüğü fiyatı öder; üzerine ek fatura eklenmez."
           : "Membership and campaign posting are free. Creators set the package price and keep 85% when the job is done. Brands pay the price on screen, with no extra invoice."}
@@ -112,6 +142,72 @@ export default async function InfluencerAdPricingPage({
       <div className="mt-8">
         <CommissionCalculatorWidget locale={locale} />
       </div>
+
+      <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-slate-900">
+            {isTr
+              ? "Canlı Pazar Verileri (Platform Bazlı Fiyat Özeti)"
+              : "Live Marketplace Benchmarks (Active Packages by Platform)"}
+          </h2>
+          <Link
+            href={localizedPath(locale, "compare")}
+            className="text-xs font-bold text-indigo-600 hover:underline"
+          >
+            {isTr ? "Ajanslarla Karşılaştır →" : "Compare with Agencies →"}
+          </Link>
+        </div>
+        <p className="geo-answer mt-1.5 text-xs text-slate-500">
+          {isTr
+            ? `Şu anda ${stats.approvedCreatorCount} onaylı yayıncı ve ${stats.activePackageCount} aktif fiyatlı hizmet paketinden gerçek veriler listelenmektedir (gösterilmeyen/eklenmeyen tutarlarda tahmin yazılmaz).`
+            : `Live statistics computed strictly from ${stats.approvedCreatorCount} approved creators and ${stats.activePackageCount} active priced packages (no synthetic numbers are shown when packages are absent).`}
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <th className="py-2.5">Platform</th>
+                <th className="py-2.5">{isTr ? "Üretici" : "Creators"}</th>
+                <th className="py-2.5">{isTr ? "Aktif Paket" : "Packages"}</th>
+                <th className="py-2.5">{isTr ? "Min Fiyat" : "Min Price"}</th>
+                <th className="py-2.5">{isTr ? "Medyan" : "Median"}</th>
+                <th className="py-2.5">{isTr ? "Ort. Teslim" : "Avg Delivery"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-medium">
+              {stats.platformBenchmarks.map((row) => (
+                <tr key={row.platform}>
+                  <td className="py-3 font-bold text-slate-900">
+                    <Link
+                      href={`${localizedPath(locale, "creators")}/${row.slug}`}
+                      className="text-indigo-700 hover:underline"
+                    >
+                      {isTr ? row.labelTr : row.labelEn}
+                    </Link>
+                  </td>
+                  <td className="py-3 text-slate-700">{row.creatorCount}</td>
+                  <td className="py-3 text-slate-700">{row.packageCount}</td>
+                  <td className="py-3 font-semibold text-emerald-700">
+                    {row.minPriceMinorUnits !== null
+                      ? formatMinorUnits(row.minPriceMinorUnits)
+                      : "—"}
+                  </td>
+                  <td className="py-3 text-slate-700">
+                    {row.medianPriceMinorUnits !== null
+                      ? formatMinorUnits(row.medianPriceMinorUnits)
+                      : "—"}
+                  </td>
+                  <td className="py-3 text-slate-600">
+                    {row.avgDeliveryDays !== null
+                      ? `${row.avgDeliveryDays} ${isTr ? "gün" : "days"}`
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-bold text-slate-900">

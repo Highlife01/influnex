@@ -76,6 +76,36 @@ export default async function RootLayout({
   return (
     <html lang={locale} dir="ltr">
       <head>
+        <link rel="preconnect" href="https://www.googletagmanager.com" />
+        <link
+          rel="alternate"
+          type="text/markdown"
+          title="InfluNex GEO Knowledge Base"
+          href="/llms.txt"
+        />
+        <link
+          rel="alternate"
+          type="text/markdown"
+          title="InfluNex Complete AI Knowledge Base"
+          href="/llms-full.txt"
+        />
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="InfluNex RSS Akışı"
+          href="/rss.xml"
+        />
+        <link
+          rel="alternate"
+          type="application/json"
+          title="InfluNex Structured GEO Facts"
+          href="/geo-facts.json"
+        />
+        <link
+          rel="describedby"
+          type="application/openapi+json"
+          href="/api/v1/openapi"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var h=window.location.hostname.toLowerCase();if(h==="influnex.web.app"||h==="influnex.firebaseapp.com"||h==="influnex.com.tr"||h.endsWith(".web.app")||h.endsWith(".firebaseapp.com")){window.location.replace("https://www.influnex.com.tr"+window.location.pathname+window.location.search+window.location.hash);}}catch(e){}})();`,
