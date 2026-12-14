@@ -108,15 +108,17 @@ export async function GET(
         <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div
             style={{
+              display: "flex",
               fontSize: "22px",
               fontWeight: 700,
               color: "#a5b4fc",
             }}
           >
-            {handle} • {locationLabel}
+            {`${handle} • ${locationLabel}`}
           </div>
           <div
             style={{
+              display: "flex",
               fontSize: "54px",
               fontWeight: 900,
               lineHeight: 1.08,
@@ -127,6 +129,7 @@ export async function GET(
           </div>
           <div
             style={{
+              display: "flex",
               fontSize: "24px",
               color: "#cbd5e1",
               maxWidth: "960px",
@@ -135,7 +138,14 @@ export async function GET(
           >
             {headline.slice(0, 120)}
           </div>
-          <div style={{ fontSize: "20px", color: "#6ee7b7", fontWeight: 700 }}>
+          <div
+            style={{
+              display: "flex",
+              fontSize: "20px",
+              color: "#6ee7b7",
+              fontWeight: 700,
+            }}
+          >
             {categories}
           </div>
         </div>

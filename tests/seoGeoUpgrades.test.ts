@@ -175,12 +175,16 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     );
     expect(ogRes.status).toBe(200);
     expect(ogRes.headers.get("content-type")).toContain("image/png");
+    const ogBuf = await ogRes.arrayBuffer();
+    expect(ogBuf.byteLength).toBeGreaterThan(1000);
 
     const fallbackOgRes = await getCreatorOgImage(
       new Request("https://www.influnex.com.tr/og/creator/nonexistent"),
       { params: Promise.resolve({ username: "nonexistent" }) }
     );
     expect(fallbackOgRes.status).toBe(200);
+    const fallbackBuf = await fallbackOgRes.arrayBuffer();
+    expect(fallbackBuf.byteLength).toBeGreaterThan(1000);
 
     const meta = buildBilingualPageMetadata({
       title: "Sözlük",
