@@ -392,20 +392,30 @@ export function AdminCampaignsSection(props: AdminCampaignsSectionProps) {
                               {prp.pitchMessage}
                             </p>
                             {prp.status === "PENDING" &&
-                            props.onAcceptProposalOrder ? (
-                              <div className="mt-2 flex justify-end">
-                                <button
-                                  type="button"
-                                  disabled={busyProposalId === prp.id}
-                                  onClick={() => void acceptProposal(prp)}
-                                  className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
-                                >
-                                  {busyProposalId === prp.id
-                                    ? "Sipariş Oluşturuluyor..."
-                                    : "Marka Adına Onayla & Sipariş Aç"}
-                                </button>
-                              </div>
-                            ) : null}
+                            props.onAcceptProposalOrder ? (() => {
+                              const exceedsRemaining =
+                                isPrepaid &&
+                                cmp.fundingStatus === "FUNDED" &&
+                                prp.priceTl > (cmp.remainingTl ?? 0);
+                              return (
+                                <div className="mt-2 flex justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busyProposalId === prp.id || exceedsRemaining
+                                    }
+                                    onClick={() => void acceptProposal(prp)}
+                                    className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {exceedsRemaining
+                                      ? `Kalan Bütçe Yetersiz (${(cmp.remainingTl ?? 0).toLocaleString("tr-TR")} TL)`
+                                      : busyProposalId === prp.id
+                                        ? "Sipariş Oluşturuluyor..."
+                                        : "Marka Adına Onayla & Sipariş Aç"}
+                                  </button>
+                                </div>
+                              );
+                            })() : null}
                           </div>
                         ))}
                       </div>

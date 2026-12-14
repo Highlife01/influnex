@@ -32,7 +32,7 @@ export const SupportedPlatformSchema = z.enum([
 ]);
 
 /** These links are rendered as clickable anchors, so only real web addresses are accepted. */
-const HttpsUrlSchema = z
+export const HttpsUrlSchema = z
   .string()
   .trim()
   .url()
@@ -96,7 +96,7 @@ export const CampaignCreateInputSchema = z.object({
   advertiserId: z.string().min(3).max(128),
   title: z.string().trim().min(8).max(140),
   brandName: z.string().trim().min(2).max(100),
-  brandWebsite: z.string().url().optional(),
+  brandWebsite: HttpsUrlSchema.optional(),
   description: z.string().trim().min(30).max(3000),
   productOrService: z.string().trim().min(3).max(200),
   targetCountryCode: z.string().length(2).default("TR"),

@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { AppShellChrome } from "@/components/AppShellChrome";
 import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
@@ -11,6 +12,9 @@ export default async function LocaleLayout({
   params: Promise<{ locale: string }>;
 }) {
   const resolved = await params;
+  if (resolved.locale !== "tr" && resolved.locale !== "en") {
+    notFound();
+  }
   const locale = normalizeLocale(resolved.locale);
 
   return (

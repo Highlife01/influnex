@@ -19,6 +19,14 @@ function shouldRedirectToPrimaryDomain(hostHeader: string): boolean {
   );
 }
 
+function isCloudRunPreviewHost(hostHeader: string): boolean {
+  const host = (hostHeader.split(",")[0] ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+  return Boolean(host && host.endsWith(".run.app"));
+}
+
 export function middleware(request: NextRequest) {
   const forwardedHost = request.headers.get("x-forwarded-host") || "";
   const directHost = request.headers.get("host") || "";
@@ -50,6 +58,9 @@ export function middleware(request: NextRequest) {
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
+  if (isCloudRunPreviewHost(forwardedHost) || isCloudRunPreviewHost(directHost)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   response.headers.set("Vary", "Host, X-Forwarded-Host");
   return response;
 }

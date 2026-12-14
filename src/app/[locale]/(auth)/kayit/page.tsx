@@ -13,12 +13,12 @@ export default async function RegisterPage({
   if (rawLocale !== "tr" && rawLocale !== "en") notFound();
 
   return (
-    <main className="min-h-[75vh] bg-slate-50 px-4 py-12 sm:py-16">
+    <div className="min-h-[75vh] bg-slate-50 px-4 py-12 sm:py-16">
       <GoogleRoleAuth
         locale={normalizeLocale(rawLocale)}
         mode="register"
         initialRole={query.role === "CREATOR" ? "CREATOR" : "ADVERTISER"}
       />
-    </main>
+    </div>
   );
 }

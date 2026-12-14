@@ -46,6 +46,33 @@ export function generateSocialVerificationCode(
   return `INF-${digest}`;
 }
 
+const BLOCKED_INSTAGRAM_SEGMENTS = new Set([
+  "p",
+  "reel",
+  "reels",
+  "stories",
+  "explore",
+  "accounts",
+  "tv",
+  "direct",
+  "directory",
+  "about",
+  "legal",
+  "developer",
+]);
+
+const BLOCKED_YOUTUBE_SEGMENTS = new Set([
+  "watch",
+  "results",
+  "shorts",
+  "playlist",
+  "feed",
+  "live",
+  "clip",
+  "gaming",
+  "embed",
+]);
+
 export function validateSocialProfileUrl(
   rawUrl: string,
   platform: VerifiableSocialPlatform
@@ -88,14 +115,58 @@ export function validateSocialProfileUrl(
     };
   }
 
-  if (parsed.pathname === "/" || parsed.pathname.trim().length < 2) {
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  if (segments.length === 0) {
     return {
       ok: false,
       reasonTr: "Lütfen platform ana sayfası yerine kendi profil bağlantınızı girin.",
     };
   }
 
-  return { ok: true, url: parsed };
+  if (platform === "INSTAGRAM") {
+    const first = segments[0]!.toLowerCase();
+    if (
+      segments.length !== 1 ||
+      BLOCKED_INSTAGRAM_SEGMENTS.has(first) ||
+      !/^[a-z0-9._]{1,30}$/.test(first)
+    ) {
+      return {
+        ok: false,
+        reasonTr: "Lütfen gönderi veya keşfet linki yerine doğrudan https://www.instagram.com/kullaniciadi profil adresinizi girin.",
+      };
+    }
+  } else if (platform === "TIKTOK") {
+    if (segments.length !== 1 || !/^@[A-Za-z0-9._]{2,30}$/.test(segments[0]!)) {
+      return {
+        ok: false,
+        reasonTr: "Lütfen video linki yerine doğrudan https://www.tiktok.com/@kullaniciadi profil adresinizi girin.",
+      };
+    }
+  } else if (platform === "YOUTUBE") {
+    const first = segments[0]!;
+    const lowerFirst = first.toLowerCase();
+    if (BLOCKED_YOUTUBE_SEGMENTS.has(lowerFirst) || parsed.searchParams.has("v") || parsed.searchParams.has("search_query")) {
+      return {
+        ok: false,
+        reasonTr: "Lütfen arama veya video linki yerine doğrudan YouTube kanal adresinizi (@kanaladi veya /channel/...) girin.",
+      };
+    }
+    const isValidHandle = segments.length === 1 && /^@[A-Za-z0-9._-]{3,60}$/.test(first);
+    const isValidChannel =
+      segments.length === 2 &&
+      (lowerFirst === "channel" || lowerFirst === "c" || lowerFirst === "user") &&
+      /^[A-Za-z0-9._-]{2,60}$/.test(segments[1]!);
+    if (!isValidHandle && !isValidChannel) {
+      return {
+        ok: false,
+        reasonTr: "Lütfen geçerli bir YouTube kanal profil adresi (https://www.youtube.com/@kanaladi) girin.",
+      };
+    }
+  }
+
+  // Strip tracking parameters before fetching the canonical profile page.
+  const canonicalUrl = new URL(parsed.origin + parsed.pathname);
+  return { ok: true, url: canonicalUrl };
 }
 
 /**
@@ -355,9 +426,31 @@ export async function verifyPublicSocialProfile(input: {
     lowerHtml.includes("cf-turnstile") ||
     lowerHtml.includes("captcha-verify");
 
-  const codeMatched = fetched.html
-    .toUpperCase()
-    .includes(input.expectedCode.toUpperCase());
+  // Match verification code strictly inside structured profile bio / channel metadata
+  // fields rather than arbitrary comments or full-page body strings.
+  const metadataSegments: string[] = [];
+  const metaRe = /<meta\s+[^>]*(?:name|property)=["'](?:description|og:description|twitter:description)["'][^>]*content=["']([^"']+)["']/gi;
+  for (const m of fetched.html.matchAll(metaRe)) {
+    if (m[1]) metadataSegments.push(m[1]);
+  }
+  const metaRevRe = /<meta\s+[^>]*content=["']([^"']+)["'][^>]*(?:name|property)=["'](?:description|og:description|twitter:description)["']/gi;
+  for (const m of fetched.html.matchAll(metaRevRe)) {
+    if (m[1]) metadataSegments.push(m[1]);
+  }
+  const ytDescRe = /"description"\s*:\s*(?:"([^"\\]*(?:\\.[^"\\]*)*)"|\{\s*"simpleText"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)")/gi;
+  for (const m of fetched.html.matchAll(ytDescRe)) {
+    if (m[1]) metadataSegments.push(m[1]);
+    if (m[2]) metadataSegments.push(m[2]);
+  }
+  const sigRe = /"(?:signature|biography)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/gi;
+  for (const m of fetched.html.matchAll(sigRe)) {
+    if (m[1]) metadataSegments.push(m[1]);
+  }
+
+  const expectedUpper = input.expectedCode.toUpperCase();
+  const codeMatched = metadataSegments.some((seg) =>
+    seg.toUpperCase().includes(expectedUpper)
+  );
 
   if (!codeMatched) {
     if (isLoginOrChallengeWall) {

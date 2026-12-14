@@ -46,13 +46,11 @@ export function BrandIntroOverlay({
   useEffect(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
-      const forceIntro = urlParams.get("intro") === "1";
-      const alreadySeen = sessionStorage.getItem(SESSION_STORAGE_KEY) === "1";
-      if (forceIntro || !alreadySeen) {
+      if (urlParams.get("intro") === "1") {
         setVisible(true);
       }
     } catch {
-      setVisible(true);
+      // Keep intro strictly opt-in so Hero LCP paints immediately on initial visit.
     }
   }, []);
 

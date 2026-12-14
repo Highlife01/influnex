@@ -22,7 +22,9 @@ export async function GET(
     const target = asset.url.startsWith("http")
       ? asset.url
       : `${SITE_BASE_URL}${asset.url.startsWith("/") ? asset.url : `/${asset.url}`}`;
-    return NextResponse.redirect(target, 302);
+    const res = NextResponse.redirect(target, 302);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
   }
 
   return new NextResponse(new Uint8Array(asset.buffer), {

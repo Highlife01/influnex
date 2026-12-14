@@ -139,6 +139,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link
                 href={`/${locale}/yayinci/panel`}
+                rel="nofollow"
                 className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-100"
               >
                 <span>3. Influencer / Yayıncı Paneli</span>
@@ -146,6 +147,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link
                 href={`/${locale}/reklamveren/panel`}
+                rel="nofollow"
                 className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-100"
               >
                 <span>4. Reklamveren / Marka Paneli</span>
@@ -153,6 +155,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link
                 href={`/${locale}/panel`}
+                rel="nofollow"
                 className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-slate-100"
               >
                 <span>5. 15 Durumlu Sipariş & Bloke Odası</span>
@@ -189,6 +192,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
       <div className="flex items-center gap-2">
         <Link
           href={targetHref}
+          rel="nofollow"
           className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
         >
           <LayoutDashboard size={14} />

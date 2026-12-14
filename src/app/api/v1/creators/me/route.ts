@@ -61,18 +61,32 @@ const OwnCreatorProfileSchema = z.object({
   phone: z.string().trim().max(32).optional().or(z.literal("")),
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
-  startingPriceMinorUnits: z.number().int().min(10_000).max(500_000_000).optional(),
   portfolio: z.array(PortfolioItemInputSchema).max(MAX_PORTFOLIO_ITEMS).optional(),
 });
+
+const ALLOWED_AVATAR_HOSTS = new Set([
+  "lh3.googleusercontent.com",
+  "firebasestorage.googleapis.com",
+  "storage.googleapis.com",
+  "images.unsplash.com",
+  "i.ytimg.com",
+  "img.youtube.com",
+]);
 
 function isSafeAvatarUrl(raw: string): boolean {
   if (!raw) return false;
   if (raw.startsWith("/creators/")) return true;
-  if (raw.startsWith("https://")) return true;
-  if (
-    /^data:image\/(jpeg|png|webp|svg\+xml);/i.test(raw) &&
-    raw.length <= 200_000
-  ) {
+  if (raw.startsWith("https://")) {
+    try {
+      const host = new URL(raw).hostname.toLowerCase();
+      return (
+        ALLOWED_AVATAR_HOSTS.has(host) || host.endsWith(".googleusercontent.com")
+      );
+    } catch {
+      return false;
+    }
+  }
+  if (/^data:image\/(jpeg|png|webp);/i.test(raw) && raw.length <= 200_000) {
     return true;
   }
   return false;
@@ -231,10 +245,10 @@ export async function POST(req: Request) {
     const mergedPlatforms = Array.from(
       new Set([
         ...(input.platform === "UGC" ? ["UGC", "INSTAGRAM"] : [input.platform]),
+        ...(mergedSocialLinks?.INSTAGRAM ? ["INSTAGRAM"] : []),
         ...(mergedSocialLinks?.TIKTOK ? ["TIKTOK"] : []),
-        ...(Array.isArray(existingData.platforms)
-          ? existingData.platforms.map((p) => String(p).toUpperCase())
-          : []),
+        ...(mergedSocialLinks?.YOUTUBE ? ["YOUTUBE"] : []),
+        ...(existingData.offersUgc ? ["UGC"] : []),
       ])
     );
 
@@ -314,13 +328,11 @@ export async function POST(req: Request) {
         typeof existingData.averageEngagementRate === "number"
           ? existingData.averageEngagementRate
           : 0,
-      startingPriceMinorUnits:
-        input.startingPriceMinorUnits ??
-        (hasOwnedServicesSnapshot
-          ? cheapestActiveServicePrice
-          : typeof existingData.startingPriceMinorUnits === "number"
-            ? existingData.startingPriceMinorUnits
-            : 0),
+      startingPriceMinorUnits: hasOwnedServicesSnapshot
+        ? cheapestActiveServicePrice
+        : typeof existingData.startingPriceMinorUnits === "number"
+          ? existingData.startingPriceMinorUnits
+          : 0,
       headlineTr: customHeadlineTr,
       headlineEn: customHeadlineEn,
       bioTr:
@@ -331,11 +343,17 @@ export async function POST(req: Request) {
       portfolio: resolvedPortfolio,
       offersUgc:
         input.platform === "UGC" || Boolean(existingData.offersUgc),
-      metricVerificationSource:
-        existingData.metricVerificationSource === "API_VERIFIED" ||
-        existingData.metricVerificationSource === "ADMIN_VERIFIED"
-          ? existingData.metricVerificationSource
-          : "USER_DECLARED",
+      metricVerificationSource: (() => {
+        const storedSource = existingData.metricVerificationSource;
+        const storedFollowers = Number(existingData.totalFollowers ?? 0);
+        const isVerifiedSource =
+          storedSource === "API_VERIFIED" || storedSource === "ADMIN_VERIFIED";
+        // Editing the follower count away from the verified figure downgrades self-declared metrics.
+        if (isVerifiedSource && input.followers === storedFollowers) {
+          return storedSource;
+        }
+        return "USER_DECLARED";
+      })(),
       // Badges state what was actually checked. Typing a profile link verifies nothing.
       verificationBadges:
         existingData.verificationBadges &&
@@ -353,7 +371,11 @@ export async function POST(req: Request) {
               socialVerified: false,
             },
       status:
-        existingData.status === "SUSPENDED" ? "SUSPENDED" : "APPROVED",
+        existingData.status === "SUSPENDED"
+          ? "SUSPENDED"
+          : existingData.status === "PENDING_REVIEW" && guard.actorRole !== "ADMIN"
+            ? "PENDING_REVIEW"
+            : "APPROVED",
       qualityScore: computeCreatorQualityScore({
         displayName: input.displayName,
         username: cleanUsername,
@@ -368,17 +390,25 @@ export async function POST(req: Request) {
               Object.values(mergedSocialLinks).some((u) => Boolean(u))
           ),
         totalFollowers: input.followers,
-        startingPriceMinorUnits:
-          input.startingPriceMinorUnits ??
-          (hasOwnedServicesSnapshot
-            ? cheapestActiveServicePrice
-            : typeof existingData.startingPriceMinorUnits === "number"
-              ? existingData.startingPriceMinorUnits
-              : 0),
+        startingPriceMinorUnits: hasOwnedServicesSnapshot
+          ? cheapestActiveServicePrice
+          : typeof existingData.startingPriceMinorUnits === "number"
+            ? existingData.startingPriceMinorUnits
+            : 0,
         isInfluencerLeader: Boolean(existingData.isInfluencerLeader),
         offersUgc:
           input.platform === "UGC" || Boolean(existingData.offersUgc),
-        verifiedCount: guard.emailVerified ? 1 : 0,
+        verifiedCount: Object.values(
+          existingData.verificationBadges &&
+            typeof existingData.verificationBadges === "object"
+            ? {
+                ...(existingData.verificationBadges as Record<string, unknown>),
+                emailVerified:
+                  (existingData.verificationBadges as Record<string, unknown>)
+                    .emailVerified === true || guard.emailVerified,
+              }
+            : { emailVerified: guard.emailVerified }
+        ).filter(Boolean).length,
         portfolioCount: resolvedPortfolio.length,
       }),
       updatedAt: now,
@@ -448,13 +478,9 @@ export async function POST(req: Request) {
       ...(normalizedPhone ? { privatePhone: normalizedPhone } : {}),
     });
   } catch (error) {
+    console.error("[CREATORS_ME_POST_FAILED]", error);
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Profil kaydedilirken sunucu hatası oluştu.",
-      },
+      { error: "Profil kaydedilemedi. Lütfen tekrar deneyin." },
       { status: 500 }
     );
   }

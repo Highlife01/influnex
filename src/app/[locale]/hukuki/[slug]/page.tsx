@@ -50,6 +50,7 @@ export default async function LegalDocumentPage({
     "@id": `${SITE_BASE_URL}${pagePath}#legal`,
     url: `${SITE_BASE_URL}${pagePath}`,
     name: locale === "tr" ? doc.titleTr : doc.titleEn,
+    inLanguage: locale === "tr" ? "tr-TR" : "en-US",
     dateModified: doc.lastUpdated,
     publisher: { "@id": `${SITE_BASE_URL}/#organization` },
   };

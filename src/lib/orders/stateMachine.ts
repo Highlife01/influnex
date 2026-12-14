@@ -99,6 +99,21 @@ const TRANSITION_RULES: TransitionRule[] = [
     allowedRoles: ["ADMIN"],
   },
   {
+    from: ["DISPUTED"],
+    to: "IN_PROGRESS",
+    allowedRoles: ["ADMIN"],
+  },
+  {
+    from: ["DISPUTED"],
+    to: "PUBLISHED",
+    allowedRoles: ["ADMIN"],
+  },
+  {
+    from: ["DISPUTED"],
+    to: "COMPLETED",
+    allowedRoles: ["ADMIN"],
+  },
+  {
     from: ["REFUND_PENDING"],
     to: "REFUNDED",
     allowedRoles: ["ADMIN"],
@@ -316,14 +331,35 @@ export class OrderStateMachineEngine {
         "[PAYOUT_REF_REQUIRED] Bank payout transaction reference is required to mark payout as completed."
       );
     }
-    if (req.targetStatus === "REFUNDED" && !req.bankTransactionRef) {
+    if (
+      req.targetStatus === "REFUNDED" &&
+      order.fundingSource !== "CAMPAIGN_PREPAID_BUDGET" &&
+      !req.bankTransactionRef
+    ) {
       throw new Error("[REFUND_REF_REQUIRED] Refund bank reference ID is required.");
     }
 
+    // Release previously claimed bank reference when rejecting payment evidence or cancelling an unpaid order.
+    if (
+      (req.targetStatus === "PAYMENT_PENDING" || req.targetStatus === "CANCELLED") &&
+      order.bankTransactionRef
+    ) {
+      const staleRef = order.bankTransactionRef.trim().toUpperCase();
+      if (this.usedBankTransactionRefs.get(staleRef) === order.id) {
+        this.usedBankTransactionRefs.delete(staleRef);
+      }
+      order.bankTransactionRef = undefined;
+    }
+
     if (req.targetStatus === "PAYMENT_REVIEW") {
-      // Payment evidence is an uploaded receipt, a declared bank reference, or both.
+      // Payment evidence is an uploaded receipt owned by this advertiser, a declared bank reference, or both.
+      const cleanReceipt = (req.receiptFilePath ?? "").trim();
       const hasReceipt = Boolean(
-        req.receiptFilePath?.startsWith("influnex/private/receipts/")
+        cleanReceipt &&
+          cleanReceipt.startsWith(`influnex/private/receipts/${order.advertiserId}/`) &&
+          !cleanReceipt.includes("..") &&
+          !cleanReceipt.includes("\\") &&
+          !cleanReceipt.includes("//")
       );
       const declaredRef = (req.bankTransactionRef ?? "").trim().toUpperCase();
       if (!hasReceipt && declaredRef.length < 4) {

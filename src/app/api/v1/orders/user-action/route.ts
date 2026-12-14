@@ -170,12 +170,22 @@ export async function POST(req: Request) {
         });
       } else {
         // Hand-recorded entry, or a receipt-only review that still lacks a reference.
-        await patchOrderIfStatusUnchanged(targetDocRef.id, currentStatus, {
-          bankTransactionRef: cleanRef,
-          status: "PAYMENT_REVIEW",
-          state: "PAYMENT_REVIEW",
-          updatedAt: now,
-        });
+        await patchOrderIfStatusUnchanged(
+          targetDocRef.id,
+          currentStatus,
+          {
+            bankTransactionRef: cleanRef,
+            status: "PAYMENT_REVIEW",
+            state: "PAYMENT_REVIEW",
+            updatedAt: now,
+          },
+          {
+            claimBankRef: cleanRef,
+            actorUid: guard.actorUid,
+            actorRole: guard.actorRole,
+            eventReason: `Banka havalesi / FAST dekont referansı bildirildi: ${cleanRef}`,
+          }
+        );
       }
 
       await recordApiMutationAudit({

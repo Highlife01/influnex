@@ -50,8 +50,9 @@ export async function POST(req: Request) {
     );
     return NextResponse.json(response, { status: 200 });
   } catch (err) {
+    console.error("[recommendations] Failed to load creator recommendations", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "RECOMMENDATION_ERROR" },
+      { error: "RECOMMENDATION_ERROR" },
       { status: 500 }
     );
   }

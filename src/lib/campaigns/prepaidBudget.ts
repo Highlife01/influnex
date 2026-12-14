@@ -4,6 +4,7 @@ import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
   allocateNextCampaignCode,
+  buildBankRefLockId,
   checkDuplicateBankRefInFirestore,
   OrderConflictError,
   OrderPersistenceError,
@@ -185,13 +186,36 @@ export async function applyCampaignFundingAction(params: {
       );
     }
 
+    const lockRef = db
+      .collection("influnex_bankRefs")
+      .doc(buildBankRefLockId(cleanRef));
+    const paymentRecordRef = db
+      .collection("influnex_paymentRecords")
+      .doc(sanitizeLedgerId(`pay_cmp_${params.campaignId}`));
+
     const updated = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(campaignRef);
+      const [snap, lockSnap] = await Promise.all([
+        tx.get(campaignRef),
+        tx.get(lockRef),
+      ]);
       if (!snap.exists) throw new CampaignNotFoundError();
       const cmp = snap.data() as CampaignRecord;
       if (cmp.fundingModel !== "PREPAID") {
         throw new OrderConflictError(
           "Bu kampanya ön ödemeli bütçe modelinde değil."
+        );
+      }
+      const lockData = (lockSnap.data() || {}) as {
+        active?: unknown;
+        ownerId?: unknown;
+      };
+      if (
+        lockSnap.exists &&
+        lockData.active === true &&
+        lockData.ownerId !== params.campaignId
+      ) {
+        throw new OrderConflictError(
+          `"${cleanRef}" banka işlem referansı başka bir sipariş veya kampanyada kullanılmış.`
         );
       }
       const awaiting =
@@ -212,6 +236,35 @@ export async function applyCampaignFundingAction(params: {
         fundingRejectedReason: "",
         updatedAt: now,
       };
+      tx.set(
+        lockRef,
+        {
+          id: buildBankRefLockId(cleanRef),
+          tenantId: INFLUNEX_TENANT_ID,
+          bankRef: cleanRef,
+          ownerType: "CAMPAIGN",
+          ownerId: params.campaignId,
+          active: true,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      tx.set(
+        paymentRecordRef,
+        {
+          id: sanitizeLedgerId(`pay_cmp_${params.campaignId}`),
+          tenantId: INFLUNEX_TENANT_ID,
+          campaignId: params.campaignId,
+          campaignCode: cmp.campaignCode || params.campaignId,
+          advertiserId: cmp.advertiserId,
+          senderIban: ibanCheck.iban,
+          senderName: input.senderName.trim(),
+          bankTransactionRef: cleanRef,
+          status: "PAYMENT_REVIEW",
+          updatedAt: now,
+        },
+        { merge: true }
+      );
       tx.set(campaignRef, next, { merge: true });
       return next;
     });
@@ -231,6 +284,12 @@ export async function applyCampaignFundingAction(params: {
           "Yalnızca henüz ödemesi bildirilmemiş ön ödemeli kampanyalar ücretsiz ilana çevrilebilir."
         );
       }
+      const prevLockRef = cmp.fundingBankTransactionRef
+        ? db
+            .collection("influnex_bankRefs")
+            .doc(buildBankRefLockId(cmp.fundingBankTransactionRef))
+        : null;
+      const prevLockSnap = prevLockRef ? await tx.get(prevLockRef) : null;
       const next: CampaignRecord = {
         ...cmp,
         fundingModel: "POSTPAID_PER_ORDER",
@@ -239,6 +298,13 @@ export async function applyCampaignFundingAction(params: {
         status: "OPEN",
         updatedAt: now,
       };
+      if (
+        prevLockRef &&
+        prevLockSnap?.exists &&
+        (prevLockSnap.data() as { ownerId?: unknown })?.ownerId === params.campaignId
+      ) {
+        tx.set(prevLockRef, { active: false, updatedAt: now }, { merge: true });
+      }
       tx.set(campaignRef, next, { merge: true });
       return next;
     });
@@ -413,6 +479,12 @@ export async function applyCampaignFundingAction(params: {
           "Reddedilecek ödeme incelemesi durumunda kampanya bulunamadı."
         );
       }
+      const staleLockRef = cmp.fundingBankTransactionRef
+        ? db
+            .collection("influnex_bankRefs")
+            .doc(buildBankRefLockId(cmp.fundingBankTransactionRef))
+        : null;
+      const staleLockSnap = staleLockRef ? await tx.get(staleLockRef) : null;
       const next: CampaignRecord = {
         ...cmp,
         fundingStatus: "PAYMENT_PENDING",
@@ -421,6 +493,13 @@ export async function applyCampaignFundingAction(params: {
         fundingRejectedReason: input.reason.trim(),
         updatedAt: now,
       };
+      if (
+        staleLockRef &&
+        staleLockSnap?.exists &&
+        (staleLockSnap.data() as { ownerId?: unknown })?.ownerId === params.campaignId
+      ) {
+        tx.set(staleLockRef, { active: false, updatedAt: now }, { merge: true });
+      }
       tx.set(campaignRef, next, { merge: true });
       return next;
     });
@@ -466,8 +545,14 @@ export async function applyCampaignFundingAction(params: {
   }
 
   try {
+    const refundLockRef = db
+      .collection("influnex_bankRefs")
+      .doc(buildBankRefLockId(cleanRefundRef));
     const updated = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(campaignRef);
+      const [snap, refundLockSnap] = await Promise.all([
+        tx.get(campaignRef),
+        tx.get(refundLockRef),
+      ]);
       if (!snap.exists) throw new CampaignNotFoundError();
       const cmp = snap.data() as CampaignRecord;
       if (
@@ -476,6 +561,19 @@ export async function applyCampaignFundingAction(params: {
       ) {
         throw new OrderConflictError(
           "İade bekleyen kapalı kampanya bulunamadı."
+        );
+      }
+      const lockData = (refundLockSnap.data() || {}) as {
+        active?: unknown;
+        ownerId?: unknown;
+      };
+      if (
+        refundLockSnap.exists &&
+        lockData.active === true &&
+        lockData.ownerId !== params.campaignId
+      ) {
+        throw new OrderConflictError(
+          `"${cleanRefundRef}" banka referansı başka bir işlemde kullanılmış.`
         );
       }
       const remaining = Number(cmp.remainingAmountMinorUnits ?? 0);
@@ -504,6 +602,19 @@ export async function applyCampaignFundingAction(params: {
         refundedAt: now,
         updatedAt: now,
       };
+      tx.set(
+        refundLockRef,
+        {
+          id: buildBankRefLockId(cleanRefundRef),
+          tenantId: INFLUNEX_TENANT_ID,
+          bankRef: cleanRefundRef,
+          ownerType: "CAMPAIGN",
+          ownerId: params.campaignId,
+          active: true,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
       tx.set(campaignRef, next, { merge: true });
       tx.set(
         ledgerRef,

@@ -14,6 +14,7 @@ import {
 import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { sanitizeCsvCell } from "@/lib/finance/commission";
 import type {
   AdvertiserProfileSummary,
   CreatorPayoutSummary,
@@ -67,7 +68,12 @@ export function AdminMembersSection({
   >("ALL");
 
   const creatorIds = useMemo(
-    () => new Set(adminCreators.map((c) => c.id)),
+    () =>
+      new Set(
+        adminCreators
+          .filter((c) => c.status === "APPROVED")
+          .map((c) => c.id)
+      ),
     [adminCreators]
   );
 
@@ -100,7 +106,20 @@ export function AdminMembersSection({
     const rows = filtered
       .map((m) => {
         const inShowcase = creatorIds.has(m.uid) ? "Vitrinde" : "Bekliyor";
-        return `${m.uid};${m.displayName};${m.email};${formatPhoneDisplay(m.phone) || m.phone};${m.role};${cityLabel(m.citySlug)};${categoryLabel(m.primaryCategory)};${m.socialHandle};${formatDateTr(m.createdAt)};${inShowcase}`;
+        return [
+          m.uid,
+          m.displayName,
+          m.email,
+          formatPhoneDisplay(m.phone) || m.phone,
+          m.role,
+          cityLabel(m.citySlug),
+          categoryLabel(m.primaryCategory),
+          m.socialHandle,
+          formatDateTr(m.createdAt),
+          inShowcase,
+        ]
+          .map((v) => sanitizeCsvCell(v, ";"))
+          .join(";");
       })
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });

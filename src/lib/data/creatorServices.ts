@@ -5,7 +5,7 @@ export function resolveDefaultServiceTypeSlug(
   platform: SupportedPlatform
 ): string {
   if (platform === "UGC") return "ugc-reklam-videosu";
-  if (platform === "YOUTUBE") return "youtube-entegrasyon";
+  if (platform === "YOUTUBE") return "youtube-urun-tanitimi";
   if (platform === "TIKTOK") return "tiktok-video";
   return "instagram-reels";
 }

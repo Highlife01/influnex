@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import {
   FirebaseAdminConfigurationError,
   getInfluNexAdminServices,
@@ -13,9 +14,16 @@ import {
 } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import {
+  allowClientRequest,
+  createRateLimiter,
+  getClientRateKeys,
+} from "@/lib/security/rateLimit";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
 
 export const runtime = "nodejs";
+
+const authProfileLimiter = createRateLimiter();
 
 const profileSchema = z.object({
   role: z.enum(["ADVERTISER", "CREATOR"]),
@@ -103,6 +111,13 @@ function dashboardPath(locale: string, role: string): string {
 }
 
 export async function POST(request: Request) {
+  const rateKeys = getClientRateKeys(request);
+  if (!allowClientRequest(authProfileLimiter, "auth-profile", rateKeys, 20, 60_000)) {
+    return NextResponse.json(
+      { error: "Çok fazla oturum senkronizasyonu isteği. Lütfen bir dakika bekleyin." },
+      { status: 429 }
+    );
+  }
   const authorization = request.headers.get("authorization");
   const idToken = authorization?.startsWith("Bearer ")
     ? authorization.slice("Bearer ".length)
@@ -320,6 +335,7 @@ export async function POST(request: Request) {
           qualityScore: 50,
           updatedAt: now,
         });
+        invalidateLiveStoreCache("influnex_publicCreatorProfiles");
       }
     }
 

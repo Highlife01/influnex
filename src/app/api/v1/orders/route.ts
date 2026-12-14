@@ -231,9 +231,33 @@ export async function POST(req: Request) {
       .collection("influnex_campaigns")
       .doc(proposal.campaignId)
       .get();
-    const rawCmp = cmpDocSnap.exists
-      ? (cmpDocSnap.data() as Record<string, unknown>)
-      : undefined;
+    if (!cmpDocSnap.exists) {
+      return NextResponse.json({ error: "CAMPAIGN_NOT_FOUND" }, { status: 404 });
+    }
+    const rawCmp = (cmpDocSnap.data() || {}) as Record<string, unknown>;
+    if (rawCmp.tenantId && rawCmp.tenantId !== INFLUNEX_TENANT_ID) {
+      return NextResponse.json({ error: "CAMPAIGN_NOT_FOUND" }, { status: 404 });
+    }
+    const campaignOwnerId =
+      typeof rawCmp.advertiserId === "string" ? rawCmp.advertiserId : "";
+    if (!campaignOwnerId || campaignOwnerId !== proposal.advertiserId) {
+      return NextResponse.json(
+        { error: "PROPOSAL_CAMPAIGN_MISMATCH" },
+        { status: 409 }
+      );
+    }
+    if (guard.actorRole !== "ADMIN" && campaignOwnerId !== guard.actorUid) {
+      return NextResponse.json(
+        { error: "IDOR_FORBIDDEN_CAMPAIGN" },
+        { status: 403 }
+      );
+    }
+    if (proposal.creatorId === campaignOwnerId) {
+      return NextResponse.json(
+        { error: "SELF_ORDER_BLOCKED: Kendi kampanyanıza sipariş oluşturamazsınız." },
+        { status: 403 }
+      );
+    }
     const cachedCampaign = await getLiveCampaignById(proposal.campaignId);
     const platform =
       ((rawCmp?.requestedPlatforms as OrderRecord["snapshot"]["platform"][] | undefined)?.[0]) ||
@@ -258,12 +282,15 @@ export async function POST(req: Request) {
             throw new OrderConflictError("CAMPAIGN_NOT_FOUND");
           }
           const cmp = snap.data() as {
+            advertiserId?: unknown;
             fundingModel?: unknown;
             fundingStatus?: unknown;
             status?: unknown;
+            fundedAmountMinorUnits?: unknown;
             remainingAmountMinorUnits?: unknown;
           };
           if (
+            cmp.advertiserId !== proposal.advertiserId ||
             cmp.fundingModel !== "PREPAID" ||
             cmp.fundingStatus !== "FUNDED" ||
             cmp.status !== "OPEN"
@@ -272,8 +299,9 @@ export async function POST(req: Request) {
               "CAMPAIGN_NOT_FUNDED: Kampanya bütçesi onaylı ve açık durumda değil."
             );
           }
+          const funded = Number(cmp.fundedAmountMinorUnits ?? 0);
           const remaining = Number(cmp.remainingAmountMinorUnits ?? 0);
-          if (remaining < proposal.priceMinorUnits) {
+          if (funded < remaining || remaining < proposal.priceMinorUnits) {
             throw new OrderConflictError(
               "INSUFFICIENT_CAMPAIGN_BUDGET: Kampanyada kalan garantili bütçe bu teklifi karşılamıyor."
             );

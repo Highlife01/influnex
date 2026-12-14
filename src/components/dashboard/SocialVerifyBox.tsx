@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, ShieldCheck } from "lucide-react";
 import { getInfluNexAuth } from "@/lib/firebase/client";
 import type { CreatorProfileDraft } from "./CreatorStudioView";
@@ -35,6 +35,16 @@ export function SocialVerifyBox({
   const [copied, setCopied] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const nextUrl =
+      platform === "TIKTOK"
+        ? creatorProfile.tiktokUrl || ""
+        : creatorProfile.socialUrl || "";
+    if (nextUrl) {
+      setProfileUrl((prev) => prev || nextUrl);
+    }
+  }, [platform, creatorProfile.socialUrl, creatorProfile.tiktokUrl]);
 
   async function fetchVerificationCode(targetPlatform: VerifiablePlatform) {
     if (isAdminPreview) return;
@@ -148,6 +158,9 @@ export function SocialVerifyBox({
 
       setCreatorProfile({
         ...creatorProfile,
+        ...(platform === "TIKTOK"
+          ? { tiktokUrl: cleanUrl }
+          : { socialUrl: cleanUrl }),
         socialVerified: true,
         ...(payload.verifiedFollowerCount && payload.verifiedFollowerCount > 0
           ? { followers: payload.verifiedFollowerCount }

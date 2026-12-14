@@ -93,7 +93,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               >
                 {t.nav.about}
               </Link>
-              <Link className={mobileLinkClass} href={dashboardHref}>
+              <Link className={mobileLinkClass} href={dashboardHref} rel="nofollow">
                 {t.nav.dashboard}
               </Link>
             </nav>

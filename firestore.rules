@@ -48,9 +48,12 @@ service cloud.firestore {
                     && request.resource.data.role in ["ADVERTISER", "CREATOR"]
                     && request.resource.data.uid == userId;
       allow update: if isOwner(userId)
+                    && isInfluNexTenantDoc()
                     && isWritingInfluNexTenant()
                     && request.resource.data.role == resource.data.role
-                    && request.resource.data.uid == resource.data.uid;
+                    && request.resource.data.uid == resource.data.uid
+                    && request.resource.data.email == resource.data.email
+                    && request.resource.data.get("welcomeEmailSentAt", null) == resource.data.get("welcomeEmailSentAt", null);
       allow delete: if isAdmin();
     }
 
@@ -68,37 +71,22 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 3. Private Creator Profiles (Strictly isolated PII & Bank Payout Info)
+    // 3. Private Creator Profiles (Strictly isolated PII & Bank Payout Info; Admin SDK writes only)
     match /influnex_privateCreatorProfiles/{creatorId} {
       allow read: if (isOwner(creatorId) || isAdmin()) && isInfluNexTenantDoc();
-      allow create, update: if isOwner(creatorId)
-                            && isWritingInfluNexTenant()
-                            && request.resource.data.creatorId == creatorId
-                            && request.resource.data.isAdultConfirmed == true;
-      allow delete: if isAdmin();
+      allow write: if false;
     }
 
-    // 4. Advertiser Profiles
+    // 4. Advertiser Profiles (Backend API / Admin SDK writes only)
     match /influnex_advertiserProfiles/{advertiserId} {
       allow read: if (isOwner(advertiserId) || isAdmin()) && isInfluNexTenantDoc();
-      allow create, update: if isOwner(advertiserId)
-                            && isWritingInfluNexTenant()
-                            && request.resource.data.advertiserId == advertiserId;
-      allow delete: if isAdmin();
+      allow write: if false;
     }
 
-    // 5. Social Media Accounts (Verification status only mutable by Admin/Backend)
+    // 5. Social Media Accounts (Verified & managed strictly via Admin SDK)
     match /influnex_socialAccounts/{accountId} {
       allow read: if isInfluNexTenantDoc();
-      allow create: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && request.resource.data.creatorId == request.auth.uid
-                    && request.resource.data.verificationSource == "USER_DECLARED";
-      allow update: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && resource.data.creatorId == request.auth.uid
-                    && request.resource.data.verificationSource == "USER_DECLARED";
-      allow delete: if (isSignedIn() && resource.data.creatorId == request.auth.uid) || isAdmin();
+      allow write: if false;
     }
 
     // 6. Taxonomies: Categories, Countries, Cities (Public read, Admin write)
@@ -117,67 +105,28 @@ service cloud.firestore {
       allow write: if isAdmin() && isWritingInfluNexTenant();
     }
 
-    // 7. Creator Services
+    // 7. Creator Services (Public reads active items; writes strictly via /api/v1/services Admin SDK)
     match /influnex_services/{serviceId} {
       allow read: if (resource.data.isActive == true && isInfluNexTenantDoc())
                   || (isSignedIn() && resource.data.creatorId == request.auth.uid)
                   || isAdmin();
-      allow create: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && request.resource.data.priceMinorUnits is int
-                    && request.resource.data.priceMinorUnits >= 10000
-                    && (isAdmin() || request.resource.data.creatorId == request.auth.uid);
-      allow update: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && request.resource.data.priceMinorUnits is int
-                    && request.resource.data.priceMinorUnits >= 10000
-                    && (
-                      isAdmin() ||
-                      (resource.data.creatorId == request.auth.uid &&
-                       request.resource.data.creatorId == request.auth.uid)
-                    );
-      allow delete: if (isSignedIn() && resource.data.creatorId == request.auth.uid) || isAdmin();
+      allow write: if false;
     }
 
-    // 8. Campaigns
+    // 8. Campaigns (Owner/Admin read only; public campaigns served stripped via /api/v1/campaigns. Backend writes only.)
     match /influnex_campaigns/{campaignId} {
-      allow read: if (resource.data.status == "OPEN" && isInfluNexTenantDoc())
-                  || (isSignedIn() && resource.data.advertiserId == request.auth.uid)
-                  || isAdmin();
-      allow create: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && (
-                      isAdmin() ||
-                      (
-                        request.resource.data.advertiserId == request.auth.uid &&
-                        request.resource.data.budgetMinorUnits is int &&
-                        request.resource.data.budgetMinorUnits > 0
-                      )
-                    );
-      allow update: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && (
-                      isAdmin() ||
-                      (
-                        resource.data.advertiserId == request.auth.uid &&
-                        request.resource.data.advertiserId == request.auth.uid
-                      )
-                    );
-      allow delete: if isAdmin();
+      allow read: if isSignedIn()
+                  && isInfluNexTenantDoc()
+                  && (resource.data.advertiserId == request.auth.uid || isAdmin());
+      allow write: if false;
     }
 
-    // 9. Proposals (Creator submits, Advertiser of campaign or Creator reads; acceptance via backend API)
+    // 9. Proposals (Participants read; creation & acceptance strictly via backend APIs)
     match /influnex_proposals/{proposalId} {
       allow read: if isSignedIn()
                   && isInfluNexTenantDoc()
                   && (resource.data.creatorId == request.auth.uid || resource.data.advertiserId == request.auth.uid || isAdmin());
-      allow create: if isSignedIn()
-                    && isWritingInfluNexTenant()
-                    && request.resource.data.creatorId == request.auth.uid
-                    && request.resource.data.status == "PENDING"
-                    && request.resource.data.priceMinorUnits is int
-                    && request.resource.data.priceMinorUnits > 0;
-      allow update, delete: if false; // State transitions handled exclusively by backend
+      allow write: if false;
     }
 
     // 10. Orders & Order Events (Read-only to participants; all mutations via Backend Admin SDK State Machine)

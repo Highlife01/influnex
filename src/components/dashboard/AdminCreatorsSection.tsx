@@ -5,6 +5,7 @@ import { ExternalLink, Mail, Phone } from "lucide-react";
 import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { sanitizeSocialUrl } from "@/lib/social/creatorSocialLinks";
 import {
   buildInviteGmailUrl,
   type CreatorPayoutSummary,
@@ -126,7 +127,7 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
         </select>
         <input
           type="number"
-          min={100}
+          min={0}
           value={props.newCrFollowers}
           onChange={(e) => props.setNewCrFollowers(Number(e.target.value))}
           placeholder="Takipçi Sayısı"
@@ -180,19 +181,42 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                           ✓ Hesap Doğrulandı
                         </span>
                       ) : null}
+                      {cr.status !== "APPROVED" ? (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                          {cr.status === "DRAFT"
+                            ? "Taslak (Vitrin Dışı)"
+                            : cr.status === "SUSPENDED"
+                              ? "Askıda"
+                              : "İncelemede"}
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-indigo-600">
-                      <a
-                        href={cr.socialUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-mono font-bold hover:underline"
-                      >
-                        {cr.handle} ↗
-                      </a>
-                      {cr.socialLinks?.TIKTOK ? (
+                      {(() => {
+                        const safePrimaryUrl = sanitizeSocialUrl(
+                          cr.socialUrl ||
+                            cr.socialLinks?.INSTAGRAM ||
+                            cr.socialLinks?.TIKTOK ||
+                            cr.socialLinks?.YOUTUBE
+                        );
+                        return safePrimaryUrl ? (
+                          <a
+                            href={safePrimaryUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono font-bold hover:underline"
+                          >
+                            {cr.handle} ↗
+                          </a>
+                        ) : (
+                          <span className="font-mono font-bold text-slate-500">
+                            {cr.handle} (Sosyal link eklenmedi)
+                          </span>
+                        );
+                      })()}
+                      {sanitizeSocialUrl(cr.socialLinks?.TIKTOK) ? (
                         <a
-                          href={cr.socialLinks.TIKTOK}
+                          href={sanitizeSocialUrl(cr.socialLinks?.TIKTOK)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="font-mono font-bold text-slate-900 hover:underline"
@@ -209,8 +233,12 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                     </div>
                   </td>
                   <td className="px-3 py-3">
-                    <strong className="text-slate-900">{cr.city}</strong>
-                    <span className="block text-slate-500">{cr.category}</span>
+                    <strong className="text-slate-900">
+                      {cr.city || "Şehir belirtilmedi"}
+                    </strong>
+                    <span className="block text-slate-500">
+                      {cr.category || "Kategori seçilmedi"}
+                    </span>
                   </td>
                   <td className="px-3 py-3">
                     <strong className="text-slate-900">
@@ -319,12 +347,21 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                             : "✓ Hesabı Onayla"}
                         </button>
                       ) : null}
-                      <Link
-                        href={`/${props.locale}/influencer/${cr.username}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-indigo-700 hover:border-indigo-400"
-                      >
-                        Vitrin <ExternalLink size={12} />
-                      </Link>
+                      {cr.status === "APPROVED" ? (
+                        <Link
+                          href={`/${props.locale}/influencer/${cr.username}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-indigo-700 hover:border-indigo-400"
+                        >
+                          Vitrin <ExternalLink size={12} />
+                        </Link>
+                      ) : (
+                        <span
+                          title="Yayıncı şehir ve kategori ekleyip onaylandığında vitrin açılır."
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-400"
+                        >
+                          Taslak
+                        </span>
+                      )}
                       {cr.username !== "guldkoc" ? (
                         <InlineDeleteConfirmButton
                           targetLabel={`${cr.name} (@${cr.username})`}

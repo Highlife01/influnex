@@ -56,7 +56,9 @@ export async function POST(req: Request) {
       );
     }
   } else {
-    const authRes = await verifyApiTokenRequest(req);
+    const authRes = await verifyApiTokenRequest(req, {
+      allowedRoles: ["ADMIN"],
+    });
     if (!authRes.allowed) {
       return NextResponse.json(
         { error: authRes.error },

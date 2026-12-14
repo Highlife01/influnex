@@ -48,6 +48,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   formatPhoneDisplay,
@@ -55,7 +56,7 @@ import {
   PHONE_VALIDATION_ERROR_TR,
 } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
-import { formatMinorUnits } from "@/lib/finance/commission";
+import { formatMinorUnits, sanitizeCsvCell } from "@/lib/finance/commission";
 import {
   isIncompleteThousandsDraft,
   MIN_CAMPAIGN_BUDGET_TL,
@@ -99,8 +100,6 @@ import {
   type RealProposalItem,
   type RegisteredMemberItem,
   type RoleDashboardProps,
-  VERIFIED_REAL_CREATORS,
-  VERIFIED_REAL_SERVICES,
   type WorkspaceRole,
   mergeRemoteCreators,
   mergeRemoteServices,
@@ -135,15 +134,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     RegisteredMemberItem[]
   >([]);
 
-  const [adminCreators, setAdminCreators] = useState<RealCreatorItem[]>(
-    VERIFIED_REAL_CREATORS
-  );
+  const [adminCreators, setAdminCreators] = useState<RealCreatorItem[]>([]);
   const [ledgerOrders, setLedgerOrders] = useState<RealLedgerOrder[]>([]);
   const [ledgerFilter, setLedgerFilter] = useState<string>("ALL");
   const [adminCampaigns, setAdminCampaigns] = useState<RealCampaignItem[]>([]);
   const [creatorServices, setCreatorServices] = useState<
     RealCreatorServiceItem[]
-  >(role === "ADMIN" ? VERIFIED_REAL_SERVICES : []);
+  >([]);
   const [adminNotice, setAdminNotice] = useState<string>("");
   const [activityLogs, setActivityLogs] = useState<string[]>([]);
   const [ownCreatorProfile, setOwnCreatorProfile] =
@@ -548,9 +545,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       } else {
         setHasOwnCreatorRecord(false);
       }
-      if (payload.services && payload.services.length > 0) {
-        setCreatorServices(mergeRemoteServices(payload.services));
-      }
+      setCreatorServices(mergeRemoteServices(payload.services || []));
       if (Array.isArray(payload.users)) {
         setRegisteredMembers(
           payload.users.map((u) => {
@@ -803,7 +798,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           city: cityMatch?.nameTr || "İstanbul",
           category: catMatch?.nameTr || "Güzellik & Kozmetik",
           platform:
-            String(userData.creatorMode || "") === "UGC_CREATOR"
+            String(userData.creatorMode || "") === "UGC_ONLY"
               ? "UGC"
               : "INSTAGRAM",
           followers: 0,
@@ -1326,8 +1321,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           (c) => c.username.toLowerCase() === resolvedUsername
         )
       : undefined;
+    if (verifiedAdmin && !matchedCreator) {
+      setPackageError(
+        `@${resolvedUsername} kullanıcı adına sahip kayıtlı bir yayıncı profili bulunamadı.`
+      );
+      return;
+    }
     const creatorId = verifiedAdmin
-      ? matchedCreator?.id || user?.uid || "admin"
+      ? matchedCreator?.id || ""
       : user?.uid || "";
 
     if (!creatorId) {
@@ -1345,7 +1346,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         item.platform === "UGC"
           ? "ugc-reklam-videosu"
           : item.platform === "YOUTUBE"
-            ? "youtube-entegrasyon"
+            ? "youtube-urun-tanitimi"
             : item.platform === "TIKTOK"
               ? "tiktok-video"
               : "instagram-reels",
@@ -1510,8 +1511,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         headlineEn: `${newItem.city} ${newItem.platform} Content Creator`,
         bioTr: `${newItem.name} (@${newItem.username}), ${newItem.city} merkezli ${newItem.category.toLowerCase()} içerik üreticisi.`,
         bioEn: `${newItem.name} (@${newItem.username}), creator based in ${newItem.city}.`,
-        avatarUrl:
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+        avatarUrl: buildInitialsAvatarDataUri(newItem.name),
         offersUgc: newItem.platform === "UGC",
         isInfluencerLeader: newItem.isLeader,
         status: "APPROVED",
@@ -1544,7 +1544,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   async function handleSaveCreatorEmail(id: string, email: string) {
     const clean = email.trim().toLowerCase();
-    if (clean && (!clean.includes("@") || !clean.includes("."))) return;
+    if (clean && (!clean.includes("@") || !clean.includes("."))) {
+      pushLog("Hata: Geçerli bir e-posta adresi girin.");
+      return;
+    }
     if (!(await postAdminWorkspace({
       action: "UPSERT_CREATOR_EMAIL",
       creatorId: id,
@@ -1561,7 +1564,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleSaveCreatorPhone(id: string, phone: string) {
     const clean = phone.trim();
     const normalized = clean ? normalizePhoneNumber(clean) : "";
-    if (clean && !normalized) return;
+    if (clean && !normalized) {
+      pushLog("Hata: Geçerli bir Türkiye telefon numarası (05xx...) girin.");
+      return;
+    }
     await postAdminWorkspace({
       action: "UPSERT_CREATOR_PHONE",
       creatorId: id,
@@ -2012,7 +2018,20 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     const rows = ledgerOrders
       .map((o) => {
         const b = safeCommissionBreakdown(o.grossTl * 100);
-        return `${o.orderCode};${o.createdAt};${o.brandName};${o.creatorName};${o.serviceTitle};${o.grossTl};${b.platformCommissionMinorUnits / 100};${b.creatorNetPayoutMinorUnits / 100};${o.bankTransactionRef};${o.state}`;
+        return [
+          o.orderCode,
+          o.createdAt,
+          o.brandName,
+          o.creatorName,
+          o.serviceTitle,
+          o.grossTl,
+          b.platformCommissionMinorUnits / 100,
+          b.creatorNetPayoutMinorUnits / 100,
+          o.bankTransactionRef,
+          o.state,
+        ]
+          .map((v) => sanitizeCsvCell(v, ";"))
+          .join(";");
       })
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
@@ -2794,8 +2813,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         startingPriceMinorUnits: 0,
         headlineTr: `${cityNameTr} ${catName} İçerik Üreticisi`,
         bioTr: `${newItem.name} (@${newItem.username}), ${cityNameTr} merkezli onaylı içerik üreticisi.`,
-        avatarUrl:
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+        avatarUrl: buildInitialsAvatarDataUri(newItem.name),
         offersUgc: member.creatorMode !== "INFLUENCER_ONLY",
         isInfluencerLeader: false,
         status: "APPROVED",
@@ -3549,21 +3567,30 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
         <main className="w-full flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto w-full max-w-[1680px] space-y-6">
-            {adminNotice ? (
-              <div
-                role="status"
-                className="flex items-center justify-between rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950"
-              >
-                <span>✓ {adminNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setAdminNotice("")}
-                  className="text-[11px] font-extrabold text-emerald-700 hover:underline"
+            {adminNotice ? (() => {
+              const isErrorNotice = adminNotice.startsWith("Hata:");
+              return (
+                <div
+                  role={isErrorNotice ? "alert" : "status"}
+                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-xs font-bold ${
+                    isErrorNotice
+                      ? "border-rose-300 bg-rose-50 text-rose-950"
+                      : "border-emerald-300 bg-emerald-50 text-emerald-950"
+                  }`}
                 >
-                  Kapat
-                </button>
-              </div>
-            ) : null}
+                  <span>{isErrorNotice ? `✕ ${adminNotice}` : `✓ ${adminNotice}`}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAdminNotice("")}
+                    className={`text-[11px] font-extrabold hover:underline ${
+                      isErrorNotice ? "text-rose-700" : "text-emerald-700"
+                    }`}
+                  >
+                    Kapat
+                  </button>
+                </div>
+              );
+            })() : null}
 
             {activeViewRole === "ADMIN" && verifiedAdmin ? (
               <>
@@ -3869,9 +3896,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                         ) : (
                           <div className="mt-4 divide-y divide-slate-100">
                             {registeredMembers.slice(0, 6).map((m) => {
-                              const inShowcase = adminCreators.some(
+                              const creatorRec = adminCreators.find(
                                 (c) => c.id === m.uid
                               );
+                              const inShowcase = creatorRec?.status === "APPROVED";
                               return (
                                 <div
                                   key={m.uid}
@@ -4209,7 +4237,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onSaveProfile={handleSaveOwnCreatorProfile}
                 ledgerOrders={
                   verifiedAdmin
-                    ? activeOrdersForTotals
+                    ? hasOwnCreatorRecord && user
+                      ? ledgerOrders.filter((o) => o.creatorId === user.uid)
+                      : []
                     : ledgerOrders
                 }
                 creatorServices={
@@ -4282,7 +4312,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 isAdminPreview={verifiedAdmin}
                 adminCampaigns={adminCampaigns}
                 bankDetails={bankDetails}
-                approvedCreators={adminCreators}
+                approvedCreators={adminCreators.filter(
+                  (c) => c.status === "APPROVED"
+                )}
                 ledgerOrders={
                   verifiedAdmin ? activeOrdersForTotals : ledgerOrders
                 }

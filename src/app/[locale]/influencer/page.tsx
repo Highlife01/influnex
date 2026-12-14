@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { CreatorCard } from "@/components/CreatorCard";
 import {
   FEATURED_CITIES,
@@ -131,12 +132,23 @@ export default async function InfluencerDiscoveryPage({
       : INITIAL_CATEGORIES.slice(0, 14);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (currentPage > totalPages) {
+    notFound();
+  }
+
+  const basePagePath = locale === "tr" ? "/tr/influencer" : "/en/creators";
+  const pageSuffix = currentPage > 1 ? `?page=${currentPage}` : "";
 
   const collectionJsonLd = buildCollectionPageJsonLd({
-    title: "Influencer ve UGC İçerik Üreticileri | InfluNex",
+    title:
+      locale === "tr"
+        ? "Influencer ve UGC İçerik Üreticileri | InfluNex"
+        : "Explore Influencers & UGC Content Creators | InfluNex",
     description:
-      "Kayıtlı ve yayındaki influencer profillerini şehir, kategori, platform ve bütçeye göre filtreleyin.",
-    path: locale === "tr" ? "/tr/influencer" : "/en/creators",
+      locale === "tr"
+        ? "Kayıtlı ve yayındaki influencer profillerini şehir, kategori, platform ve bütçeye göre filtreleyin."
+        : "Filter verified Instagram, TikTok, YouTube influencers and UGC creators by city, category, platform, and budget.",
+    path: `${basePagePath}${pageSuffix}`,
     creators,
     locale,
   });
@@ -387,12 +399,11 @@ export default async function InfluencerDiscoveryPage({
             ) : null}
 
             {Array.from({ length: Math.min(7, totalPages) }, (_, idx) => {
-              const pageNum =
-                currentPage <= 4
-                  ? idx + 1
-                  : currentPage >= totalPages - 3
-                    ? totalPages - 6 + idx
-                    : currentPage - 3 + idx;
+              const startPage = Math.max(
+                1,
+                Math.min(currentPage - 3, totalPages - 6)
+              );
+              const pageNum = startPage + idx;
               if (pageNum < 1 || pageNum > totalPages) return null;
               return (
                 <Link

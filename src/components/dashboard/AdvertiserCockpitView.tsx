@@ -1435,8 +1435,16 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                             : "Teklifi Onayla & Sipariş Aç"}
                       </button>
                     ) : (
-                      <span className="font-extrabold text-emerald-700">
-                        ✓ Siparişe Dönüştürüldü
+                      <span
+                        className={`font-extrabold ${
+                          prp.status === "REJECTED"
+                            ? "text-rose-700"
+                            : "text-emerald-700"
+                        }`}
+                      >
+                        {prp.status === "REJECTED"
+                          ? "✕ Reddedildi"
+                          : "✓ Siparişe Dönüştürüldü"}
                       </span>
                     )}
                   </div>
@@ -1671,7 +1679,9 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                     </div>
                   )}
 
-                  {!ord.bankTransactionRef ? (
+                  {(effStatus === "PAYMENT_PENDING" ||
+                    (effStatus === "PAYMENT_REVIEW" && !ord.bankTransactionRef)) &&
+                  ord.fundingSource !== "CAMPAIGN_PREPAID_BUDGET" ? (
                     <form
                       onSubmit={(e) => void handleBankRefForm(e, ord.orderCode)}
                       className="mt-3 flex flex-col gap-2 sm:flex-row"
@@ -1700,14 +1710,21 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                           : "Ödeme Referansını Bildir"}
                       </button>
                     </form>
-                  ) : (
+                  ) : ord.fundingSource === "CAMPAIGN_PREPAID_BUDGET" ? (
+                    <p className="mt-2 font-semibold text-emerald-700">
+                      Ön Ödemeli Kampanya Bütçesinden Karşılandı
+                      {ord.fundedFromCampaignCode
+                        ? ` (${ord.fundedFromCampaignCode})`
+                        : ""}
+                    </p>
+                  ) : ord.bankTransactionRef ? (
                     <p className="mt-2 text-slate-600">
                       Banka İşlem Referansı:{" "}
                       <code className="font-bold text-slate-900">
                         {ord.bankTransactionRef}
                       </code>
                     </p>
-                  )}
+                  ) : null}
 
                   <OrderCommunicationBox order={ord} viewerRole="ADVERTISER" />
                 </div>

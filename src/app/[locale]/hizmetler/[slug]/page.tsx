@@ -33,6 +33,7 @@ export async function generateMetadata({
   if (!tpl) {
     return { title: "Bulunamadı", robots: { index: false, follow: false } };
   }
+  const matchingServices = await getLiveServicesByTypeSlug(tpl.slug);
   const title =
     locale === "tr"
       ? `${tpl.nameTr} Reklam Hizmeti ve Fiyatları`
@@ -48,6 +49,7 @@ export async function generateMetadata({
     trPath: `/tr/hizmetler/${tpl.slug}`,
     enPath: `/en/hizmetler/${tpl.slugEn}`,
     locale,
+    indexable: matchingServices.length > 0,
   });
 }
 
@@ -76,6 +78,7 @@ export default async function ServiceDetailPage({
     description: serviceDesc,
     path: pagePath,
     services: matchingServices,
+    locale,
   });
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "InfluNex", path: `/${locale}` },

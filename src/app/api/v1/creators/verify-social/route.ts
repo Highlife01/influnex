@@ -3,6 +3,7 @@ import { z } from "zod";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID, withTenantIsolation } from "@/lib/firebase/isolation";
+import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
 import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
@@ -141,6 +142,9 @@ export async function POST(req: Request) {
 
     const socialAccountId = `soc_${creatorSnap.id}_${platform.toLowerCase()}`;
     const handleMatch = profileUrl.replace(/\/+$/, "").split("/").pop() || "";
+    const existingEngagement = Number(
+      existingData.averageEngagementRate ?? existingData.engagementRate ?? 0
+    );
 
     await db
       .collection("influnex_socialAccounts")
@@ -156,7 +160,7 @@ export async function POST(req: Request) {
           followersCount:
             result.verifiedFollowerCount ??
             Number(existingData.totalFollowers || 0),
-          engagementRate: Number(existingData.engagementRate || 0),
+          engagementRate: existingEngagement,
           metricVerificationSource: result.metricVerificationSource,
           verificationCodeMatched: expectedCode,
           lastFetchedAt: now,
@@ -165,21 +169,61 @@ export async function POST(req: Request) {
         { merge: true }
       );
 
+    const nextBadges = {
+      ...existingBadges,
+      socialVerified: true,
+    };
+    const verifiedCount = Object.values(nextBadges).filter(Boolean).length;
+    const nextFollowers =
+      result.verifiedFollowerCount && result.verifiedFollowerCount > 0
+        ? result.verifiedFollowerCount
+        : Number(existingData.totalFollowers || 0);
+    const nextSocialLinks = {
+      ...existingLinks,
+      [platform]: profileUrl,
+    };
+    const nextPlatforms = Array.from(
+      new Set([
+        ...(Array.isArray(existingData.platforms)
+          ? existingData.platforms.map((p) => String(p).toUpperCase())
+          : []),
+        platform,
+      ])
+    );
+
     const profileUpdates: Record<string, unknown> = {
       tenantId: INFLUNEX_TENANT_ID,
-      socialLinks: {
-        ...existingLinks,
-        [platform]: profileUrl,
-      },
-      verificationBadges: {
-        ...existingBadges,
-        socialVerified: true,
-      },
+      socialLinks: nextSocialLinks,
+      platforms: nextPlatforms,
+      ...(existingData.primaryPlatform === platform || !existingData.socialProfileUrl
+        ? { socialProfileUrl: profileUrl }
+        : {}),
+      verificationBadges: nextBadges,
+      qualityScore: computeCreatorQualityScore({
+        displayName: String(existingData.displayName || ""),
+        username: String(existingData.username || ""),
+        citySlug: String(existingData.citySlug || ""),
+        categorySlugs: Array.isArray(existingData.categorySlugs)
+          ? existingData.categorySlugs.map(String)
+          : [],
+        bioTr: String(existingData.bioTr || ""),
+        headlineTr: String(existingData.headlineTr || ""),
+        hasSocialLink: true,
+        totalFollowers: nextFollowers,
+        startingPriceMinorUnits: Number(existingData.startingPriceMinorUnits || 0),
+        isInfluencerLeader: Boolean(existingData.isInfluencerLeader),
+        offersUgc: Boolean(existingData.offersUgc),
+        verifiedCount,
+        portfolioCount: Array.isArray(existingData.portfolio)
+          ? existingData.portfolio.length
+          : 0,
+      }),
       updatedAt: now,
     };
 
     if (result.verifiedFollowerCount && result.verifiedFollowerCount > 0) {
       profileUpdates.totalFollowers = result.verifiedFollowerCount;
+      profileUpdates.verifiedFollowersCount = result.verifiedFollowerCount;
       profileUpdates.metricVerificationSource = result.metricVerificationSource;
     }
 

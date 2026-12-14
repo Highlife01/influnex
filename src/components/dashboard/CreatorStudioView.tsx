@@ -740,7 +740,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               <input
                 id="prof-bio"
                 type="text"
-                maxLength={240}
+                maxLength={600}
                 value={props.creatorProfile.bio}
                 onChange={(e) =>
                   props.setCreatorProfile({

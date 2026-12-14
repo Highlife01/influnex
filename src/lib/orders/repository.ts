@@ -103,6 +103,67 @@ export function sanitizeOrderDocId(raw: string): string {
 
 const sanitizeDocId = sanitizeOrderDocId;
 
+export function buildBankRefLockId(bankRef: string): string {
+  const clean = bankRef.trim().toUpperCase();
+  return sanitizeDocId(`bankref_${clean}`);
+}
+
+export function claimBankRefPrecondition(
+  db: ReturnType<typeof getInfluNexAdminServices>["firestore"],
+  bankRef: string,
+  ownerType: "ORDER" | "CAMPAIGN",
+  ownerId: string
+): OrderWritePrecondition {
+  const clean = bankRef.trim().toUpperCase();
+  const lockId = buildBankRefLockId(clean);
+  const now = new Date().toISOString();
+  return {
+    ref: db.collection("influnex_bankRefs").doc(lockId),
+    assert: (snap) => {
+      if (!snap.exists) return;
+      const d = (snap.data() || {}) as { active?: unknown; ownerId?: unknown };
+      if (d.active === true && d.ownerId !== ownerId) {
+        throw new OrderConflictError(
+          `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${clean}" başka bir siparişte veya kampanyada kullanılmış.`
+        );
+      }
+    },
+    patch: () => ({
+      id: lockId,
+      tenantId: INFLUNEX_TENANT_ID,
+      bankRef: clean,
+      ownerType,
+      ownerId,
+      active: true,
+      updatedAt: now,
+    }),
+  };
+}
+
+export function releaseBankRefPrecondition(
+  db: ReturnType<typeof getInfluNexAdminServices>["firestore"],
+  bankRef: string,
+  ownerId: string
+): OrderWritePrecondition {
+  const clean = bankRef.trim().toUpperCase();
+  const lockId = buildBankRefLockId(clean);
+  const now = new Date().toISOString();
+  return {
+    ref: db.collection("influnex_bankRefs").doc(lockId),
+    assert: () => {},
+    patch: (snap) => {
+      if (!snap.exists) return {};
+      const d = (snap.data() || {}) as { ownerId?: unknown };
+      if (d.ownerId && d.ownerId !== ownerId) return {};
+      return {
+        active: false,
+        releasedAt: now,
+        updatedAt: now,
+      };
+    },
+  };
+}
+
 async function allocateSequentialCodeBatch(params: {
   counterDocId: string;
   collectionName: string;
@@ -410,20 +471,76 @@ function storedOrderStatus(data: unknown): string {
 export async function patchOrderIfStatusUnchanged(
   docId: string,
   expectedStatus: string,
-  patch: Record<string, unknown>
+  patch: Record<string, unknown>,
+  options?: {
+    claimBankRef?: string;
+    actorUid?: string;
+    actorRole?: "ADVERTISER" | "CREATOR" | "ADMIN";
+    eventReason?: string;
+  }
 ): Promise<void> {
   try {
     const db = getInfluNexAdminServices().firestore;
     const orderRef = db.collection("influnex_orders").doc(docId);
+    const cleanRef = options?.claimBankRef?.trim().toUpperCase() || "";
+    const lockRef = cleanRef
+      ? db.collection("influnex_bankRefs").doc(buildBankRefLockId(cleanRef))
+      : null;
+    const now = new Date().toISOString();
+
     if (typeof db.runTransaction === "function") {
       await db.runTransaction(async (tx) => {
         const fresh = await tx.get(orderRef);
-        if (!fresh.exists || storedOrderStatus(fresh.data()) !== expectedStatus) {
+        const freshData = (fresh.data() || {}) as Record<string, unknown>;
+        if (!fresh.exists || storedOrderStatus(freshData) !== expectedStatus) {
           throw new OrderConflictError(
             "[ORDER_STATE_CONFLICT] Sipariş bu sırada başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin."
           );
         }
+        if (lockRef && cleanRef) {
+          const lockSnap = await tx.get(lockRef);
+          const lockData = (lockSnap.data() || {}) as {
+            active?: unknown;
+            ownerId?: unknown;
+          };
+          if (lockSnap.exists && lockData.active === true && lockData.ownerId !== docId) {
+            throw new OrderConflictError(
+              `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${cleanRef}" başka bir siparişte veya kampanyada kullanılmış.`
+            );
+          }
+          tx.set(
+            lockRef,
+            {
+              id: buildBankRefLockId(cleanRef),
+              tenantId: INFLUNEX_TENANT_ID,
+              bankRef: cleanRef,
+              ownerType: "ORDER",
+              ownerId: docId,
+              active: true,
+              updatedAt: now,
+            },
+            { merge: true }
+          );
+        }
         tx.set(orderRef, patch, { merge: true });
+        if (options?.eventReason) {
+          const evtId = sanitizeDocId(`${docId}_${Date.now()}_patch`);
+          tx.set(db.collection("influnex_orderEvents").doc(evtId), {
+            id: evtId,
+            tenantId: INFLUNEX_TENANT_ID,
+            orderId: docId,
+            orderCode: String(freshData.orderCode || docId),
+            advertiserId: String(freshData.advertiserId || ""),
+            creatorId: String(freshData.creatorId || ""),
+            actorId: options.actorUid || "SYSTEM",
+            actorRole: options.actorRole || "ADVERTISER",
+            previousStatus: expectedStatus,
+            newStatus: String(patch.status || expectedStatus),
+            reason: options.eventReason,
+            ...(cleanRef ? { bankReferenceId: cleanRef } : {}),
+            createdAt: now,
+          });
+        }
       });
     } else {
       await orderRef.set(patch, { merge: true });
@@ -644,6 +761,29 @@ export async function applyOrderTransition(
   const events = engine.getOrderEvents(order.id);
   const ledgerEntries = [...engine.ledger.getEntriesForOrder(order.id)];
   const preconditions: OrderWritePrecondition[] = [];
+
+  try {
+    const db = getInfluNexAdminServices().firestore;
+    if (typeof db?.collection === "function") {
+      if (refToClaim && refToClaim.trim().length >= 4) {
+        preconditions.push(
+          claimBankRefPrecondition(db, refToClaim, "ORDER", order.id)
+        );
+      }
+      if (
+        (request.targetStatus === "PAYMENT_PENDING" ||
+          request.targetStatus === "CANCELLED") &&
+        order.bankTransactionRef &&
+        order.bankTransactionRef.trim().length >= 4
+      ) {
+        preconditions.push(
+          releaseBankRefPrecondition(db, order.bankTransactionRef, order.id)
+        );
+      }
+    }
+  } catch {
+    // Pure unit test fallback without Firestore
+  }
 
   // Releasing an allocated prepaid sub-order returns funds to the parent campaign.
   if (

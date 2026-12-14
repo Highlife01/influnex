@@ -291,13 +291,8 @@ export class ImmutableFinancialLedger {
       "Tarih",
     ];
 
-    const escapeCsv = (val: string | number | undefined): string => {
-      const str = val === undefined ? "" : String(val);
-      if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
+    const escapeCsv = (val: string | number | undefined): string =>
+      sanitizeCsvCell(val, ",");
 
     const rows = this.entries.map((e) => [
       e.id,
@@ -323,4 +318,23 @@ export class ImmutableFinancialLedger {
 
     return `\uFEFF${csvBody}`;
   }
+}
+
+export function sanitizeCsvCell(
+  val: string | number | boolean | undefined | null,
+  delimiter: "," | ";" = ","
+): string {
+  if (val === undefined || val === null) return "";
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  const str = String(val);
+  const formulaSafe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (
+    formulaSafe.includes(delimiter) ||
+    formulaSafe.includes('"') ||
+    formulaSafe.includes("\n") ||
+    formulaSafe.includes("\r")
+  ) {
+    return `"${formulaSafe.replace(/"/g, '""')}"`;
+  }
+  return formulaSafe;
 }

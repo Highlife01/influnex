@@ -83,16 +83,19 @@ export function validateReceiptUpload(
     return { valid: false, reason: "INVALID_PNG_MAGIC_BYTES" };
   }
 
-  // Scan initial bytes for embedded XSS / active PDF JavaScript payloads
+  // Scan up to 256 KB for embedded XSS / active PDF JavaScript payloads
   const textSample = new TextDecoder("utf-8", { fatal: false })
-    .decode(input.headerBytes.slice(0, 4096))
+    .decode(input.headerBytes.slice(0, 256 * 1024))
     .toLowerCase();
 
   if (
     textSample.includes("<script") ||
     textSample.includes("javascript:") ||
     textSample.includes("/javascript") ||
-    textSample.includes("/js ") ||
+    /\/js(?:[\s(<[/]|$)/.test(textSample) ||
+    textSample.includes("/openaction") ||
+    /\/aa(?:[\s(<[/]|$)/.test(textSample) ||
+    textSample.includes("/launch") ||
     textSample.includes("onload=") ||
     textSample.includes("onerror=")
   ) {

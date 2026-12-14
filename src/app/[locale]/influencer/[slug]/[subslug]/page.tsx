@@ -67,8 +67,8 @@ export async function generateMetadata({
     : PLATFORM_LABELS[platformKey!].nameEn;
   const descriptionText =
     locale === "tr"
-      ? `${city.nameTr} bölgesindeki ${subNameTr.toLowerCase()} yayıncılarını inceleyin. Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`
-      : `Explore verified ${subNameEn.toLowerCase()} creators in ${city.nameEn}. Brands pay the listed price and creators keep 85%.`;
+      ? `${city.nameTr} bölgesindeki ${subNameTr.toLowerCase()} yayıncılarını ve UGC içerik üreticilerini inceleyin. Paket fiyatını marka öder, yayıncı iş tamamlanınca bu bedelin %85'ini alır.`
+      : `Explore verified ${subNameEn.toLowerCase()} influencers and UGC creators in ${city.nameEn}. Compare transparent package rates where brands pay the listed price and creators keep 85%.`;
 
   const trSub = category ? category.slugTr : platformSlug!;
   const enSub = category ? category.slugEn : platformSlug!;

@@ -10,13 +10,13 @@ import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
 } from "@/lib/security/apiGuard";
-import { RequiredPhoneSchema } from "@/lib/validators/schemas";
+import { HttpsUrlSchema, RequiredPhoneSchema } from "@/lib/validators/schemas";
 
 export const runtime = "nodejs";
 
 const OwnAdvertiserContactSchema = z.object({
   brandName: z.string().trim().min(2).max(120).optional().or(z.literal("")),
-  website: z.string().trim().url().max(300).optional().or(z.literal("")),
+  website: HttpsUrlSchema.optional().or(z.literal("")),
   phone: RequiredPhoneSchema,
 });
 

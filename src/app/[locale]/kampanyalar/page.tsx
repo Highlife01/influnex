@@ -128,13 +128,18 @@ export default async function CampaignsPage({
       {campaigns.length > 0 ? (
         <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
           {campaigns.map((cmp) => {
-            const breakdown = calculateCommissionBreakdown(
-              cmp.budgetMinorUnits,
-              cmp.currency
-            );
             const cmpType: CampaignType = cmp.campaignType || "PAID";
             const typeMeta = CAMPAIGN_TYPE_LABELS[cmpType] || CAMPAIGN_TYPE_LABELS.PAID;
             const isBarterType = cmpType === "PRODUCT" || cmpType === "EXPERIENCE";
+            const displayBudgetMinor =
+              cmp.fundingModel === "PREPAID" &&
+              typeof cmp.remainingAmountMinorUnits === "number"
+                ? cmp.remainingAmountMinorUnits
+                : cmp.budgetMinorUnits;
+            const breakdown = calculateCommissionBreakdown(
+              displayBudgetMinor,
+              cmp.currency
+            );
             const typeBadgeClass = isBarterType
               ? "border-amber-200 bg-amber-50 text-amber-900"
               : cmpType === "UGC" || cmpType === "HYBRID"
@@ -262,16 +267,22 @@ export default async function CampaignsPage({
                         </dd>
                       </div>
                     ) : null}
-                    <div className="border-t border-slate-200 pt-1.5">
-                      <dt className="inline font-semibold">
-                        {locale === "tr"
-                          ? "Yayıncının kazancı: "
-                          : "Creator earnings: "}
-                      </dt>
-                      <dd className="inline font-bold text-emerald-800">
-                        {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
-                      </dd>
-                    </div>
+                    {!isBarterType ? (
+                      <div className="border-t border-slate-200 pt-1.5">
+                        <dt className="inline font-semibold">
+                          {locale === "tr"
+                            ? cmp.fundingModel === "PREPAID"
+                              ? "Havuzdan dağıtılacak net pay: "
+                              : "Yayıncının kazancı: "
+                            : cmp.fundingModel === "PREPAID"
+                              ? "Remaining creator pool payout: "
+                              : "Creator earnings: "}
+                        </dt>
+                        <dd className="inline font-bold text-emerald-800">
+                          {formatMinorUnits(breakdown.creatorNetPayoutMinorUnits)}
+                        </dd>
+                      </div>
+                    ) : null}
                   </dl>
                 </div>
 
@@ -282,6 +293,7 @@ export default async function CampaignsPage({
                   </span>
                   <Link
                     href={`/${locale}/yayinci/panel?tab=campaigns&campaignId=${encodeURIComponent(cmp.id)}`}
+                    rel="nofollow"
                     className="rounded-xl bg-indigo-950 px-4 py-2 font-bold text-white hover:bg-indigo-700"
                   >
                     {locale === "tr" ? "Teklif Ver & Başvur" : "Apply & Propose"}

@@ -54,7 +54,7 @@ export interface RealCreatorItem {
     TIKTOK?: string;
     YOUTUBE?: string;
   };
-  status: "APPROVED" | "PENDING_REVIEW";
+  status: "APPROVED" | "PENDING_REVIEW" | "DRAFT" | "SUSPENDED";
 }
 
 export interface RealLedgerOrder {
@@ -578,11 +578,7 @@ export function mergeRemoteCreators(
   privateEmails: Record<string, string> = {},
   privatePhones: Record<string, string> = {}
 ): RealCreatorItem[] {
-  const merged: RealCreatorItem[] = VERIFIED_REAL_CREATORS.map((c) => ({
-    ...c,
-    email: privateEmails[c.id] || c.email,
-    phone: privatePhones[c.id] || c.phone || "",
-  }));
+  const merged: RealCreatorItem[] = [];
 
   for (const data of docs) {
     const resolvedName = data.name || data.displayName;
@@ -604,14 +600,22 @@ export function mergeRemoteCreators(
       INITIAL_CATEGORIES.find((c) => c.slugTr === firstCatSlug)?.nameTr ||
       data.category ||
       existing?.category ||
-      "Güzellik & Kozmetik";
+      "";
+
+    const rawStatus = String(data.status || "DRAFT");
+    const safeStatus: RealCreatorItem["status"] =
+      rawStatus === "APPROVED" ||
+      rawStatus === "PENDING_REVIEW" ||
+      rawStatus === "SUSPENDED"
+        ? rawStatus
+        : "DRAFT";
 
     const mergedItem: RealCreatorItem = {
       id: data.id,
       name: resolvedName,
       handle: data.handle || `@${normUsername || "creator"}`,
       username: normUsername || data.id,
-      city: data.city || data.cityNameTr || existing?.city || "Adana",
+      city: data.city || data.cityNameTr || existing?.city || "",
       category: catLabel,
       platform: (data.platform ||
         data.primaryPlatform ||
@@ -642,7 +646,7 @@ export function mergeRemoteCreators(
       ...(data.socialLinks || existing?.socialLinks
         ? { socialLinks: data.socialLinks || existing?.socialLinks }
         : {}),
-      status: data.status === "PENDING_REVIEW" ? "PENDING_REVIEW" : "APPROVED",
+      status: safeStatus,
     };
 
     if (existingIndex >= 0) {
@@ -663,7 +667,7 @@ export function mergeRemoteServices(
     priceMinorUnits?: number;
   })[]
 ): RealCreatorServiceItem[] {
-  const merged: RealCreatorServiceItem[] = [...VERIFIED_REAL_SERVICES];
+  const merged: RealCreatorServiceItem[] = [];
   for (const data of docs) {
     const resolvedTitle = data.title || data.titleTr;
     if (
@@ -674,10 +678,10 @@ export function mergeRemoteServices(
       merged.push({
         id: data.id,
         title: resolvedTitle,
-        creatorName: data.creatorName || data.creatorUsername || "Gül Koç",
+        creatorName: data.creatorName || data.creatorUsername || "",
         creatorHandle:
           data.creatorHandle ||
-          (data.creatorUsername ? `@${data.creatorUsername}` : "@guldkoc"),
+          (data.creatorUsername ? `@${data.creatorUsername}` : ""),
         platform: (data.platform ||
           "INSTAGRAM") as RealCreatorServiceItem["platform"],
         priceTl: Number(
