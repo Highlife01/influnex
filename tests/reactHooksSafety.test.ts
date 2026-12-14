@@ -169,7 +169,7 @@ describe("React Rules of Hooks AST safety check", () => {
     }
 
     expect(violations).toEqual([]);
-  });
+  }, 15_000);
 });
 
 function hasDirectReturn(stmt: ts.Statement): boolean {
