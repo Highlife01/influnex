@@ -284,6 +284,18 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     );
     expect(matchedTxtRes.status).toBe(200);
 
+    const directTxtMatchRes = await getIndexNowKey(
+      new Request(
+        "https://www.influnex.com.tr/influnex_test_indexnow_key_1234.txt"
+      )
+    );
+    expect(directTxtMatchRes.status).toBe(200);
+
+    const directWrongTxtRes = await getIndexNowKey(
+      new Request("https://www.influnex.com.tr/randomwrongkey.txt")
+    );
+    expect(directWrongTxtRes.status).toBe(404);
+
     const mismatchedTxtRes = await getIndexNowKey(
       new Request("https://www.influnex.com.tr/indexnow-key?requested=wrongkey")
     );
