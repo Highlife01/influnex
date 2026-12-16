@@ -23,8 +23,8 @@ export async function generateMetadata({
       ? `Hakkımızda — ${COMPANY_INFO.shortName} Kuruluşu`
       : `About Us — Operated by ${COMPANY_INFO.shortName}`,
     description: isTurkish
-      ? `InfluNex, ${COMPANY_INFO.displayTitle} kuruluşudur. Türkiye genelinde markalar ile influencer ve UGC içerik üreticilerini buluşturan şeffaf reklam pazaryeridir.`
-      : `InfluNex is operated by ${COMPANY_INFO.displayTitle} (Adana, Türkiye). Learn about our transparent influencer & UGC marketplace and corporate details.`,
+      ? `InfluNex, ${COMPANY_INFO.displayTitle} kuruluşudur. Türkiye'nin 81 ilinde markaları influencer ve UGC üreticileriyle buluşturur.`
+      : `InfluNex is operated by ${COMPANY_INFO.displayTitle} (Adana), connecting brands with Instagram, TikTok, YouTube & UGC creators.`,
     trPath: "/tr/hakkimizda",
     enPath: "/en/about",
     locale,

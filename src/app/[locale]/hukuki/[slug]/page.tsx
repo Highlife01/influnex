@@ -24,8 +24,8 @@ export async function generateMetadata({
     title: isLegalApproved ? baseTitle : `${baseTitle} (${doc.version})`,
     description:
       locale === "tr"
-        ? `InfluNex ${doc.titleTr} metni ve KVKK/ticari mevzuat bilgilendirmesi.`
-        : `InfluNex ${doc.titleEn} and marketplace legal compliance notice.`,
+        ? `InfluNex ${doc.titleTr} metni: KVKK veri güvenliği ilkeleri, şeffaf %85 yayıncı payı kuralları ve Ticaret Bakanlığı reklam mevzuatı bilgilendirmesi.`
+        : `InfluNex ${doc.titleEn} covering KVKK data protection standards, transparent 85% creator payout rules, and digital advertising compliance terms.`,
     trPath: `/tr/hukuki/${doc.slug}`,
     enPath: `/en/hukuki/${doc.slug}`,
     locale,

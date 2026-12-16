@@ -2,11 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PRIMARY_CANONICAL_ORIGIN = "https://www.influnex.com.tr";
 
-function shouldRedirectToPrimaryDomain(hostHeader: string): boolean {
-  const host = (hostHeader.split(",")[0] ?? "")
+function extractPrimaryHost(hostHeader: string): string {
+  return (hostHeader.split(",")[0] ?? "")
     .trim()
     .toLowerCase()
     .replace(/:\d+$/, "");
+}
+
+function shouldRedirectToPrimaryDomain(hostHeader: string): boolean {
+  const host = extractPrimaryHost(hostHeader);
 
   if (!host) return false;
 
@@ -19,19 +23,33 @@ function shouldRedirectToPrimaryDomain(hostHeader: string): boolean {
   );
 }
 
+function resolveEffectiveHost(headers: Headers): string {
+  const fhRequestedHost = extractPrimaryHost(
+    headers.get("x-fh-requested-host") || ""
+  );
+  if (fhRequestedHost) return fhRequestedHost;
+
+  const forwardedHost = extractPrimaryHost(
+    headers.get("x-forwarded-host") || ""
+  );
+  if (forwardedHost) return forwardedHost;
+
+  return extractPrimaryHost(headers.get("host") || "");
+}
+
 function isCloudRunPreviewHost(hostHeader: string): boolean {
-  const host = (hostHeader.split(",")[0] ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/:\d+$/, "");
+  const host = extractPrimaryHost(hostHeader);
   return Boolean(host && host.endsWith(".run.app"));
 }
 
 export function middleware(request: NextRequest) {
+  const fhRequestedHost = request.headers.get("x-fh-requested-host") || "";
   const forwardedHost = request.headers.get("x-forwarded-host") || "";
   const directHost = request.headers.get("host") || "";
+  const effectiveHost = resolveEffectiveHost(request.headers);
 
   if (
+    shouldRedirectToPrimaryDomain(fhRequestedHost) ||
     shouldRedirectToPrimaryDomain(forwardedHost) ||
     shouldRedirectToPrimaryDomain(directHost)
   ) {
@@ -44,7 +62,10 @@ export function middleware(request: NextRequest) {
       "Cache-Control",
       "private, no-cache, no-store, must-revalidate"
     );
-    redirectResponse.headers.set("Vary", "Host, X-Forwarded-Host");
+    redirectResponse.headers.set(
+      "Vary",
+      "Host, X-Forwarded-Host, X-FH-Requested-Host"
+    );
     return redirectResponse;
   }
 
@@ -58,10 +79,15 @@ export function middleware(request: NextRequest) {
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
-  if (isCloudRunPreviewHost(forwardedHost) || isCloudRunPreviewHost(directHost)) {
+  // Only block indexing when accessed directly via a raw *.run.app backend URL,
+  // never when Firebase Hosting proxies the primary canonical custom domain.
+  if (isCloudRunPreviewHost(effectiveHost)) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
-  response.headers.set("Vary", "Host, X-Forwarded-Host");
+  response.headers.set(
+    "Vary",
+    "Host, X-Forwarded-Host, X-FH-Requested-Host"
+  );
   return response;
 }
 

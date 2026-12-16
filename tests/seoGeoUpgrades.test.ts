@@ -1,3 +1,4 @@
+import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fakeAuth,
@@ -21,12 +22,16 @@ import { GET as getIndexNowKey } from "@/app/indexnow-key/route";
 import { GET as getCreatorOgImage } from "@/app/og/creator/[username]/route";
 import { GET as getRssFeed } from "@/app/rss.xml/route";
 import { GET as getSubSitemap } from "@/app/sitemaps/[type]/route";
+import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import { middleware } from "@/middleware";
 import { submitIndexNowUrls } from "@/lib/seo/indexNow";
 import {
   buildCreatorPortfolioVideoObjectsJsonLd,
+  buildCreatorProfileJsonLd,
   buildDatasetJsonLd,
   buildDefinedTermSetJsonLd,
+  buildOrganizationAndWebsiteJsonLd,
   buildSpeakableWebPageJsonLd,
 } from "@/lib/seo/jsonLd";
 import { getLiveMarketplaceGeoStats } from "@/lib/seo/marketplaceStats";
@@ -256,17 +261,33 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     expect(pagesXml).toContain("/en/compare");
   });
 
-  it("handles IndexNow key route and submission cleanly with and without INDEXNOW_KEY", async () => {
-    const unsetRes = await getIndexNowKey();
+  it("handles IndexNow key route, requested key validation, and submission cleanly", async () => {
+    const unsetRes = await getIndexNowKey(
+      new Request("https://www.influnex.com.tr/indexnow-key")
+    );
     expect(unsetRes.status).toBe(404);
     const noopResult = await submitIndexNowUrls(["/tr/influencer/sena-izmir"]);
     expect(noopResult.submitted).toBe(false);
     expect(noopResult.reason).toBe("INDEXNOW_KEY_UNSET");
 
     process.env.INDEXNOW_KEY = "influnex_test_indexnow_key_1234";
-    const keyRes = await getIndexNowKey();
+    const keyRes = await getIndexNowKey(
+      new Request("https://www.influnex.com.tr/indexnow-key")
+    );
     expect(keyRes.status).toBe(200);
     expect(await keyRes.text()).toBe("influnex_test_indexnow_key_1234");
+
+    const matchedTxtRes = await getIndexNowKey(
+      new Request(
+        "https://www.influnex.com.tr/indexnow-key?requested=influnex_test_indexnow_key_1234"
+      )
+    );
+    expect(matchedTxtRes.status).toBe(200);
+
+    const mismatchedTxtRes = await getIndexNowKey(
+      new Request("https://www.influnex.com.tr/indexnow-key?requested=wrongkey")
+    );
+    expect(mismatchedTxtRes.status).toBe(404);
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -275,5 +296,142 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     expect(sent.submitted).toBe(true);
     expect(sent.statusCode).toBe(202);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const bodyArg = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body));
+    expect(bodyArg.keyLocation).toBe(
+      "https://www.influnex.com.tr/influnex_test_indexnow_key_1234.txt"
+    );
+  });
+
+  it("never emits X-Robots-Tag noindex behind Firebase Hosting proxy, only on direct .run.app hosts", () => {
+    const proxiedProdReq = new NextRequest("https://www.influnex.com.tr/tr", {
+      headers: {
+        host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        "x-forwarded-host": "www.influnex.com.tr",
+        "x-fh-requested-host": "www.influnex.com.tr",
+      },
+    });
+    const proxiedRes = middleware(proxiedProdReq);
+    expect(proxiedRes.headers.get("x-robots-tag")).toBeNull();
+
+    const directCloudRunReq = new NextRequest(
+      "https://influnex-web-3leyi2oluq-uc.a.run.app/tr",
+      {
+        headers: {
+          host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        },
+      }
+    );
+    const previewRes = middleware(directCloudRunReq);
+    expect(previewRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+    const apexRedirectReq = new NextRequest("https://influnex.com.tr/tr/ugc", {
+      headers: {
+        host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        "x-forwarded-host": "influnex.com.tr",
+      },
+    });
+    const redirectRes = middleware(apexRedirectReq);
+    expect(redirectRes.status).toBe(301);
+    expect(redirectRes.headers.get("location")).toBe(
+      "https://www.influnex.com.tr/tr/ugc"
+    );
+  });
+
+  it("includes platform hubs in pages.xml when >= 3 approved creators exist, enriches schemas & category metadata", async () => {
+    for (let i = 1; i <= 3; i += 1) {
+      seedDoc("influnex_publicCreatorProfiles", `cr_ig_${i}`, {
+        id: `cr_ig_${i}`,
+        tenantId: "influnex",
+        username: `ig-creator-${i}`,
+        displayName: `IG Creator ${i}`,
+        headlineTr: "Instagram içerik üreticisi",
+        bioTr: "Instagram Reels ve Story reklam içerikleri üretmektedir.",
+        citySlug: "istanbul",
+        cityNameTr: "İstanbul",
+        categorySlugs: ["moda"],
+        platforms: ["INSTAGRAM"],
+        primaryPlatform: "INSTAGRAM",
+        totalFollowers: 25000 + i * 1000,
+        metricVerificationSource: "ADMIN_VERIFIED",
+        offersUgc: false,
+        status: "APPROVED",
+        updatedAt: "2026-12-16T10:00:00.000Z",
+      });
+    }
+
+    const pagesXml = await (
+      await getSubSitemap(
+        new Request("https://www.influnex.com.tr/sitemaps/pages.xml"),
+        { params: Promise.resolve({ type: "pages.xml" }) }
+      )
+    ).text();
+    expect(pagesXml).toContain("https://www.influnex.com.tr/tr/influencer/instagram");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/en/creators/instagram");
+    expect(pagesXml).not.toContain("/tr/influencer/youtube");
+
+    const orgGraph = buildOrganizationAndWebsiteJsonLd("tr");
+    const orgNode = orgGraph["@graph"][0] as Record<string, unknown>;
+    expect(Array.isArray(orgNode.knowsAbout)).toBe(true);
+    expect(Array.isArray(orgNode.subjectOf)).toBe(true);
+
+    const creatorLdWithFollowers = buildCreatorProfileJsonLd(
+      {
+        id: "cr_test",
+        tenantId: "influnex",
+        username: "test-creator",
+        previousUsernames: [],
+        displayName: "Test Creator",
+        headlineTr: "Test",
+        headlineEn: "Test",
+        bioTr: "Test bio",
+        bioEn: "Test bio",
+        avatarUrl: "",
+        coverUrl: "",
+        citySlug: "istanbul",
+        cityNameTr: "İstanbul",
+        countryCode: "TR",
+        categorySlugs: ["moda"],
+        platforms: ["INSTAGRAM"],
+        primaryPlatform: "INSTAGRAM",
+        totalFollowers: 42000,
+        averageEngagementRate: 0,
+        averageViews: 0,
+        metricVerificationSource: "API_VERIFIED",
+        audienceSummaryTr: "",
+        audienceSummaryEn: "",
+        startingPriceMinorUnits: 500_000,
+        currency: "TRY",
+        spokenLanguages: ["tr"],
+        averageDeliveryDays: 4,
+        completedOrdersCount: 0,
+        verifiedReviewCount: 0,
+        averageRating: null,
+        offersUgc: false,
+        verificationBadges: {
+          emailVerified: true,
+          phoneVerified: false,
+          identityVerified: false,
+          socialVerified: true,
+        },
+        status: "APPROVED",
+        qualityScore: 85,
+        portfolio: [],
+        updatedAt: "2026-12-16T10:00:00.000Z",
+      },
+      [],
+      "tr"
+    );
+    expect(
+      (creatorLdWithFollowers.mainEntity as Record<string, unknown>)
+        .interactionStatistic
+    ).toMatchObject({
+      "@type": "InteractionCounter",
+      userInteractionCount: 42000,
+    });
+
+    for (const cat of INITIAL_CATEGORIES) {
+      expect(cat.seoDescriptionTr.length).toBeGreaterThanOrEqual(115);
+      expect(cat.seoDescriptionEn.length).toBeGreaterThanOrEqual(115);
+    }
   });
 });

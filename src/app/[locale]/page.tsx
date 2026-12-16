@@ -41,6 +41,7 @@ import {
 import {
   buildFaqJsonLd,
   buildOrganizationAndWebsiteJsonLd,
+  buildSpeakableWebPageJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import {
@@ -173,6 +174,19 @@ export default async function HomePage({
 
   const orgJsonLd = buildOrganizationAndWebsiteJsonLd(locale);
   const faqJsonLd = buildFaqJsonLd(HOME_FAQS[locale]);
+  const speakableHomeJsonLd = buildSpeakableWebPageJsonLd({
+    name:
+      locale === "tr"
+        ? "InfluNex — Influencer ve UGC İçerik Üretici Pazaryeri"
+        : "InfluNex — Influencer & UGC Creator Marketplace",
+    description:
+      locale === "tr"
+        ? "Markanız için doğru Instagram, TikTok, YouTube influencer'ını ve UGC içerik üreticisini bulun. Yayıncı %85 kazanır, marka gördüğü fiyatı öder."
+        : "Find Instagram, TikTok, YouTube influencers and UGC creators. Creators keep 85% and brands pay only the listed price.",
+    path: `/${locale}`,
+    locale,
+    cssSelectors: ["h1", ".geo-summary", ".geo-answer"],
+  });
 
   const exploreHref = localizedPath(locale, "creators");
   const campaignsHref = localizedPath(locale, "campaigns");
@@ -184,6 +198,7 @@ export default async function HomePage({
     <div className="bg-white text-slate-900">
       <JsonLd data={orgJsonLd} />
       <JsonLd data={faqJsonLd} />
+      <JsonLd data={speakableHomeJsonLd} />
 
       {/* 1. CLEAN, WELCOMING HERO */}
       <section className="border-b border-slate-200 bg-gradient-to-b from-indigo-50/50 via-white to-white py-12 sm:py-16">
@@ -207,7 +222,7 @@ export default async function HomePage({
                   ? "İyi bir iş birliği, doğru buluşmayla başlar."
                   : t.hero.title}
               </h1>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+              <p className="geo-summary mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
                 {locale === "tr"
                   ? "Markanız için yaratıcı videolar ve içerikler üretecek doğru isimlerle tanışın. İçerik üreticisiyseniz ücretsiz profilinizi açın, sevdiğiniz markalarla kolayca çalışın."
                   : t.hero.subtitle}
@@ -1066,7 +1081,7 @@ export default async function HomePage({
               <summary className="cursor-pointer text-base font-bold text-slate-900">
                 {faq.question}
               </summary>
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+              <p className="geo-answer mt-2.5 text-sm leading-relaxed text-slate-600">
                 {faq.answer}
               </p>
             </details>

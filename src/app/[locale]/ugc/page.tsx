@@ -30,7 +30,7 @@ export async function generateMetadata({
     description:
       locale === "tr"
         ? "Markanızın Meta, TikTok ve YouTube reklamlarında kullanabileceği yüksek dönüşümlü UGC ürün ve reklam videoları üreten içerik üreticileri."
-        : "Hire verified UGC creators for high-converting Meta, TikTok, and YouTube ad creatives.",
+        : "Hire verified UGC creators for Meta, TikTok, and YouTube ads. Creators set rates and keep 85%; brands pay the listed package price with zero hidden fees.",
     trPath: "/tr/ugc",
     enPath: "/en/ugc-creators",
     locale,

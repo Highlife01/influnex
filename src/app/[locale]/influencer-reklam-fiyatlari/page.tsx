@@ -25,11 +25,11 @@ export async function generateMetadata({
   const isTr = locale === "tr";
   return buildBilingualPageMetadata({
     title: isTr
-      ? "Influencer Reklam Fiyatları: Yayıncı Kazancı ve Marka Bedeli"
-      : "Influencer Rates: Creator Earnings and Brand Price",
+      ? "Influencer Reklam Fiyatları ve Şeffaf Kazanç Modeli"
+      : "Influencer Rates: Creator Payout & Brand Pricing",
     description: isTr
-      ? "Yayıncı paket fiyatını kendisi belirler ve iş bitince %85'ini alır. Reklamveren gördüğü fiyatı öder, üzerine ek fatura gelmez."
-      : "Creators set the package price and keep 85% when the job is done. Brands pay the listed price with nothing added on top.",
+      ? "Yayıncı paket fiyatını kendisi belirler, iş bitince %85'ini alır. Marka ekrandaki fiyatı öder; canlı Instagram, TikTok, YouTube ve UGC paket aralıkları."
+      : "Creators set their package price and keep 85% upon completion. Brands pay the listed price with zero extras across Instagram, TikTok, YouTube, and UGC.",
     trPath: "/tr/influencer-reklam-fiyatlari",
     enPath: "/en/influencer-reklam-fiyatlari",
     locale,

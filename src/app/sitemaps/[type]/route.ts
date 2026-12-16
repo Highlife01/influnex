@@ -3,6 +3,7 @@ import { EDITORIAL_BLOG_POSTS } from "@/lib/data/blogAndLegal";
 import {
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
+  PLATFORM_LABELS,
   SERVICE_TEMPLATES,
 } from "@/lib/data/catalog";
 import {
@@ -89,7 +90,7 @@ export async function GET(
   // Listing pages decide index/noindex from real Firestore profiles, so the
   // sitemap must count the same profiles.
   const liveCreators =
-    type === "categories.xml" || type === "cities.xml"
+    type === "categories.xml" || type === "cities.xml" || type === "pages.xml"
       ? (await searchLiveCreators({ limit: 1000 })).items
       : [];
 
@@ -283,6 +284,7 @@ export async function GET(
       }
     }
   } else if (type === "pages.xml") {
+    const pagesLastmod = latestTimestamp(liveCreators);
     const corePaths = [
       { path: "/tr", priority: "1.0" },
       { path: "/en", priority: "0.9" },
@@ -310,10 +312,38 @@ export async function GET(
     for (const p of corePaths) {
       entries.push({
         loc: `${SITE_BASE_URL}${p.path}`,
-        lastmod: "2026-12-13T00:00:00.000Z",
+        lastmod: pagesLastmod,
         changefreq: "daily",
         priority: p.priority,
       });
+    }
+    for (const [platformKey, label] of Object.entries(PLATFORM_LABELS)) {
+      const platformCreators = liveCreators.filter(
+        (c) =>
+          c.primaryPlatform === platformKey ||
+          c.platforms.includes(platformKey as (typeof c.platforms)[number])
+      );
+      const platformGate = evaluateIndexQualityGate({
+        path: `/tr/influencer/${label.slug}`,
+        approvedCreatorCount: platformCreators.length,
+        activeServiceCount: platformCreators.length,
+        uniqueDescriptionText: `${label.nameTr} platformunda onaylı influencer ve UGC içerik üreticileri listesi, şeffaf reklam fiyatları, teslimat süreleri ve doğrudan marka iş birliği seçenekleri.`,
+      });
+      if (platformGate.includeInSitemap) {
+        const platLastmod = latestTimestamp(platformCreators);
+        entries.push({
+          loc: `${SITE_BASE_URL}/tr/influencer/${label.slug}`,
+          lastmod: platLastmod,
+          changefreq: "daily",
+          priority: "0.8",
+        });
+        entries.push({
+          loc: `${SITE_BASE_URL}/en/creators/${label.slug}`,
+          lastmod: platLastmod,
+          changefreq: "daily",
+          priority: "0.7",
+        });
+      }
     }
   } else {
     return new NextResponse("Not Found", { status: 404 });

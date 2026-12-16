@@ -124,7 +124,7 @@ const EN_RELATED_PATH_MAP: Record<string, { href: string; label: string }> = {
   "/tr/hukuki/komisyon-politikasi": { href: "/en/hukuki/komisyon-politikasi", label: "Commission & Payout Policy" },
   "/tr/sozluk": { href: "/en/glossary", label: "Influencer & UGC Glossary" },
   "/tr/karsilastirma": { href: "/en/compare", label: "Model & Rate Comparison" },
-  "/tr/influencer/turkiye": { href: "/en/creators/turkey", label: "Türkiye 81 Provinces Directory" },
+  "/tr/influencer/turkiye": { href: "/en/creators/turkiye", label: "Türkiye 81 Provinces Directory" },
 };
 
       return (

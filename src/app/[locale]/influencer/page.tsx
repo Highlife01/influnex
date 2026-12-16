@@ -53,7 +53,7 @@ export async function generateMetadata({
       locale === "tr"
         ? pageNumber
           ? `Influencer Keşfet — Sayfa ${pageNumber}`
-          : "Influencer Keşfet — Instagram, TikTok, YouTube ve UGC Üreticileri"
+          : "Instagram, TikTok, YouTube ve UGC Influencer Keşfet"
         : pageNumber
           ? `Explore Creators — Page ${pageNumber}`
           : "Explore Influencers & UGC Content Creators",

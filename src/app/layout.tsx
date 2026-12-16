@@ -106,6 +106,12 @@ export default async function RootLayout({
           type="application/openapi+json"
           href="/api/v1/openapi"
         />
+        <link
+          rel="sitemap"
+          type="application/xml"
+          title="InfluNex XML Sitemap"
+          href="/sitemap.xml"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var h=window.location.hostname.toLowerCase();if(h==="influnex.web.app"||h==="influnex.firebaseapp.com"||h==="influnex.com.tr"||h.endsWith(".web.app")||h.endsWith(".firebaseapp.com")){window.location.replace("https://www.influnex.com.tr"+window.location.pathname+window.location.search+window.location.hash);}}catch(e){}})();`,

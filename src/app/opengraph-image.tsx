@@ -67,6 +67,7 @@ export default function OpenGraphImage() {
         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
           <div
             style={{
+              display: "flex",
               fontSize: "58px",
               fontWeight: 900,
               lineHeight: 1.1,
@@ -78,14 +79,16 @@ export default function OpenGraphImage() {
           </div>
           <div
             style={{
+              display: "flex",
               fontSize: "26px",
               color: "#c7d2fe",
               fontWeight: 500,
               maxWidth: "900px",
             }}
           >
-            Yayıncı paket fiyatını belirler ve iş tamamlanınca %85&apos;ini alır.
-            Marka gördüğü fiyatı öder.
+            {
+              "Yayıncı paket fiyatını belirler ve iş tamamlanınca %85'ini alır. Marka gördüğü fiyatı öder."
+            }
           </div>
         </div>
 

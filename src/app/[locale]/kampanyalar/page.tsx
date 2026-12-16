@@ -35,7 +35,7 @@ export async function generateMetadata({
     description:
       locale === "tr"
         ? "Markaların yayınladığı açık reklam kampanyalarını, kapsam ve kullanım haklarını inceleyin; ücretsiz brief hazırlayın veya teklif verin."
-        : "Browse open brand campaigns, usage rights, and commission breakdowns, or apply for free.",
+        : "Browse open influencer and UGC campaigns, review budgets and usage rights, and apply for free. Creators keep 85% and brands pay zero listing fees.",
     trPath: "/tr/kampanyalar",
     enPath: "/en/campaigns",
     locale,

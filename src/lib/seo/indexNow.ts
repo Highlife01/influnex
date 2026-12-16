@@ -51,7 +51,7 @@ export async function submitIndexNowUrls(
       body: JSON.stringify({
         host,
         key,
-        keyLocation: `${SITE_BASE_URL}/indexnow-key`,
+        keyLocation: `${SITE_BASE_URL}/${key}.txt`,
         urlList: normalizedUrls,
       }),
     });

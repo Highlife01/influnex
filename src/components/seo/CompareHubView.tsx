@@ -10,7 +10,24 @@ import {
   buildSpeakableWebPageJsonLd,
 } from "@/lib/seo/jsonLd";
 import { getLiveMarketplaceGeoStats } from "@/lib/seo/marketplaceStats";
+import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 import type { SupportedLocale } from "@/lib/types/domain";
+
+export function buildComparePageMetadata(locale: SupportedLocale) {
+  return buildBilingualPageMetadata({
+    title:
+      locale === "tr"
+        ? "InfluNex vs Ajanslar ve DM: Maliyet Karşılaştırması"
+        : "InfluNex vs Agencies & DMs: Cost Comparison",
+    description:
+      locale === "tr"
+        ? "Influencer pazarlama modellerini ve canlı Instagram, TikTok, YouTube, UGC paket fiyat aralıklarını karşılaştırın. %0 marka ek ücreti ve %85 yayıncı kazancı."
+        : "Compare creator collaboration models and live Instagram, TikTok, YouTube, and UGC package rates with zero brand surcharges and 85% creator payouts.",
+    trPath: "/tr/karsilastirma",
+    enPath: "/en/compare",
+    locale,
+  });
+}
 
 export async function CompareHubView({ locale }: { locale: SupportedLocale }) {
   const isTr = locale === "tr";

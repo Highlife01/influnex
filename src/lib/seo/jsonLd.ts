@@ -72,6 +72,27 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
           name: "Türkiye",
         },
         knowsLanguage: ["tr", "en"],
+        knowsAbout: [
+          "Influencer Marketing",
+          "User-Generated Content (UGC)",
+          "Creator Economy",
+          "Instagram Reels Marketing",
+          "TikTok Creator Campaigns",
+          "YouTube Influencer Sponsorships",
+          "Ad Disclosure Compliance (#reklam)",
+        ],
+        subjectOf: [
+          {
+            "@type": "CreativeWork",
+            name: "InfluNex GEO Summary (llms.txt)",
+            url: `${SITE_BASE_URL}/llms.txt`,
+          },
+          {
+            "@type": "Dataset",
+            name: "InfluNex Live Marketplace Benchmarks (geo-facts.json)",
+            url: `${SITE_BASE_URL}/geo-facts.json`,
+          },
+        ],
         publishingPrinciples: `${SITE_BASE_URL}/tr/hukuki/komisyon-politikasi`,
         termsOfService: `${SITE_BASE_URL}/tr/hukuki/kullanim-kosullari`,
         description:
@@ -175,6 +196,15 @@ export function buildCreatorProfileJsonLd(
         addressCountry: profile.countryCode,
       },
       knowsLanguage: profile.spokenLanguages,
+      ...(profile.totalFollowers > 0
+        ? {
+            interactionStatistic: {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/FollowAction",
+              userInteractionCount: profile.totalFollowers,
+            },
+          }
+        : {}),
       memberOf: { "@id": `${SITE_BASE_URL}/#organization` },
       ...(sameAsUrls.length > 0 ? { sameAs: sameAsUrls } : {}),
       ...(offers.length > 0 ? { makesOffer: offers } : {}),

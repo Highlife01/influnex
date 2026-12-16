@@ -31,13 +31,18 @@ export async function GET() {
     baselineDate
   );
 
+  const latestOverallDate = latestIsoDate(
+    [latestProfileDate, latestBlogDate],
+    "2026-12-16T00:00:00.000Z"
+  );
+
   const subSitemaps = [
     { file: "profiles-1.xml", lastmod: latestProfileDate },
     { file: "categories.xml", lastmod: latestProfileDate },
     { file: "cities.xml", lastmod: latestProfileDate },
     { file: "services.xml", lastmod: latestProfileDate },
     { file: "blog.xml", lastmod: latestBlogDate },
-    { file: "pages.xml", lastmod: "2026-12-13T00:00:00.000Z" },
+    { file: "pages.xml", lastmod: latestOverallDate },
   ] as const;
 
   const xml = [

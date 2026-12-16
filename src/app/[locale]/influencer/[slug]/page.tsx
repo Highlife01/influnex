@@ -152,8 +152,8 @@ export async function generateMetadata({
           : `${label.nameEn} Influencers & Creators`,
       description:
         locale === "tr"
-          ? `${label.nameTr} reklam iş birlikleri için doğrulanmış influencer profillerini, takipçi ve fiyat bilgilerini inceleyin.`
-          : `Browse verified ${label.nameEn} creators, audience analytics, and transparent package pricing.`,
+          ? `${label.nameTr} reklam iş birlikleri için doğrulanmış influencer profillerini, takipçi ve fiyat bilgilerini inceleyin. Marka paket bedelini öder, yayıncı %85 kazanır.`
+          : `Browse verified ${label.nameEn} creators, audience analytics, and transparent package pricing where brands pay listed rates and creators keep 85%.`,
       trPath: `/tr/influencer/${resolved.slug}`,
       enPath: `/en/creators/${resolved.slug}`,
       locale,
@@ -197,6 +197,12 @@ export default async function DynamicSlugPage({
   const ugcBase = localizedPath(locale, "ugc");
   const servicesBase = localizedPath(locale, "services");
   const resolved = await resolveLiveDiscoverySlug(slug, locale);
+
+  if (resolved.kind === "COUNTRY" && slug.trim().toLowerCase() === "turkey") {
+    permanentRedirect(
+      locale === "tr" ? "/tr/influencer/turkiye" : "/en/creators/turkiye"
+    );
+  }
 
   if (resolved.kind === "CREATOR_REDIRECT_301") {
     permanentRedirect(resolved.destinationPath);

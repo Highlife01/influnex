@@ -224,7 +224,15 @@ export function buildBilingualPageMetadata(
       locale: input.locale === "tr" ? "tr_TR" : "en_US",
       alternateLocale: input.locale === "tr" ? ["en_US"] : ["tr_TR"],
       type: input.ogType ?? "website",
-      images: [{ url: resolvedImageUrl, alt: input.title }],
+      images: [
+        {
+          url: resolvedImageUrl,
+          width: 1200,
+          height: 630,
+          type: "image/png",
+          alt: input.title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",

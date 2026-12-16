@@ -100,20 +100,28 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      {
-        source: "/.well-known/ai-plugin.json",
-        destination: "/ai-plugin.json",
-      },
-      {
-        source: "/.well-known/agent.json",
-        destination: "/agent.json",
-      },
-      {
-        source: "/.well-known/llms.txt",
-        destination: "/llms.txt",
-      },
-    ];
+    return {
+      beforeFiles: [],
+      afterFiles: [
+        {
+          source: "/.well-known/ai-plugin.json",
+          destination: "/ai-plugin.json",
+        },
+        {
+          source: "/.well-known/agent.json",
+          destination: "/agent.json",
+        },
+        {
+          source: "/.well-known/llms.txt",
+          destination: "/llms.txt",
+        },
+        {
+          source: "/:key([A-Za-z0-9_-]{8,128}).txt",
+          destination: "/indexnow-key?requested=:key",
+        },
+      ],
+      fallback: [],
+    };
   },
   async redirects() {
     return [
