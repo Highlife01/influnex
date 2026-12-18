@@ -2759,13 +2759,19 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         .replace(/^-+|-+$/g, "")
         .slice(0, 40) || `creator-${member.uid.slice(0, 8).toLowerCase()}`;
 
-    const cityObj = INITIAL_CITIES.find((c) => c.slug === member.citySlug);
-    const catObj = INITIAL_CATEGORIES.find(
-      (c) => c.slugTr === member.primaryCategory
-    );
+    const existingCreator = adminCreators.find((c) => c.id === member.uid);
+    const cityObj =
+      INITIAL_CITIES.find((c) => c.slug === member.citySlug) ||
+      INITIAL_CITIES.find((c) => c.nameTr === existingCreator?.city);
+    const catObj =
+      INITIAL_CATEGORIES.find((c) => c.slugTr === member.primaryCategory) ||
+      INITIAL_CATEGORIES.find((c) => c.nameTr === existingCreator?.category);
     if (!cityObj || !catObj) {
+      const missing: string[] = [];
+      if (!cityObj) missing.push("şehir");
+      if (!catObj) missing.push("kategori");
       pushLog(
-        `Hata: ${member.displayName || member.email} için şehir veya kategori bilgisi yok. Üyenin önce kendi profilini tamamlaması gerekir.`
+        `Hata: ${member.displayName || member.email} için ${missing.join(" ve ")} bilgisi yok. Üyenin önce kendi profilini tamamlaması gerekir.`
       );
       return;
     }
@@ -2774,25 +2780,38 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     const catSlug = catObj.slugTr;
     const catName = catObj.nameTr;
     const platform: RealCreatorItem["platform"] =
-      member.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM";
+      existingCreator?.platform ||
+      (member.creatorMode === "UGC_ONLY" ? "UGC" : "INSTAGRAM");
+    const resolvedUsername = existingCreator?.username || cleanUsername;
     const cleanSocial = member.socialHandle.trim().replace(/^@/, "");
 
     const newItem: RealCreatorItem = {
       id: member.uid,
-      name: member.displayName || cleanUsername,
-      handle: `@${cleanUsername}`,
-      username: cleanUsername,
+      name: existingCreator?.name || member.displayName || resolvedUsername,
+      handle: existingCreator?.handle || `@${resolvedUsername}`,
+      username: resolvedUsername,
       city: cityNameTr,
       category: catName,
       platform,
-      followers: 0,
-      erPercent: 0,
-      isLeader: false,
-      email: member.email,
-      phone: member.phone,
-      socialUrl: cleanSocial
-        ? `https://www.instagram.com/${cleanSocial}/`
-        : `https://www.instagram.com/${cleanUsername}/`,
+      ...(existingCreator?.platforms
+        ? { platforms: existingCreator.platforms }
+        : {}),
+      followers: existingCreator?.followers ?? 0,
+      erPercent: existingCreator?.erPercent ?? 0,
+      isLeader: existingCreator?.isLeader ?? false,
+      ...(existingCreator?.socialVerified
+        ? { socialVerified: existingCreator.socialVerified }
+        : {}),
+      email: member.email || existingCreator?.email || "",
+      phone: member.phone || existingCreator?.phone || "",
+      socialUrl:
+        existingCreator?.socialUrl ||
+        (cleanSocial
+          ? `https://www.instagram.com/${cleanSocial}/`
+          : `https://www.instagram.com/${resolvedUsername}/`),
+      ...(existingCreator?.socialLinks
+        ? { socialLinks: existingCreator.socialLinks }
+        : {}),
       status: "APPROVED",
     };
 
@@ -2806,21 +2825,25 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         citySlug,
         cityNameTr,
         categorySlugs: [catSlug],
-        platforms: [platform],
+        platforms: existingCreator?.platforms || [platform],
         primaryPlatform: platform,
-        totalFollowers: 0,
-        averageEngagementRate: 0,
+        totalFollowers: newItem.followers,
+        averageEngagementRate: newItem.erPercent,
         startingPriceMinorUnits: 0,
         headlineTr: `${cityNameTr} ${catName} İçerik Üreticisi`,
         bioTr: `${newItem.name} (@${newItem.username}), ${cityNameTr} merkezli onaylı içerik üreticisi.`,
         avatarUrl: buildInitialsAvatarDataUri(newItem.name),
         offersUgc: member.creatorMode !== "INFLUENCER_ONLY",
-        isInfluencerLeader: false,
+        isInfluencerLeader: newItem.isLeader,
         status: "APPROVED",
       },
     })).ok) return;
     setAdminCreators((prev) =>
-      prev.some((c) => c.id === newItem.id) ? prev : [newItem, ...prev]
+      prev.some((c) => c.id === newItem.id)
+        ? prev.map((c) =>
+            c.id === newItem.id ? { ...c, city: cityNameTr, category: catName, status: "APPROVED" } : c
+          )
+        : [newItem, ...prev]
     );
     if (member.email) {
       if (!(await postAdminWorkspace({
