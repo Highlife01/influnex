@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
+import {
+  resolveNotificationEmail,
+  sendBrandOfferAcceptedToAdvertiserEmail,
+  sendBrandOfferApprovedToCreatorEmail,
+  sendBrandOfferRejectedToAdvertiserEmail,
+} from "@/lib/email/brandOfferEmail";
 import { resolveCreatorCommissionBps } from "@/lib/finance/creatorCommission";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
@@ -68,7 +74,8 @@ export async function POST(
   }
 
   try {
-    const db = getInfluNexAdminServices().firestore;
+    const adminServices = getInfluNexAdminServices();
+    const db = adminServices.firestore;
     const offerRef = db.collection("influnex_brandOffers").doc(offerId);
     const snap = await offerRef.get();
     if (!snap.exists) {
@@ -125,6 +132,58 @@ export async function POST(
             };
 
       await offerRef.set(patch, { merge: true });
+
+      if (action === "ADMIN_APPROVE") {
+        try {
+          const creatorEmail = await resolveNotificationEmail(
+            adminServices,
+            offer.creatorId,
+            "influnex_privateCreatorProfiles"
+          );
+          if (creatorEmail) {
+            const commissionBps = await resolveCreatorCommissionBps(
+              db,
+              offer.creatorId
+            );
+            await sendBrandOfferApprovedToCreatorEmail({
+              toEmail: creatorEmail,
+              offerCode: offer.offerCode,
+              creatorDisplayName: offer.creatorDisplayName,
+              advertiserBrandName: offer.advertiserBrandName,
+              categoryNameTr: offer.categoryNameTr,
+              agreedPriceMinorUnits:
+                agreedPriceMinorUnits ?? offer.proposedPriceMinorUnits,
+              commissionBps,
+              deliveryDays: offer.deliveryDays,
+              brief: offer.brief,
+              adminNote: note,
+            });
+          }
+        } catch (mailErr) {
+          console.error("[BRAND_OFFER_CREATOR_MAIL_FAILED]", mailErr);
+        }
+      } else {
+        try {
+          const advEmail = await resolveNotificationEmail(
+            adminServices,
+            offer.advertiserId,
+            "influnex_advertiserProfiles"
+          );
+          if (advEmail) {
+            await sendBrandOfferRejectedToAdvertiserEmail({
+              toEmail: advEmail,
+              offerCode: offer.offerCode,
+              advertiserBrandName: offer.advertiserBrandName,
+              creatorDisplayName: offer.creatorDisplayName,
+              rejectedBy: "ADMIN",
+              note,
+            });
+          }
+        } catch (mailErr) {
+          console.error("[BRAND_OFFER_REJECT_MAIL_FAILED]", mailErr);
+        }
+      }
+
       await recordApiMutationAudit({
         endpoint: "/api/v1/brand-offers/[id]/action",
         actorUid: guard.actorUid,
@@ -224,6 +283,28 @@ export async function POST(
       globalOrderEngine.hydrateOrder(order, true);
       invalidateLiveStoreCache("influnex_orders");
 
+      try {
+        const advEmail = await resolveNotificationEmail(
+          adminServices,
+          offer.advertiserId,
+          "influnex_advertiserProfiles"
+        );
+        if (advEmail) {
+          await sendBrandOfferAcceptedToAdvertiserEmail({
+            toEmail: advEmail,
+            offerCode: offer.offerCode,
+            orderCode: order.orderCode,
+            advertiserBrandName: offer.advertiserBrandName,
+            creatorDisplayName: offer.creatorDisplayName,
+            creatorUsername: offer.creatorUsername,
+            agreedPriceMinorUnits: finalAmountMinorUnits,
+            deliveryDays: offer.deliveryDays,
+          });
+        }
+      } catch (mailErr) {
+        console.error("[BRAND_OFFER_ACCEPT_MAIL_FAILED]", mailErr);
+      }
+
       await recordApiMutationAudit({
         endpoint: "/api/v1/brand-offers/[id]/action",
         actorUid: guard.actorUid,
@@ -268,6 +349,27 @@ export async function POST(
         updatedAt: now,
       };
       await offerRef.set(patch, { merge: true });
+
+      try {
+        const advEmail = await resolveNotificationEmail(
+          adminServices,
+          offer.advertiserId,
+          "influnex_advertiserProfiles"
+        );
+        if (advEmail) {
+          await sendBrandOfferRejectedToAdvertiserEmail({
+            toEmail: advEmail,
+            offerCode: offer.offerCode,
+            advertiserBrandName: offer.advertiserBrandName,
+            creatorDisplayName: offer.creatorDisplayName,
+            rejectedBy: "CREATOR",
+            note,
+          });
+        }
+      } catch (mailErr) {
+        console.error("[BRAND_OFFER_CREATOR_REJECT_MAIL_FAILED]", mailErr);
+      }
+
       await recordApiMutationAudit({
         endpoint: "/api/v1/brand-offers/[id]/action",
         actorUid: guard.actorUid,

@@ -479,6 +479,7 @@ export interface BrandOfferRecord {
   currency: CurrencyCode;
   deliveryDays: number;
   brief: string;
+  sourceChannel?: "MARKETPLACE" | "CREATOR_INVITE";
   status: BrandOfferStatus;
   adminNote?: string;
   adminReviewedBy?: string;

@@ -27,6 +27,7 @@ const CreateBrandOfferSchema = z.object({
     .min(10_000, "Teklif tutarı en az 100 TL olmalıdır.")
     .max(500_000_000, "Teklif tutarı en fazla 5.000.000 TL olabilir."),
   deliveryDays: z.number().int().min(1).max(60).default(5),
+  sourceChannel: z.enum(["MARKETPLACE", "CREATOR_INVITE"]).optional(),
   brief: z
     .string()
     .trim()
@@ -198,6 +199,10 @@ export async function POST(req: Request) {
       proposedPriceMinorUnits: parsed.data.proposedPriceMinorUnits,
       currency: "TRY",
       deliveryDays: parsed.data.deliveryDays,
+      sourceChannel:
+        parsed.data.sourceChannel === "CREATOR_INVITE"
+          ? "CREATOR_INVITE"
+          : "MARKETPLACE",
       brief: parsed.data.brief,
       status: "PENDING_ADMIN_REVIEW",
       createdAt: now,
@@ -216,6 +221,7 @@ export async function POST(req: Request) {
         categoryFloorMinorUnits: offer.categoryFloorMinorUnits,
         proposedPriceMinorUnits: offer.proposedPriceMinorUnits,
         deliveryDays: offer.deliveryDays,
+        sourceChannel: offer.sourceChannel,
         brief: offer.brief,
       });
     } catch (mailErr) {

@@ -1861,6 +1861,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
           <BrandOffersPanel
             mode="CREATOR"
             locale={props.locale}
+            creatorUsername={props.creatorProfile.username}
             onOrderCreated={props.onRefreshWorkspace}
           />
         </div>

@@ -8,8 +8,16 @@ vi.mock("@/lib/firebase/admin", async () => {
   };
 });
 
+const emailMocks = vi.hoisted(() => ({
+  sendBrandOfferAdminEmail: vi.fn(async () => ({ sent: true })),
+  sendBrandOfferApprovedToCreatorEmail: vi.fn(async () => ({ sent: true })),
+  sendBrandOfferAcceptedToAdvertiserEmail: vi.fn(async () => ({ sent: true })),
+  sendBrandOfferRejectedToAdvertiserEmail: vi.fn(async () => ({ sent: true })),
+}));
+
 vi.mock("@/lib/email/brandOfferEmail", () => ({
-  sendBrandOfferAdminEmail: vi.fn(async () => ({ sent: false })),
+  resolveNotificationEmail: vi.fn(async (_s: unknown, uid: string) => `${uid}@ornek.com`),
+  ...emailMocks,
 }));
 
 import { POST as adminWorkspacePost } from "@/app/api/v1/admin/workspace/route";
@@ -39,6 +47,7 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
     resetFakeAdmin();
     invalidateLiveStoreCache();
     invalidateCategoryPricingCache();
+    vi.clearAllMocks();
   });
 
   it("expands taxonomy with Giyim, Kozmetik, Elektronik, Çocuk, and Muhasebe without slug collisions", () => {
@@ -216,6 +225,7 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
         platform: "INSTAGRAM",
         proposedPriceMinorUnits: 300_000,
         deliveryDays: 5,
+        sourceChannel: "CREATOR_INVITE",
         brief: "Yeni sezon ceket koleksiyonu için 1 Reels + 2 Story.",
         advertiserBrandName: "Moda Evi",
       })
@@ -224,10 +234,13 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
     const offer = (await offerRes.json()) as {
       id: string;
       status: string;
+      sourceChannel?: string;
       categoryFloorMinorUnits: number;
     };
     expect(offer.status).toBe("PENDING_ADMIN_REVIEW");
+    expect(offer.sourceChannel).toBe("CREATOR_INVITE");
     expect(offer.categoryFloorMinorUnits).toBe(500_000);
+    expect(emailMocks.sendBrandOfferAdminEmail).toHaveBeenCalledTimes(1);
 
     // 4. Creator CANNOT see the offer or self-approve before Admin approves it
     signInAs("cr_1", "CREATOR");
@@ -274,6 +287,13 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
     expect(readDoc("influnex_brandOffers", offer.id)?.status).toBe(
       "PENDING_CREATOR_APPROVAL"
     );
+    expect(emailMocks.sendBrandOfferApprovedToCreatorEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toEmail: "cr_1@ornek.com",
+        commissionBps: 1000,
+        agreedPriceMinorUnits: 300_000,
+      })
+    );
 
     // 6. Creator now sees and accepts the offer -> atomically creates PAYMENT_PENDING order with 10% commission
     signInAs("cr_1", "CREATOR");
@@ -314,6 +334,13 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
     expect(acceptBody.order.snapshot.commissionBps).toBe(1000);
     expect(acceptBody.order.snapshot.platformCommissionMinorUnits).toBe(30_000);
     expect(acceptBody.order.snapshot.creatorNetPayoutMinorUnits).toBe(270_000);
+    expect(emailMocks.sendBrandOfferAcceptedToAdvertiserEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toEmail: "adv_1@ornek.com",
+        orderCode: acceptBody.offer.orderCode,
+        agreedPriceMinorUnits: 300_000,
+      })
+    );
 
     // 7. Double-accept is rejected cleanly (no duplicate order)
     signInAs("cr_1", "CREATOR");

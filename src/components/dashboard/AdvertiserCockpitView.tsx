@@ -1728,6 +1728,20 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   ) : null}
 
                   <OrderCommunicationBox order={ord} viewerRole="ADVERTISER" />
+
+                  {(effStatus === "COMPLETED" ||
+                    effStatus === "PAYOUT_PENDING" ||
+                    effStatus === "PAYOUT_COMPLETED") &&
+                  ord.creatorName ? (
+                    <div className="mt-3 flex justify-end">
+                      <Link
+                        href={`/${props.locale}/influencer/${encodeURIComponent(ord.creatorName.replace(/^@/, "").trim().toLowerCase())}#ozel-teklif`}
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-black text-indigo-800 hover:bg-indigo-100"
+                      >
+                        Aynı Üreticiyle Tekrar Çalış →
+                      </Link>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}

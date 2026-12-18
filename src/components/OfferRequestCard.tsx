@@ -30,6 +30,9 @@ export function OfferRequestCard({
   const [userRole, setUserRole] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [open, setOpen] = useState(false);
+  const [sourceChannel, setSourceChannel] = useState<
+    "MARKETPLACE" | "CREATOR_INVITE"
+  >("MARKETPLACE");
   const [categorySlug, setCategorySlug] = useState(
     defaultCategorySlug || categoryOptions[0]?.slugTr || "giyim"
   );
@@ -66,6 +69,17 @@ export function OfferRequestCard({
         .catch(() => setUserRole(null));
     });
     return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("kaynak") === "davet") {
+      setSourceChannel("CREATOR_INVITE");
+      setOpen(true);
+    } else if (window.location.hash === "#ozel-teklif") {
+      setOpen(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -131,6 +145,7 @@ export function OfferRequestCard({
           platform,
           proposedPriceMinorUnits: Math.round(priceTl * 100),
           deliveryDays,
+          sourceChannel,
           brief: brief.trim(),
         }),
       });

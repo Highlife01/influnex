@@ -190,6 +190,11 @@ export function AdminBrandOffersSection({
                       >
                         {st.label}
                       </span>
+                      {offer.sourceChannel === "CREATOR_INVITE" ? (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                          Yayıncı Daveti
+                        </span>
+                      ) : null}
                       {isBelowFloor ? (
                         <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-extrabold text-orange-900">
                           Taban Fiyat Altında

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { CheckCircle2, HandCoins, Percent, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, Copy, HandCoins, Percent, RefreshCw, Share2, XCircle } from "lucide-react";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { getInfluNexAuth } from "@/lib/firebase/client";
 import {
@@ -17,6 +17,7 @@ import type { BrandOfferRecord } from "@/lib/types/domain";
 interface BrandOffersPanelProps {
   mode: "CREATOR" | "ADVERTISER";
   locale: string;
+  creatorUsername?: string;
   onOrderCreated?: () => void;
 }
 
@@ -68,8 +69,10 @@ const OFFER_STATUS_TEXT: Record<
 export function BrandOffersPanel({
   mode,
   locale,
+  creatorUsername,
   onOrderCreated,
 }: BrandOffersPanelProps) {
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [offers, setOffers] = useState<BrandOfferRecord[]>([]);
@@ -209,27 +212,73 @@ export function BrandOffersPanel({
     QUICK_CATEGORIES.includes(c.slugTr)
   );
 
+  const cleanInviteUsername = (creatorUsername || "")
+    .trim()
+    .replace(/^@/, "")
+    .toLowerCase();
+  const inviteUrl = cleanInviteUsername
+    ? `https://www.influnex.com.tr/tr/influencer/${cleanInviteUsername}?kaynak=davet#ozel-teklif`
+    : "";
+
+  async function handleCopyInvite() {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2500);
+    } catch {
+      // clipboard blocked
+    }
+  }
+
   return (
     <div className="space-y-4">
       {mode === "CREATOR" ? (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs ${
-            isCustomCommission
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : "border-slate-200 bg-slate-50 text-slate-800"
-          }`}
-        >
-          <div className="flex items-center gap-2 font-bold">
-            <Percent size={15} />
-            {isCustomCommission
-              ? `Size Özel Komisyon Oranı: %${commPct} komisyon • %${payoutPct} net hakediş`
-              : `Platform Komisyon Oranı: %${commPct} komisyon • %${payoutPct} net hakediş`}
+        <div className="space-y-3">
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs ${
+              isCustomCommission
+                ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+                : "border-slate-200 bg-slate-50 text-slate-800"
+            }`}
+          >
+            <div className="flex items-center gap-2 font-bold">
+              <Percent size={15} />
+              {isCustomCommission
+                ? `Size Özel Komisyon Oranı: %${commPct} komisyon • %${payoutPct} net hakediş`
+                : `Platform Komisyon Oranı: %${commPct} komisyon • %${payoutPct} net hakediş`}
+            </div>
+            <span className="text-[11px] font-semibold opacity-80">
+              {isCustomCommission
+                ? "InfluNex yönetimi tarafından indirimli tanımlandı"
+                : "Standart oran (yönetim özel indirim tanımlayabilir)"}
+            </span>
           </div>
-          <span className="text-[11px] font-semibold opacity-80">
-            {isCustomCommission
-              ? "InfluNex yönetimi tarafından indirimli tanımlandı"
-              : "Standart oran (yönetim özel indirim tanımlayabilir)"}
-          </span>
+
+          {inviteUrl ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-extrabold text-indigo-900">
+                  <Share2 size={14} />
+                  Kendi Markanı Getir — Özel Teklif Linkin
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  DM&apos;den gelen markalara bu linki gönderin; sözleşme, Peteks emanet ödeme ve fatura güvencesiyle çalışın. Yönetim, getirdiğiniz işler için komisyonunuzu %0–%15 aralığına düşürebilir.
+                </p>
+                <code className="mt-1.5 block truncate rounded-lg border border-indigo-200 bg-white px-2.5 py-1 font-mono text-[11px] text-indigo-950">
+                  {inviteUrl}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyInvite()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white hover:bg-indigo-700"
+              >
+                <Copy size={13} />
+                {copiedInvite ? "Kopyalandı ✓" : "Linki Kopyala"}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
