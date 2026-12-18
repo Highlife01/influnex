@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizePhoneNumber, PHONE_VALIDATION_ERROR_TR } from "@/lib/contact/phone";
+import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
+import {
+  CATEGORY_PRICING_COLLECTION,
+  CATEGORY_PRICING_DOC_ID,
+  invalidateCategoryPricingCache,
+  normalizeFloorPriceMap,
+} from "@/lib/finance/categoryPricing";
+import { normalizeCommissionBpsOverride } from "@/lib/finance/creatorCommission";
 import { formatIbanDisplay } from "@/lib/finance/iban";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import { syncCreatorStartingPrice } from "@/lib/data/creatorServices";
@@ -122,6 +130,9 @@ const WorkspaceMutationSchema = z.object({
     "UPSERT_CREATOR",
     "SET_CREATOR_LEADER",
     "SET_CREATOR_SOCIAL_VERIFIED",
+    "SET_CREATOR_COMMISSION",
+    "SET_CREATOR_CATEGORIES",
+    "SET_CATEGORY_FLOOR_PRICE",
     "UPSERT_CREATOR_EMAIL",
     "UPSERT_CREATOR_PHONE",
     "DELETE_CREATOR",
@@ -137,6 +148,10 @@ const WorkspaceMutationSchema = z.object({
   creatorId: z.string().min(3).max(128).optional(),
   isInfluencerLeader: z.boolean().optional(),
   socialVerified: z.boolean().optional(),
+  commissionBps: z.number().int().min(0).max(1500).nullable().optional(),
+  categorySlugs: z.array(z.string().regex(/^[a-z0-9-]+$/).min(2).max(60)).min(1).max(10).optional(),
+  categorySlug: z.string().regex(/^[a-z0-9-]+$/).min(2).max(60).optional(),
+  minPriceMinorUnits: z.number().int().min(0).max(500_000_000).optional(),
   privateEmail: z.string().email().max(160).or(z.literal("")).optional(),
   privatePhone: z.string().trim().max(32).or(z.literal("")).optional(),
   campaign: CampaignInputSchema.optional(),
@@ -193,6 +208,8 @@ export async function GET(req: Request) {
       ledgerSnap,
       orderEventsSnap,
       auditLogsSnap,
+      brandOffersSnap,
+      categoryPricingSnap,
     ] = await Promise.all([
       db.collection("influnex_orders").get(),
       db.collection("influnex_campaigns").get(),
@@ -205,10 +222,18 @@ export async function GET(req: Request) {
       db.collection("influnex_financialLedger").get(),
       db.collection("influnex_orderEvents").get(),
       db.collection("influnex_adminAuditLogs").get(),
+      Promise.resolve(db.collection("influnex_brandOffers")?.get?.()).catch(() => null),
+      Promise.resolve(
+        db
+          .collection(CATEGORY_PRICING_COLLECTION)
+          ?.doc?.(CATEGORY_PRICING_DOC_ID)
+          ?.get?.()
+      ).catch(() => null),
     ]);
 
     const privateEmails: Record<string, string> = {};
     const privatePhones: Record<string, string> = {};
+    const creatorCommissions: Record<string, number> = {};
     const privatePayouts: Record<
       string,
       {
@@ -230,6 +255,12 @@ export async function GET(req: Request) {
       const phoneVal = pdata.phone;
       if (typeof phoneVal === "string" && phoneVal.trim()) {
         privatePhones[d.id] = phoneVal.trim();
+      }
+      const commOverride = normalizeCommissionBpsOverride(
+        pdata.commissionBpsOverride
+      );
+      if (commOverride !== null) {
+        creatorCommissions[d.id] = commOverride;
       }
       const ibanVal = typeof pdata.iban === "string" ? pdata.iban.trim() : "";
       if (ibanVal) {
@@ -305,6 +336,12 @@ export async function GET(req: Request) {
     const proposals = sortByCreatedDesc(
       (proposalsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
     );
+    const brandOffers = sortByCreatedDesc(
+      (brandOffersSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    );
+    const categoryFloorPrices = categoryPricingSnap?.exists
+      ? normalizeFloorPriceMap(categoryPricingSnap.data()?.pricesMinorUnits)
+      : {};
     const ledgerEntries = sortByCreatedDesc(
       (ledgerSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
     );
@@ -344,6 +381,9 @@ export async function GET(req: Request) {
       privateEmails,
       privatePhones,
       privatePayouts,
+      creatorCommissions,
+      categoryFloorPrices,
+      brandOffers,
       advertiserPhones,
       advertiserProfiles,
       services: (servicesSnap?.docs || []).map((d) => ({ id: d.id, ...d.data() })),
@@ -1189,6 +1229,153 @@ export async function POST(req: Request) {
         rejectedProposals,
       });
       return NextResponse.json({ ok: true, deletedUserId: userId });
+    }
+
+    if (
+      data.action === "SET_CREATOR_COMMISSION" &&
+      data.creatorId &&
+      data.commissionBps !== undefined
+    ) {
+      const normalized =
+        data.commissionBps === null
+          ? null
+          : normalizeCommissionBpsOverride(data.commissionBps);
+      await db
+        .collection("influnex_privateCreatorProfiles")
+        .doc(data.creatorId)
+        .set(
+          {
+            creatorId: data.creatorId,
+            tenantId: INFLUNEX_TENANT_ID,
+            commissionBpsOverride: normalized,
+            updatedBy: guard.actorUid,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+      await audit("SET_CREATOR_COMMISSION", {
+        creatorId: data.creatorId,
+        commissionBpsOverride: normalized,
+      });
+      return NextResponse.json({
+        ok: true,
+        creatorId: data.creatorId,
+        commissionBpsOverride: normalized,
+      });
+    }
+
+    if (
+      data.action === "SET_CREATOR_CATEGORIES" &&
+      data.creatorId &&
+      data.categorySlugs?.length
+    ) {
+      const validSlugs = new Set(INITIAL_CATEGORIES.map((c) => c.slugTr));
+      const cleanSlugs = Array.from(
+        new Set(data.categorySlugs.filter((s) => validSlugs.has(s)))
+      );
+      if (cleanSlugs.length === 0) {
+        return NextResponse.json(
+          { error: "En az 1 geçerli kategori seçilmelidir." },
+          { status: 400 }
+        );
+      }
+      const creatorRef = db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creatorId);
+      const creatorSnap = await creatorRef.get();
+      if (!creatorSnap.exists) {
+        return NextResponse.json(
+          { error: "Influencer profili bulunamadı." },
+          { status: 404 }
+        );
+      }
+      await creatorRef.set(
+        {
+          categorySlugs: cleanSlugs,
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      await db
+        .collection("influnex_users")
+        .doc(data.creatorId)
+        .set(
+          {
+            primaryCategory: cleanSlugs[0],
+            updatedAt: now,
+          },
+          { merge: true }
+        )
+        .catch(() => undefined);
+      invalidateLiveStoreCache("influnex_publicCreatorProfiles");
+      await audit("SET_CREATOR_CATEGORIES", {
+        creatorId: data.creatorId,
+        categorySlugs: cleanSlugs,
+      });
+      return NextResponse.json({
+        ok: true,
+        creatorId: data.creatorId,
+        categorySlugs: cleanSlugs,
+      });
+    }
+
+    if (
+      data.action === "SET_CATEGORY_FLOOR_PRICE" &&
+      data.categorySlug &&
+      data.minPriceMinorUnits !== undefined
+    ) {
+      const cat = INITIAL_CATEGORIES.find(
+        (c) => c.slugTr === data.categorySlug
+      );
+      if (!cat) {
+        return NextResponse.json(
+          { error: "Geçersiz kategori." },
+          { status: 400 }
+        );
+      }
+      if (
+        data.minPriceMinorUnits > 0 &&
+        data.minPriceMinorUnits < 10_000
+      ) {
+        return NextResponse.json(
+          { error: "Taban fiyat 0 TL (serbest) veya en az 100 TL olmalıdır." },
+          { status: 400 }
+        );
+      }
+      const pricingRef = db
+        .collection(CATEGORY_PRICING_COLLECTION)
+        .doc(CATEGORY_PRICING_DOC_ID);
+      const pricingSnap = await pricingRef.get();
+      const currentPrices = pricingSnap.exists
+        ? normalizeFloorPriceMap(pricingSnap.data()?.pricesMinorUnits)
+        : {};
+      const nextPrices = { ...currentPrices };
+      if (data.minPriceMinorUnits === 0) {
+        delete nextPrices[cat.slugTr];
+      } else {
+        nextPrices[cat.slugTr] = data.minPriceMinorUnits;
+      }
+      await pricingRef.set(
+        {
+          tenantId: INFLUNEX_TENANT_ID,
+          pricesMinorUnits: nextPrices,
+          updatedBy: guard.actorUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      invalidateCategoryPricingCache();
+      await audit("SET_CATEGORY_FLOOR_PRICE", {
+        categorySlug: cat.slugTr,
+        minPriceMinorUnits: data.minPriceMinorUnits,
+      });
+      return NextResponse.json({
+        ok: true,
+        categorySlug: cat.slugTr,
+        minPriceMinorUnits: data.minPriceMinorUnits,
+        pricesMinorUnits: nextPrices,
+      });
     }
 
     return NextResponse.json({ error: "INVALID_PAYLOAD" }, { status: 400 });

@@ -129,6 +129,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 9b. Brand Custom Offers (Admin reviews before creator sees; mutations strictly via backend APIs)
+    match /influnex_brandOffers/{offerId} {
+      allow read: if isSignedIn()
+                  && isInfluNexTenantDoc()
+                  && (
+                    isAdmin() ||
+                    resource.data.advertiserId == request.auth.uid ||
+                    (resource.data.creatorId == request.auth.uid && !(resource.data.status in ["PENDING_ADMIN_REVIEW", "REJECTED_BY_ADMIN"]))
+                  );
+      allow write: if false;
+    }
+
     // 10. Orders & Order Events (Read-only to participants; all mutations via Backend Admin SDK State Machine)
     match /influnex_orders/{orderId} {
       allow read: if isSignedIn()

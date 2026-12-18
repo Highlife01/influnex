@@ -40,6 +40,7 @@ export interface RealCreatorItem {
   username: string;
   city: string;
   category: string;
+  categorySlugs?: string[];
   platform: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC";
   platforms?: ("INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC")[];
   followers: number;
@@ -133,6 +134,7 @@ export interface RealCampaignItem {
   affiliateCommissionPercent?: number;
   city: string;
   category: string;
+  categorySlugs?: string[];
   platform: "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "UGC";
   budgetTl: number;
   proposalCount: number;
@@ -617,6 +619,11 @@ export function mergeRemoteCreators(
       username: normUsername || data.id,
       city: data.city || data.cityNameTr || existing?.city || "",
       category: catLabel,
+      ...(Array.isArray(data.categorySlugs) && data.categorySlugs.length > 0
+        ? { categorySlugs: data.categorySlugs.map(String) }
+        : existing?.categorySlugs
+          ? { categorySlugs: existing.categorySlugs }
+          : {}),
       platform: (data.platform ||
         data.primaryPlatform ||
         existing?.platform ||

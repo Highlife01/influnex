@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
+import { BrandOffersPanel } from "./BrandOffersPanel";
 import { OrderCommunicationBox } from "./OrderCommunicationBox";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import {
@@ -1732,6 +1733,10 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             })}
           </div>
         )}
+      </div>
+
+      <div className="mt-6">
+        <BrandOffersPanel mode="ADVERTISER" locale={props.locale} />
       </div>
     </>
   );

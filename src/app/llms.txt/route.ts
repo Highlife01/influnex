@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
+import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import { getLiveMarketplaceGeoStats } from "@/lib/seo/marketplaceStats";
 import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
@@ -26,7 +27,7 @@ export async function GET() {
 > Slogan (TR): İş birliği yap. Birlikte kazan.
 > Slogan (EN): Connect. Collaborate. Earn.
 
-InfluNex (${SITE_BASE_URL}) connects brands and advertisers with real, published Instagram, TikTok, YouTube influencers and UGC content creators across all 81 provinces of Türkiye and 25 industry categories.
+InfluNex (${SITE_BASE_URL}) connects brands and advertisers with real, published Instagram, TikTok, YouTube influencers and UGC content creators across all 81 provinces of Türkiye and ${INITIAL_CATEGORIES.length} industry categories.
 
 ## Live Platform Snapshot
 - Operated By: ${COMPANY_INFO.displayTitle} (Founded ${COMPANY_INFO.foundedDateTr}, ${COMPANY_INFO.taxOffice} Tax Office / VKN ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr})

@@ -25,6 +25,7 @@ const STATUS_LABELS_TR: Record<OrderStatus, string> = {
 const SOURCE_LABELS_TR: Record<OrderRecord["sourceType"], string> = {
   DIRECT_SERVICE: "Doğrudan Paket Satın Alma",
   CAMPAIGN_PROPOSAL: "Kampanya Başvuru / Teklif Onayı",
+  BRAND_OFFER: "Özel Marka Teklifi (Yönetici & Yayıncı Onaylı)",
 };
 
 export function escapeHtml(value: unknown): string {

@@ -23,6 +23,15 @@ export interface CommissionBreakdown {
   currency: CurrencyCode;
 }
 
+export interface FlexibleCommissionBreakdown {
+  grossAmountMinorUnits: number;
+  commissionBps: number;
+  creatorPayoutBps: number;
+  platformCommissionMinorUnits: number;
+  creatorNetPayoutMinorUnits: number;
+  currency: CurrencyCode;
+}
+
 export interface PartialRefundBreakdown {
   originalGrossMinorUnits: number;
   refundedToAdvertiserMinorUnits: number;
@@ -122,6 +131,48 @@ export function calculateCommissionBreakdown(
     grossAmountMinorUnits,
     commissionBps: PLATFORM_COMMISSION_BPS,
     creatorPayoutBps: CREATOR_PAYOUT_BPS,
+    platformCommissionMinorUnits,
+    creatorNetPayoutMinorUnits,
+    currency,
+  };
+}
+
+/**
+ * Calculates commission breakdown for a specific platform rate (0..1500 bps).
+ * Never allows rates above the platform default of 15% (1500 bps).
+ */
+export function calculateCommissionBreakdownWithRate(
+  grossAmountMinorUnits: number,
+  commissionBps: number = PLATFORM_COMMISSION_BPS,
+  currency: CurrencyCode = "TRY"
+): FlexibleCommissionBreakdown {
+  assertIntegerMinorUnits(grossAmountMinorUnits, "grossAmountMinorUnits");
+  if (grossAmountMinorUnits <= 0) {
+    throw new Error(
+      "[FINANCE_ZERO_AMOUNT] Order gross amount must be greater than zero."
+    );
+  }
+  if (
+    typeof commissionBps !== "number" ||
+    !Number.isInteger(commissionBps) ||
+    commissionBps < 0 ||
+    commissionBps > PLATFORM_COMMISSION_BPS
+  ) {
+    throw new Error(
+      `[FINANCE_INVALID_COMMISSION_BPS] commissionBps must be an integer between 0 and ${PLATFORM_COMMISSION_BPS}. Received: ${String(commissionBps)}`
+    );
+  }
+
+  const platformCommissionMinorUnits = Math.round(
+    (grossAmountMinorUnits * commissionBps) / BPS_DENOMINATOR
+  );
+  const creatorNetPayoutMinorUnits =
+    grossAmountMinorUnits - platformCommissionMinorUnits;
+
+  return {
+    grossAmountMinorUnits,
+    commissionBps,
+    creatorPayoutBps: BPS_DENOMINATOR - commissionBps,
     platformCommissionMinorUnits,
     creatorNetPayoutMinorUnits,
     currency,

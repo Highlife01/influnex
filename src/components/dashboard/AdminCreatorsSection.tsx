@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Mail, Phone } from "lucide-react";
+import { ExternalLink, Mail, Percent, Phone, Tags } from "lucide-react";
 import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
@@ -16,6 +17,9 @@ interface AdminCreatorsSectionProps {
   locale: string;
   adminCreators: RealCreatorItem[];
   creatorPayouts?: Record<string, CreatorPayoutSummary>;
+  creatorCommissions?: Record<string, number>;
+  onSaveCommission?: (id: string, commissionBps: number | null) => Promise<boolean>;
+  onSaveCategories?: (id: string, categorySlugs: string[]) => Promise<boolean>;
   newCrName: string;
   setNewCrName: (v: string) => void;
   newCrHandle: string;
@@ -43,6 +47,71 @@ interface AdminCreatorsSectionProps {
 }
 
 export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catDraft, setCatDraft] = useState<string[]>([]);
+  const [catSearch, setCatSearch] = useState("");
+  const [commDraftPct, setCommDraftPct] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  function openCategoryEditor(cr: RealCreatorItem) {
+    if (editingCatId === cr.id) {
+      setEditingCatId(null);
+      return;
+    }
+    const existing =
+      cr.categorySlugs && cr.categorySlugs.length > 0
+        ? cr.categorySlugs
+        : INITIAL_CATEGORIES.filter((c) => c.nameTr === cr.category).map(
+            (c) => c.slugTr
+          );
+    setCatDraft(existing);
+    setCatSearch("");
+    setEditingCatId(cr.id);
+  }
+
+  function toggleCategorySlug(slugTr: string) {
+    setCatDraft((prev) =>
+      prev.includes(slugTr)
+        ? prev.filter((s) => s !== slugTr)
+        : prev.length < 10
+          ? [...prev, slugTr]
+          : prev
+    );
+  }
+
+  async function saveCategoriesFor(creatorId: string) {
+    if (!props.onSaveCategories || catDraft.length === 0) return;
+    setBusyId(`cat_${creatorId}`);
+    const ok = await props.onSaveCategories(creatorId, catDraft);
+    setBusyId(null);
+    if (ok) setEditingCatId(null);
+  }
+
+  async function saveCommissionFor(creatorId: string) {
+    if (!props.onSaveCommission) return;
+    const raw = (commDraftPct[creatorId] ?? "").trim().replace(",", ".");
+    if (raw === "" || Number(raw) === 15) {
+      setBusyId(`comm_${creatorId}`);
+      await props.onSaveCommission(creatorId, null);
+      setBusyId(null);
+      return;
+    }
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < 0 || num > 15) return;
+    const bps = Math.round(num * 100);
+    setBusyId(`comm_${creatorId}`);
+    await props.onSaveCommission(creatorId, bps);
+    setBusyId(null);
+  }
+
+  const visibleCategoryOptions = catSearch.trim()
+    ? INITIAL_CATEGORIES.filter((c) =>
+        c.nameTr
+          .toLocaleLowerCase("tr-TR")
+          .includes(catSearch.trim().toLocaleLowerCase("tr-TR"))
+      )
+    : INITIAL_CATEGORIES;
+
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -236,9 +305,125 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                     <strong className="text-slate-900">
                       {cr.city || "Şehir belirtilmedi"}
                     </strong>
-                    <span className="block text-slate-500">
-                      {cr.category || "Kategori seçilmedi"}
-                    </span>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {(cr.categorySlugs && cr.categorySlugs.length > 0
+                        ? cr.categorySlugs
+                        : INITIAL_CATEGORIES.filter(
+                            (c) => c.nameTr === cr.category
+                          ).map((c) => c.slugTr)
+                      ).map((slug) => {
+                        const catName =
+                          INITIAL_CATEGORIES.find((c) => c.slugTr === slug)
+                            ?.nameTr || slug;
+                        return (
+                          <span
+                            key={slug}
+                            className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800"
+                          >
+                            {catName}
+                          </span>
+                        );
+                      })}
+                      {!cr.category && !(cr.categorySlugs && cr.categorySlugs.length) ? (
+                        <span className="text-slate-500">
+                          Kategori seçilmedi
+                        </span>
+                      ) : null}
+                    </div>
+                    {props.onSaveCategories ? (
+                      <div className="mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openCategoryEditor(cr)}
+                          className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <Tags size={10} />
+                          {editingCatId === cr.id
+                            ? "Kapat"
+                            : "Kategorileri Düzenle"}
+                        </button>
+                        {editingCatId === cr.id ? (
+                          <div className="mt-2 w-64 rounded-xl border border-indigo-200 bg-white p-2.5 shadow-sm">
+                            <input
+                              type="search"
+                              value={catSearch}
+                              onChange={(e) => setCatSearch(e.target.value)}
+                              placeholder="Kategori ara..."
+                              className="mb-2 w-full rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                            />
+                            <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
+                              {visibleCategoryOptions.map((opt) => (
+                                <label
+                                  key={opt.slugTr}
+                                  className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-800"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={catDraft.includes(opt.slugTr)}
+                                    onChange={() =>
+                                      toggleCategorySlug(opt.slugTr)
+                                    }
+                                  />
+                                  <span>{opt.nameTr}</span>
+                                </label>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={
+                                catDraft.length === 0 ||
+                                busyId === `cat_${cr.id}`
+                              }
+                              onClick={() => void saveCategoriesFor(cr.id)}
+                              className="mt-2 w-full rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              {busyId === `cat_${cr.id}`
+                                ? "Kaydediliyor..."
+                                : `Kaydet (${catDraft.length} seçili)`}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {props.onSaveCommission ? (
+                      <div className="mt-2 flex items-center gap-1">
+                        <Percent size={11} className="text-emerald-700" />
+                        <span className="text-[10px] font-bold text-slate-600">
+                          Komisyon:
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={15}
+                          step={0.5}
+                          value={
+                            commDraftPct[cr.id] !== undefined
+                              ? commDraftPct[cr.id]
+                              : String(
+                                  (props.creatorCommissions?.[cr.id] ?? 1500) /
+                                    100
+                                )
+                          }
+                          onChange={(e) =>
+                            setCommDraftPct((prev) => ({
+                              ...prev,
+                              [cr.id]: e.target.value,
+                            }))
+                          }
+                          aria-label={`${cr.name} komisyon yüzdesi`}
+                          className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold"
+                        />
+                        <span className="text-[10px] text-slate-500">%</span>
+                        <button
+                          type="button"
+                          disabled={busyId === `comm_${cr.id}`}
+                          onClick={() => void saveCommissionFor(cr.id)}
+                          className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Kaydet
+                        </button>
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-3 py-3">
                     <strong className="text-slate-900">

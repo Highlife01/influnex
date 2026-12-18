@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
+import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { SITE_BASE_URL } from "@/lib/seo/routeRegistry";
 
 /**
@@ -38,7 +39,7 @@ export async function GET() {
         id: "search-creators",
         name: "Search Published Influencers & UGC Creators",
         description:
-          "Filter published creators across 81 Turkish provinces and 25 industry verticals.",
+          `Filter published creators across 81 Turkish provinces and ${INITIAL_CATEGORIES.length} industry verticals.`,
       },
       {
         id: "natural-language-recommendation",

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
+  BrandOfferRecord,
   CampaignDistributionMode,
   CampaignType,
   OrderStatus,
@@ -32,6 +33,7 @@ import {
   ExternalLink,
   FileCheck2,
   Globe,
+  HandCoins,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -42,6 +44,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Tags,
   TrendingUp,
   UserCheck,
   UserPlus,
@@ -71,7 +74,9 @@ import {
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { AdminAuditAndLedgerSection } from "./AdminAuditAndLedgerSection";
+import { AdminBrandOffersSection } from "./AdminBrandOffersSection";
 import { AdminCampaignsSection } from "./AdminCampaignsSection";
+import { AdminCategoriesSection } from "./AdminCategoriesSection";
 import { AdminCreatorsSection } from "./AdminCreatorsSection";
 import { AdminLedgerSection } from "./AdminLedgerSection";
 import { AdminMembersSection } from "./AdminMembersSection";
@@ -141,6 +146,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [creatorServices, setCreatorServices] = useState<
     RealCreatorServiceItem[]
   >([]);
+  const [creatorCommissionsMap, setCreatorCommissionsMap] = useState<
+    Record<string, number>
+  >({});
+  const [categoryFloorPricesMap, setCategoryFloorPricesMap] = useState<
+    Record<string, number>
+  >({});
+  const [adminBrandOffers, setAdminBrandOffers] = useState<BrandOfferRecord[]>(
+    []
+  );
   const [adminNotice, setAdminNotice] = useState<string>("");
   const [activityLogs, setActivityLogs] = useState<string[]>([]);
   const [ownCreatorProfile, setOwnCreatorProfile] =
@@ -460,6 +474,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         privateEmails?: Record<string, string>;
         privatePhones?: Record<string, string>;
         privatePayouts?: Record<string, CreatorPayoutSummary>;
+        creatorCommissions?: Record<string, number>;
+        categoryFloorPrices?: Record<string, number>;
+        brandOffers?: BrandOfferRecord[];
         advertiserPhones?: Record<string, string>;
         advertiserProfiles?: Record<string, AdvertiserProfileSummary>;
         services?: Partial<RealCreatorServiceItem & { priceMinorUnits?: number }>[];
@@ -474,6 +491,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       );
       setAdminCampaigns(normalizeRemoteCampaigns(payload.campaigns || []));
       setCreatorPayoutsMap(payload.privatePayouts || {});
+      setCreatorCommissionsMap(payload.creatorCommissions || {});
+      setCategoryFloorPricesMap(payload.categoryFloorPrices || {});
+      setAdminBrandOffers(
+        Array.isArray(payload.brandOffers) ? payload.brandOffers : []
+      );
       setAdvertiserProfilesMap(payload.advertiserProfiles || {});
       setFinancialLedgerEntries(
         Array.isArray(payload.ledgerEntries) ? payload.ledgerEntries : []
@@ -3258,6 +3280,21 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       Icon: Users,
     },
     {
+      id: "offers",
+      label: "Özel Teklifler",
+      badge: String(
+        adminBrandOffers.filter((o) => o.status === "PENDING_ADMIN_REVIEW")
+          .length
+      ),
+      Icon: HandCoins,
+    },
+    {
+      id: "categories",
+      label: "Kategoriler & Fiyat",
+      badge: String(INITIAL_CATEGORIES.length),
+      Icon: Tags,
+    },
+    {
       id: "ledger",
       label: "Sipariş & Muhasebe",
       badge: String(ledgerOrders.length),
@@ -4184,6 +4221,53 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     locale={locale}
                     adminCreators={adminCreators}
                     creatorPayouts={creatorPayoutsMap}
+                    creatorCommissions={creatorCommissionsMap}
+                    onSaveCommission={async (creatorId, commissionBps) => {
+                      const res = await postAdminWorkspace({
+                        action: "SET_CREATOR_COMMISSION",
+                        creatorId,
+                        commissionBps,
+                      });
+                      if (!res.ok) return false;
+                      setCreatorCommissionsMap((prev) => {
+                        const next = { ...prev };
+                        if (commissionBps === null) {
+                          delete next[creatorId];
+                        } else {
+                          next[creatorId] = commissionBps;
+                        }
+                        return next;
+                      });
+                      pushLog(
+                        commissionBps === null
+                          ? "Komisyon oranı standart %15 olarak sıfırlandı."
+                          : `Özel komisyon oranı %${(commissionBps / 100).toString().replace(".", ",")} olarak kaydedildi.`
+                      );
+                      return true;
+                    }}
+                    onSaveCategories={async (creatorId, categorySlugs) => {
+                      const res = await postAdminWorkspace({
+                        action: "SET_CREATOR_CATEGORIES",
+                        creatorId,
+                        categorySlugs,
+                      });
+                      if (!res.ok) return false;
+                      const firstCatName =
+                        INITIAL_CATEGORIES.find(
+                          (c) => c.slugTr === categorySlugs[0]
+                        )?.nameTr || categorySlugs[0] || "";
+                      setAdminCreators((prev) =>
+                        prev.map((c) =>
+                          c.id === creatorId
+                            ? { ...c, category: firstCatName, categorySlugs }
+                            : c
+                        )
+                      );
+                      pushLog(
+                        `Influencer kategorileri güncellendi (${categorySlugs.length} kategori).`
+                      );
+                      return true;
+                    }}
                     newCrName={newCrName}
                     setNewCrName={setNewCrName}
                     newCrHandle={newCrHandle}
@@ -4296,6 +4380,92 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     locale={locale}
                     seoRegionFilter={seoRegionFilter}
                     setSeoRegionFilter={setSeoRegionFilter}
+                  />
+                )}
+
+                {activeTab === "categories" && (
+                  <AdminCategoriesSection
+                    adminCreators={adminCreators}
+                    categoryFloorPrices={categoryFloorPricesMap}
+                    onSaveFloorPrice={async (
+                      categorySlug,
+                      minPriceMinorUnits
+                    ) => {
+                      const res = await postAdminWorkspace({
+                        action: "SET_CATEGORY_FLOOR_PRICE",
+                        categorySlug,
+                        minPriceMinorUnits,
+                      });
+                      if (!res.ok) return false;
+                      setCategoryFloorPricesMap((prev) => {
+                        const next = { ...prev };
+                        if (minPriceMinorUnits === 0) {
+                          delete next[categorySlug];
+                        } else {
+                          next[categorySlug] = minPriceMinorUnits;
+                        }
+                        return next;
+                      });
+                      pushLog(
+                        minPriceMinorUnits === 0
+                          ? `${categorySlug} taban fiyatı kaldırıldı (serbest).`
+                          : `${categorySlug} taban fiyatı ${formatMinorUnits(minPriceMinorUnits, "TRY", "tr")} olarak güncellendi.`
+                      );
+                      return true;
+                    }}
+                  />
+                )}
+
+                {activeTab === "offers" && (
+                  <AdminBrandOffersSection
+                    offers={adminBrandOffers}
+                    onOfferAction={async (offerId, action, options) => {
+                      if (!user) return false;
+                      try {
+                        const idToken = await user.getIdToken();
+                        const res = await fetch(
+                          `/api/v1/brand-offers/${offerId}/action`,
+                          {
+                            method: "POST",
+                            headers: {
+                              Authorization: `Bearer ${idToken}`,
+                              "Content-Type": "application/json",
+                            },
+                            body: JSON.stringify({
+                              action,
+                              agreedPriceMinorUnits:
+                                options?.agreedPriceMinorUnits,
+                              note: options?.note,
+                            }),
+                          }
+                        );
+                        const data = (await res
+                          .json()
+                          .catch(() => ({}))) as Partial<BrandOfferRecord> & {
+                          error?: string;
+                        };
+                        if (!res.ok) {
+                          pushLog(
+                            `Hata: ${data.error || "Teklif işlemi başarısız."}`
+                          );
+                          return false;
+                        }
+                        setAdminBrandOffers((prev) =>
+                          prev.map((o) =>
+                            o.id === offerId ? { ...o, ...data } : o
+                          )
+                        );
+                        pushLog(
+                          action === "ADMIN_APPROVE"
+                            ? "Teklif onaylandı ve yayıncı onayına iletildi."
+                            : "Teklif reddedildi."
+                        );
+                        return true;
+                      } catch {
+                        pushLog("Hata: Teklif sunucusuna ulaşılamadı.");
+                        return false;
+                      }
+                    }}
                   />
                 )}
               </>

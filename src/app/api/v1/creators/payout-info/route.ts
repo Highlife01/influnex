@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  BPS_DENOMINATOR,
+  PLATFORM_COMMISSION_BPS,
+} from "@/lib/finance/commission";
+import { normalizeCommissionBpsOverride } from "@/lib/finance/creatorCommission";
+import {
   formatIbanDisplay,
   maskIban,
   validateTurkishIban,
@@ -38,6 +43,11 @@ export async function GET(req: Request) {
       data?.taxStatus === "COMPANY_INVOICE"
         ? "COMPANY_INVOICE"
         : "INDIVIDUAL_WITHHOLDING";
+    const overrideBps = normalizeCommissionBpsOverride(
+      data?.commissionBpsOverride
+    );
+    const commissionBps =
+      overrideBps === null ? PLATFORM_COMMISSION_BPS : overrideBps;
 
     return NextResponse.json(
       {
@@ -52,6 +62,9 @@ export async function GET(req: Request) {
         taxStatus,
         taxOffice: typeof data?.taxOffice === "string" ? data.taxOffice : "",
         taxNumber: typeof data?.taxNumber === "string" ? data.taxNumber : "",
+        commissionBps,
+        creatorPayoutBps: BPS_DENOMINATOR - commissionBps,
+        isCustomCommission: overrideBps !== null && overrideBps < PLATFORM_COMMISSION_BPS,
         updatedAt: typeof data?.updatedAt === "string" ? data.updatedAt : "",
       },
       { headers: { "Cache-Control": "no-store" } }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorCard } from "@/components/CreatorCard";
+import { OfferRequestCard } from "@/components/OfferRequestCard";
 import {
   FEATURED_CITIES,
   INITIAL_CATEGORIES,
@@ -170,7 +171,7 @@ export async function generateMetadata({
       description:
         locale === "tr"
           ? "Türkiye'nin 7 coğrafi bölgesi ve 81 ilindeki doğrulanmış Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini şehir ve kategoriye göre keşfedin."
-          : "Explore verified Instagram, TikTok, YouTube influencers and UGC creators across all 81 Turkish provinces and 25 brand categories.",
+          : `Explore verified Instagram, TikTok, YouTube influencers and UGC creators across all 81 Turkish provinces and ${INITIAL_CATEGORIES.length} brand categories.`,
       trPath: "/tr/influencer/turkiye",
       enPath: "/en/creators/turkiye",
       locale,
@@ -523,6 +524,22 @@ export default async function DynamicSlugPage({
           </div>
         </section>
 
+        <OfferRequestCard
+          locale={locale}
+          creatorId={creator.id}
+          creatorDisplayName={creator.displayName}
+          categoryOptions={INITIAL_CATEGORIES.map((c) => ({
+            slugTr: c.slugTr,
+            nameTr: c.nameTr,
+          }))}
+          defaultCategorySlug={
+            creator.categorySlugs[0] || INITIAL_CATEGORIES[0]!.slugTr
+          }
+          platforms={
+            creator.platforms.length > 0 ? creator.platforms : ["INSTAGRAM"]
+          }
+        />
+
         {/* Creator Portfolio & Recent Reels Showcase */}
         {creator.portfolio.length > 0 ? (
           <section className="mt-10">
@@ -791,8 +808,8 @@ export default async function DynamicSlugPage({
         : "Türkiye 81 Provinces Influencer & UGC Creator Directory";
     description =
       locale === "tr"
-        ? "Türkiye'nin 7 coğrafi bölgesindeki 81 il ve 25 uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri."
-        : "Verified Instagram, TikTok, YouTube influencers and UGC creators across 81 Turkish provinces and 25 industry categories.";
+        ? `Türkiye'nin 7 coğrafi bölgesindeki 81 il ve ${INITIAL_CATEGORIES.length} uzmanlık kategorisinde doğrulanmış Instagram, TikTok, YouTube influencer'ları ve UGC içerik üreticileri.`
+        : `Verified Instagram, TikTok, YouTube influencers and UGC creators across 81 Turkish provinces and ${INITIAL_CATEGORIES.length} industry categories.`;
     creators = initialRes.items.slice(0, 12);
     totalMatches = initialRes.total;
   }

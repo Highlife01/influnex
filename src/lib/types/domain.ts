@@ -156,6 +156,8 @@ export interface PrivateCreatorProfile {
   taxStatus: "INDIVIDUAL_WITHHOLDING" | "COMPANY_INVOICE";
   taxOffice?: string;
   taxNumber?: string;
+  /** Admin-only custom platform commission override in basis points (0..1500). Null/absent uses default 1500 (15%). */
+  commissionBpsOverride?: number | null;
   updatedAt: string;
 }
 
@@ -360,8 +362,8 @@ export interface OrderSnapshot {
   serviceTitle: string;
   platform: SupportedPlatform;
   grossAmountMinorUnits: number;
-  commissionBps: 1500;
-  creatorPayoutBps: 8500;
+  commissionBps: number;
+  creatorPayoutBps: number;
   platformCommissionMinorUnits: number;
   creatorNetPayoutMinorUnits: number;
   currency: CurrencyCode;
@@ -378,11 +380,12 @@ export interface OrderRecord {
   id: string;
   orderCode: string;
   tenantId: "influnex";
-  sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL";
+  sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL" | "BRAND_OFFER";
   fundingSource?: OrderFundingSource;
   fundedFromCampaignCode?: string;
   campaignId?: string;
   proposalId?: string;
+  brandOfferId?: string;
   advertiserId: string;
   advertiserBrandName: string;
   creatorId: string;
@@ -445,4 +448,45 @@ export interface FinancialLedgerEntry {
   notes: string;
   createdBy: string;
   createdAt: string;
+}
+
+export type BrandOfferStatus =
+  | "PENDING_ADMIN_REVIEW"
+  | "PENDING_CREATOR_APPROVAL"
+  | "REJECTED_BY_ADMIN"
+  | "REJECTED_BY_CREATOR"
+  | "ACCEPTED_AWAITING_PAYMENT"
+  | "CANCELLED";
+
+export interface BrandOfferRecord {
+  id: string;
+  tenantId: "influnex";
+  offerCode: string;
+  advertiserId: string;
+  advertiserBrandName: string;
+  creatorId: string;
+  creatorUsername: string;
+  creatorDisplayName: string;
+  categorySlug: string;
+  categoryNameTr: string;
+  /** Snapshot of configured category floor price in kuruş (0 if unset) */
+  categoryFloorMinorUnits: number;
+  serviceId?: string;
+  serviceTitle: string;
+  platform: SupportedPlatform;
+  proposedPriceMinorUnits: number;
+  agreedPriceMinorUnits?: number;
+  currency: CurrencyCode;
+  deliveryDays: number;
+  brief: string;
+  status: BrandOfferStatus;
+  adminNote?: string;
+  adminReviewedBy?: string;
+  adminReviewedAt?: string;
+  creatorNote?: string;
+  creatorRespondedAt?: string;
+  orderId?: string;
+  orderCode?: string;
+  createdAt: string;
+  updatedAt: string;
 }

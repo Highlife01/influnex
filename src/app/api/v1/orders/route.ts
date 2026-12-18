@@ -4,6 +4,12 @@ import {
   invalidateLiveStoreCache,
   normalizeServiceRecord,
 } from "@/lib/data/liveStore";
+import {
+  getCategoryFloorPrices,
+  getEffectiveCreatorFloor,
+} from "@/lib/finance/categoryPricing";
+import { formatMinorUnits } from "@/lib/finance/commission";
+import { resolveCreatorCommissionBps } from "@/lib/finance/creatorCommission";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import {
@@ -162,9 +168,45 @@ export async function POST(req: Request) {
         );
       }
 
+      const db = getInfluNexAdminServices().firestore;
+      // Enforce configured category floor price on direct instant orders.
+      const creatorSnap = await db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(service.creatorId)
+        .get();
+      const creatorCategorySlugs = Array.isArray(creatorSnap.data()?.categorySlugs)
+        ? (creatorSnap.data()?.categorySlugs as string[])
+        : [];
+      const floorMap = await getCategoryFloorPrices(db);
+      const effectiveFloor = getEffectiveCreatorFloor(
+        creatorCategorySlugs,
+        floorMap
+      );
+      if (
+        effectiveFloor.minPriceMinorUnits > 0 &&
+        service.priceMinorUnits < effectiveFloor.minPriceMinorUnits
+      ) {
+        return NextResponse.json(
+          {
+            error: "BELOW_CATEGORY_FLOOR",
+            message: `${effectiveFloor.categoryNameTr || "Bu kategori"} için taban fiyat ${formatMinorUnits(effectiveFloor.minPriceMinorUnits, "TRY", "tr")}. Bu tutarın altında doğrudan sipariş yerine "Özel Teklif Gönder" akışını kullanabilirsiniz.`,
+            minPriceMinorUnits: effectiveFloor.minPriceMinorUnits,
+            categorySlug: effectiveFloor.categorySlug,
+            categoryNameTr: effectiveFloor.categoryNameTr,
+          },
+          { status: 409 }
+        );
+      }
+
+      const commissionBps = await resolveCreatorCommissionBps(
+        db,
+        service.creatorId
+      );
+
       const order = await createAndPersistOrder({
         id: uniqueId,
         sourceType: "DIRECT_SERVICE",
+        commissionBps,
         advertiserId: guard.actorUid,
         advertiserBrandName: parsed.data.advertiserBrandName,
         creatorId: service.creatorId,
@@ -328,10 +370,16 @@ export async function POST(req: Request) {
       });
     }
 
+    const commissionBps = await resolveCreatorCommissionBps(
+      db,
+      proposal.creatorId
+    );
+
     const order = await createAndPersistOrder(
       {
         id: uniqueId,
         sourceType: "CAMPAIGN_PROPOSAL",
+        commissionBps,
         fundingSource: isPrepaidCampaign
           ? "CAMPAIGN_PREPAID_BUDGET"
           : "DIRECT_ORDER_TRANSFER",

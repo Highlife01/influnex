@@ -26,6 +26,7 @@ import {
   MAX_PORTFOLIO_VIDEO_BYTES,
   resolvePortfolioThumbnail,
 } from "@/lib/social/portfolioUtils";
+import { BrandOffersPanel } from "./BrandOffersPanel";
 import { OrderCommunicationBox } from "./OrderCommunicationBox";
 import { SocialVerifyBox } from "./SocialVerifyBox";
 import {
@@ -1851,6 +1852,12 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               </div>
             </div>
           ) : null}
+        </div>
+      )}
+
+      {(props.activeTab === "overview" || props.activeTab === "campaigns") && (
+        <div className="mt-6">
+          <BrandOffersPanel mode="CREATOR" locale={props.locale} />
         </div>
       )}
     </>

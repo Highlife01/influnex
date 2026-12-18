@@ -16,10 +16,12 @@ import type {
 } from "../types/domain";
 import { INFLUNEX_TENANT_ID } from "../firebase/isolation";
 import {
-  calculateCommissionBreakdown,
+  calculateCommissionBreakdownWithRate,
   evaluateBankTransferAmount,
   ImmutableFinancialLedger,
+  PLATFORM_COMMISSION_BPS,
 } from "../finance/commission";
+import { formatCommissionPercent } from "../finance/creatorCommission";
 
 interface TransitionRule {
   from: OrderStatus[];
@@ -156,12 +158,15 @@ export class OrderStateMachineEngine {
     id?: string;
     /** Optional externally allocated unique order code (e.g. Firestore atomic counter). */
     orderCode?: string;
-    sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL";
+    sourceType: "DIRECT_SERVICE" | "CAMPAIGN_PROPOSAL" | "BRAND_OFFER";
     fundingSource?: OrderFundingSource;
     fundedFromCampaignCode?: string;
     initialStatus?: Extract<OrderStatus, "PAYMENT_PENDING" | "PAID">;
     campaignId?: string;
     proposalId?: string;
+    brandOfferId?: string;
+    /** Optional admin-lowered commission rate in basis points (0..1500). Defaults to 1500 (15%). */
+    commissionBps?: number;
     advertiserId: string;
     advertiserBrandName: string;
     creatorId: string;
@@ -180,8 +185,9 @@ export class OrderStateMachineEngine {
       throw new Error("[SELF_ORDER_BLOCKED] Users cannot place orders on their own services.");
     }
 
-    const breakdown = calculateCommissionBreakdown(
+    const breakdown = calculateCommissionBreakdownWithRate(
       input.grossAmountMinorUnits,
+      input.commissionBps ?? PLATFORM_COMMISSION_BPS,
       "TRY"
     );
     const now = new Date().toISOString();
@@ -205,6 +211,7 @@ export class OrderStateMachineEngine {
         : {}),
       campaignId: input.campaignId,
       proposalId: input.proposalId,
+      ...(input.brandOfferId ? { brandOfferId: input.brandOfferId } : {}),
       advertiserId: input.advertiserId,
       advertiserBrandName: input.advertiserBrandName,
       creatorId: input.creatorId,
@@ -490,8 +497,10 @@ export class OrderStateMachineEngine {
       bankReferenceId: req.bankTransactionRef || req.payoutTransactionRef,
     });
 
-    // When order reaches COMPLETED, automatically recognize 15% commission and accrue 85% payout (PAYOUT_PENDING)
+    // When order reaches COMPLETED, automatically recognize platform commission and accrue creator payout (PAYOUT_PENDING)
     if (req.targetStatus === "COMPLETED") {
+      const commPct = formatCommissionPercent(order.snapshot.commissionBps);
+      const payoutPct = formatCommissionPercent(order.snapshot.creatorPayoutBps);
       this.ledger.appendEntry({
         orderId: order.id,
         orderCode: order.orderCode,
@@ -500,7 +509,7 @@ export class OrderStateMachineEngine {
         currency: order.snapshot.currency,
         direction: "CREDIT",
         idempotencyKey: `comm_rec_${order.id}`,
-        notes: `%15 Platform komisyonu tahakkuku (${order.orderCode})`,
+        notes: `%${commPct} Platform komisyonu tahakkuku (${order.orderCode})`,
         createdBy: req.actorId,
       });
 
@@ -512,7 +521,7 @@ export class OrderStateMachineEngine {
         currency: order.snapshot.currency,
         direction: "DEBIT",
         idempotencyKey: `payout_acc_${order.id}`,
-        notes: `%85 Influencer hakediş tahakkuku (${order.orderCode})`,
+        notes: `%${payoutPct} Influencer hakediş tahakkuku (${order.orderCode})`,
         createdBy: req.actorId,
       });
 
@@ -523,11 +532,12 @@ export class OrderStateMachineEngine {
         actorRole: "ADMIN",
         previousStatus: "COMPLETED",
         newStatus: "PAYOUT_PENDING",
-        reason: "Sipariş tamamlandı; %15 komisyon ayrıldı ve %85 influencer hakedişi ödeme kuyruğuna alındı.",
+        reason: `Sipariş tamamlandı; %${commPct} komisyon ayrıldı ve %${payoutPct} influencer hakedişi ödeme kuyruğuna alındı.`,
       });
     }
 
     if (req.targetStatus === "PAYOUT_COMPLETED" && req.payoutTransactionRef) {
+      const payoutPct = formatCommissionPercent(order.snapshot.creatorPayoutBps);
       order.payoutTransactionRef = req.payoutTransactionRef.trim().toUpperCase();
       this.ledger.appendEntry({
         orderId: order.id,
@@ -539,7 +549,7 @@ export class OrderStateMachineEngine {
         bankReferenceId: order.payoutTransactionRef,
         idempotencyKey:
           req.idempotencyKey || `payout_settle_${order.id}`,
-        notes: `%85 Influencer hakediş banka ödemesi tamamlandı (${order.payoutTransactionRef})`,
+        notes: `%${payoutPct} Influencer hakediş banka ödemesi tamamlandı (${order.payoutTransactionRef})`,
         createdBy: req.actorId,
       });
     }
