@@ -324,5 +324,36 @@ describe("Categories, floor pricing, brand offers, and custom creator commission
       { params: Promise.resolve({ id: offer.id }) }
     );
     expect(duplicateAccept.status).toBe(409);
+
+    // 8. Setting commission for a non-existent creator returns 404
+    signInAs("admin_1", "ADMIN");
+    const unknownCommRes = await adminWorkspacePost(
+      jsonRequest("/api/v1/admin/workspace", {
+        action: "SET_CREATOR_COMMISSION",
+        creatorId: "does-not-exist",
+        commissionBps: 800,
+      })
+    );
+    expect(unknownCommRes.status).toBe(404);
+
+    // 9. Deleting a creator automatically cancels any open brand offers targeting them
+    seedDoc("influnex_brandOffers", "ofr_open_del", {
+      id: "ofr_open_del",
+      tenantId: "influnex",
+      advertiserId: "adv_1",
+      creatorId: "cr_1",
+      status: "PENDING_ADMIN_REVIEW",
+    });
+    signInAs("admin_1", "ADMIN");
+    const delRes = await adminWorkspacePost(
+      jsonRequest("/api/v1/admin/workspace", {
+        action: "DELETE_CREATOR",
+        creatorId: "cr_1",
+      })
+    );
+    expect(delRes.status).toBe(200);
+    expect(readDoc("influnex_brandOffers", "ofr_open_del")?.status).toBe(
+      "CANCELLED"
+    );
   });
 });

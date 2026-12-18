@@ -123,6 +123,7 @@ interface CreatorStudioViewProps {
   payoutNotice: string;
   payoutError: string;
   onSavePayoutInfo: (e: React.FormEvent) => void;
+  onRefreshWorkspace?: () => void;
 }
 
 export function CreatorStudioView(props: CreatorStudioViewProps) {
@@ -1857,7 +1858,11 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
       {(props.activeTab === "overview" || props.activeTab === "campaigns") && (
         <div className="mt-6">
-          <BrandOffersPanel mode="CREATOR" locale={props.locale} />
+          <BrandOffersPanel
+            mode="CREATOR"
+            locale={props.locale}
+            onOrderCreated={props.onRefreshWorkspace}
+          />
         </div>
       )}
     </>

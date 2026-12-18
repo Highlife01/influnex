@@ -177,7 +177,7 @@ export async function POST(req: Request) {
       const creatorCategorySlugs = Array.isArray(creatorSnap.data()?.categorySlugs)
         ? (creatorSnap.data()?.categorySlugs as string[])
         : [];
-      const floorMap = await getCategoryFloorPrices(db);
+      const floorMap = await getCategoryFloorPrices(db, { bypassCache: true });
       const effectiveFloor = getEffectiveCreatorFloor(
         creatorCategorySlugs,
         floorMap

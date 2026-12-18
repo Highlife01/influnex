@@ -161,6 +161,33 @@ const WorkspaceMutationSchema = z.object({
   userId: z.string().min(3).max(128).optional(),
 });
 
+async function cancelOpenBrandOffers(
+  db: ReturnType<typeof getInfluNexAdminServices>["firestore"],
+  field: "creatorId" | "advertiserId",
+  userId: string,
+  actorUid: string,
+  now: string
+): Promise<number> {
+  const snap = await Promise.resolve(
+    db.collection("influnex_brandOffers")?.where?.(field, "==", userId)?.get?.()
+  ).catch(() => null);
+  let cancelledCount = 0;
+  for (const offerDoc of snap?.docs || []) {
+    const st = (offerDoc.data() as { status?: unknown })?.status;
+    if (st === "PENDING_ADMIN_REVIEW" || st === "PENDING_CREATOR_APPROVAL") {
+      await db
+        .collection("influnex_brandOffers")
+        .doc(offerDoc.id)
+        .set(
+          { status: "CANCELLED", updatedBy: actorUid, updatedAt: now },
+          { merge: true }
+        );
+      cancelledCount += 1;
+    }
+  }
+  return cancelledCount;
+}
+
 async function rejectCreatorPendingProposals(
   db: ReturnType<typeof getInfluNexAdminServices>["firestore"],
   creatorId: string,
@@ -995,11 +1022,19 @@ export async function POST(req: Request) {
         guard.actorUid,
         now
       );
+      const cancelledOffers = await cancelOpenBrandOffers(
+        db,
+        "creatorId",
+        data.creatorId,
+        guard.actorUid,
+        now
+      );
       invalidateLiveStoreCache();
       await audit("DELETE_CREATOR", {
         creatorId: data.creatorId,
         deletedServices: ownedServices.docs.length,
         rejectedProposals,
+        cancelledOffers,
       });
       return NextResponse.json({ ok: true, deletedCreatorId: data.creatorId });
     }
@@ -1195,6 +1230,20 @@ export async function POST(req: Request) {
         guard.actorUid,
         now
       );
+      const cancelledCreatorOffers = await cancelOpenBrandOffers(
+        db,
+        "creatorId",
+        userId,
+        guard.actorUid,
+        now
+      );
+      const cancelledAdvOffers = await cancelOpenBrandOffers(
+        db,
+        "advertiserId",
+        userId,
+        guard.actorUid,
+        now
+      );
       for (const campaignDoc of ownedCampaigns.docs) {
         if ((campaignDoc.data() as { status?: unknown }).status === "OPEN") {
           await db
@@ -1227,6 +1276,7 @@ export async function POST(req: Request) {
         userId,
         deletedServices: ownedServices.docs.length,
         rejectedProposals,
+        cancelledOffers: cancelledCreatorOffers + cancelledAdvOffers,
       });
       return NextResponse.json({ ok: true, deletedUserId: userId });
     }
@@ -1240,6 +1290,22 @@ export async function POST(req: Request) {
         data.commissionBps === null
           ? null
           : normalizeCommissionBpsOverride(data.commissionBps);
+      if (data.commissionBps !== null && normalized === null) {
+        return NextResponse.json(
+          { error: "Komisyon oranı 0 ile 1500 bps (%0–%15) arasında olmalıdır." },
+          { status: 400 }
+        );
+      }
+      const creatorSnap = await db
+        .collection("influnex_publicCreatorProfiles")
+        .doc(data.creatorId)
+        .get();
+      if (!creatorSnap.exists) {
+        return NextResponse.json(
+          { error: "Influencer profili bulunamadı." },
+          { status: 404 }
+        );
+      }
       await db
         .collection("influnex_privateCreatorProfiles")
         .doc(data.creatorId)

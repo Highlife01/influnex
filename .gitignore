@@ -39,3 +39,7 @@ next-env.d.ts
 
 # Local outreach lead lists & send logs (PII must never be committed)
 outreach/
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]

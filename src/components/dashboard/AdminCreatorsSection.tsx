@@ -51,6 +51,8 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
   const [catDraft, setCatDraft] = useState<string[]>([]);
   const [catSearch, setCatSearch] = useState("");
   const [commDraftPct, setCommDraftPct] = useState<Record<string, string>>({});
+  const [commErrors, setCommErrors] = useState<Record<string, string>>({});
+  const [savedFlag, setSavedFlag] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
   function openCategoryEditor(cr: RealCreatorItem) {
@@ -84,24 +86,80 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
     setBusyId(`cat_${creatorId}`);
     const ok = await props.onSaveCategories(creatorId, catDraft);
     setBusyId(null);
-    if (ok) setEditingCatId(null);
+    if (ok) {
+      setEditingCatId(null);
+      setSavedFlag((prev) => ({ ...prev, [`cat_${creatorId}`]: "Kaydedildi ✓" }));
+      setTimeout(() => {
+        setSavedFlag((prev) => {
+          const next = { ...prev };
+          delete next[`cat_${creatorId}`];
+          return next;
+        });
+      }, 2500);
+    }
   }
 
   async function saveCommissionFor(creatorId: string) {
     if (!props.onSaveCommission) return;
     const raw = (commDraftPct[creatorId] ?? "").trim().replace(",", ".");
-    if (raw === "" || Number(raw) === 15) {
+    if (raw === "" || raw === "15") {
+      setCommErrors((prev) => {
+        const next = { ...prev };
+        delete next[creatorId];
+        return next;
+      });
       setBusyId(`comm_${creatorId}`);
-      await props.onSaveCommission(creatorId, null);
+      const ok = await props.onSaveCommission(creatorId, null);
       setBusyId(null);
+      if (ok) {
+        setCommDraftPct((prev) => {
+          const next = { ...prev };
+          delete next[creatorId];
+          return next;
+        });
+        setSavedFlag((prev) => ({ ...prev, [`comm_${creatorId}`]: "Kaydedildi ✓" }));
+        setTimeout(() => {
+          setSavedFlag((prev) => {
+            const next = { ...prev };
+            delete next[`comm_${creatorId}`];
+            return next;
+          });
+        }, 2500);
+      }
       return;
     }
     const num = Number(raw);
-    if (!Number.isFinite(num) || num < 0 || num > 15) return;
+    if (!Number.isFinite(num) || num < 0 || num > 15) {
+      setCommErrors((prev) => ({
+        ...prev,
+        [creatorId]: "Komisyon oranı %0 ile %15 arasında olmalıdır.",
+      }));
+      return;
+    }
+    setCommErrors((prev) => {
+      const next = { ...prev };
+      delete next[creatorId];
+      return next;
+    });
     const bps = Math.round(num * 100);
     setBusyId(`comm_${creatorId}`);
-    await props.onSaveCommission(creatorId, bps);
+    const ok = await props.onSaveCommission(creatorId, bps);
     setBusyId(null);
+    if (ok) {
+      setCommDraftPct((prev) => {
+        const next = { ...prev };
+        delete next[creatorId];
+        return next;
+      });
+      setSavedFlag((prev) => ({ ...prev, [`comm_${creatorId}`]: "Kaydedildi ✓" }));
+      setTimeout(() => {
+        setSavedFlag((prev) => {
+          const next = { ...prev };
+          delete next[`comm_${creatorId}`];
+          return next;
+        });
+      }, 2500);
+    }
   }
 
   const visibleCategoryOptions = catSearch.trim()
@@ -386,42 +444,56 @@ export function AdminCreatorsSection(props: AdminCreatorsSectionProps) {
                       </div>
                     ) : null}
                     {props.onSaveCommission ? (
-                      <div className="mt-2 flex items-center gap-1">
-                        <Percent size={11} className="text-emerald-700" />
-                        <span className="text-[10px] font-bold text-slate-600">
-                          Komisyon:
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={15}
-                          step={0.5}
-                          value={
-                            commDraftPct[cr.id] !== undefined
-                              ? commDraftPct[cr.id]
-                              : String(
-                                  (props.creatorCommissions?.[cr.id] ?? 1500) /
-                                    100
-                                )
-                          }
-                          onChange={(e) =>
-                            setCommDraftPct((prev) => ({
-                              ...prev,
-                              [cr.id]: e.target.value,
-                            }))
-                          }
-                          aria-label={`${cr.name} komisyon yüzdesi`}
-                          className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold"
-                        />
-                        <span className="text-[10px] text-slate-500">%</span>
-                        <button
-                          type="button"
-                          disabled={busyId === `comm_${cr.id}`}
-                          onClick={() => void saveCommissionFor(cr.id)}
-                          className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          Kaydet
-                        </button>
+                      <div className="mt-2">
+                        <div className="flex items-center gap-1">
+                          <Percent size={11} className="text-emerald-700" />
+                          <span className="text-[10px] font-bold text-slate-600">
+                            Komisyon:
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            maxLength={5}
+                            value={
+                              commDraftPct[cr.id] !== undefined
+                                ? commDraftPct[cr.id]
+                                : String(
+                                    (props.creatorCommissions?.[cr.id] ?? 1500) /
+                                      100
+                                  )
+                            }
+                            onChange={(e) => {
+                              setCommDraftPct((prev) => ({
+                                ...prev,
+                                [cr.id]: e.target.value.replace(/[^\d.,]/g, ""),
+                              }));
+                              setCommErrors((prev) => {
+                                if (!prev[cr.id]) return prev;
+                                const next = { ...prev };
+                                delete next[cr.id];
+                                return next;
+                              });
+                            }}
+                            aria-label={`${cr.name} komisyon yüzdesi`}
+                            className="w-14 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-bold"
+                          />
+                          <span className="text-[10px] text-slate-500">%</span>
+                          <button
+                            type="button"
+                            disabled={busyId === `comm_${cr.id}`}
+                            onClick={() => void saveCommissionFor(cr.id)}
+                            className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {busyId === `comm_${cr.id}`
+                              ? "..."
+                              : savedFlag[`comm_${cr.id}`] || "Kaydet"}
+                          </button>
+                        </div>
+                        {commErrors[cr.id] ? (
+                          <p className="mt-1 text-[10px] font-semibold text-red-600">
+                            {commErrors[cr.id]}
+                          </p>
+                        ) : null}
                       </div>
                     ) : null}
                   </td>

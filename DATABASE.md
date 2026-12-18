@@ -17,15 +17,16 @@
 |---|---|---|---|---|
 | 1 | `users` | `influnex_users` | Sahibi / Admin | Kullanıcı rolü (`ADVERTISER`, `CREATOR`, `ADMIN`), durum ve doğrulama rozetleri |
 | 2 | `publicCreatorProfiles` | `influnex_publicCreatorProfiles` | Herkese Açık (`APPROVED`) / Yazma: Backend | SEO uyumlu influencer vitrin profili, şehir, kategoriler, onaylı metrikler. Şehri veya kategorisi olmayan profil listelenmez |
-| 3 | `privateCreatorProfiles` | `influnex_privateCreatorProfiles` | Yalnızca Sahibi / Admin | IBAN, yasal ad-soyad, TCKN/VKN, telefon, doğum tarihi (18+ onayı) |
+| 3 | `privateCreatorProfiles` | `influnex_privateCreatorProfiles` | Yalnızca Sahibi / Admin | IBAN, yasal ad-soyad, TCKN/VKN, telefon, doğum tarihi (18+ onayı), isteğe bağlı özel komisyon oranı (`commissionBpsOverride`, `0..1500`) |
 | 4 | `advertiserProfiles` | `influnex_advertiserProfiles` | Sahibi / Admin | Reklamveren firma/şahıs bilgileri, vergi dairesi, Firmanex bağlantı ID'si |
 | 5 | `socialAccounts` | `influnex_socialAccounts` | Herkese Açık Okuma | Instagram, TikTok, YouTube, UGC hesapları ve `verificationSource` (`API_VERIFIED`, `ADMIN_VERIFIED`, `USER_DECLARED`) |
-| 6 | `categories` | `influnex_categories` | Herkese Açık Okuma / Admin Yazma | 25 başlangıç kategorisi (TR/EN ad, slug, SEO metadata) |
+| 6 | `categories` | `influnex_categories` | Herkese Açık Okuma / Admin Yazma | 46 kategori (TR/EN ad, slug, SEO metadata; `INITIAL_CATEGORIES`) |
 | 7 | `countries` | `influnex_countries` | Herkese Açık Okuma / Admin Yazma | Ülke kodları, para birimi ve dil ayarları |
 | 8 | `cities` | `influnex_cities` | Herkese Açık Okuma / Admin Yazma | Türkiye 81 il ve uluslararası şehir tanımları |
 | 9 | `services` | `influnex_services` | Herkese Açık Okuma / Creator Yazma | Influencer hizmetleri, `priceMinorUnits` (kuruş), teslim süresi, kullanım hakları |
 | 10 | `campaigns` | `influnex_campaigns` | Açık Okuma / Reklamveren Yazma | Reklamveren kampanya ilanları ve bütçe (`budgetMinorUnits`) |
 | 11 | `proposals` | `influnex_proposals` | Taraflar / Admin | Influencer kampanya teklifleri |
+| 11b | `brandOffers` | `influnex_brandOffers` | Taraflar / Admin (Yazma: Backend) | Markadan yayıncıya özel fiyat teklifleri (`Marka → Admin → Yayıncı → Sipariş`). Yayıncı yalnızca admin onayından sonra okuyabilir |
 | 12 | `orders` | `influnex_orders` | Taraflar / Admin (Yazma: Backend) | Sipariş kaydı, değiştirilemez fiyat/komisyon (`1500 BPS`) anlık görüntüsü (snapshot) |
 | 13 | `orderEvents` | `influnex_orderEvents` | Taraflar / Admin (Yazma: Backend) | Sipariş state machine geçişlerinin değiştirilemez denetim kaydı |
 | 14 | `paymentRecords` | `influnex_paymentRecords` | Reklamveren / Admin (Yazma: Backend) | Havale/EFT/FAST dekont kayıtları ve benzersiz `bankTransactionRef` |

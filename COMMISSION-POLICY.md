@@ -1,9 +1,10 @@
 # InfluNex — Komisyon ve Muhasebe Politikası (COMMISSION-POLICY.md)
 
-## 1. Sabit Komisyon Oranı: %15 (`1500 BPS`)
+## 1. Standart Komisyon Oranı: %15 (`1500 BPS`) ve Yayıncıya Özel İndirim
 
-- **Platform Komisyonu:** `1500 BPS` (%15)
-- **Influencer Brüt Hakedişi:** `8500 BPS` (%85)
+- **Varsayılan Platform Komisyonu:** `1500 BPS` (%15)
+- **Varsayılan Influencer Brüt Hakedişi:** `8500 BPS` (%85)
+- **Yayıncıya Özel İndirimli Oran (Opsiyonel):** Yönetici, sadık veya yüksek performanslı yayıncılar için `influnex_privateCreatorProfiles.commissionBpsOverride` alanından komisyonu **`0`–`1500 BPS` (%0–%15)** aralığına indirebilir (oran %15'in üzerine çıkarılamaz). Bu indirim sipariş anında `snapshot` içine sabitlenir.
 - Hiçbir abonelik, gizli hizmet bedeli veya reklamveren ek komisyonu yoktur.
 
 ## 2. Kuruş (Integer Minor Units) Hesaplama Standardı

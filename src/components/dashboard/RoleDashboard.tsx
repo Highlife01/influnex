@@ -4549,6 +4549,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 payoutNotice={payoutNotice}
                 payoutError={payoutError}
                 onSavePayoutInfo={handleSaveCreatorPayoutInfo}
+                onRefreshWorkspace={() => {
+                  if (!user) return;
+                  if (verifiedAdmin) {
+                    void syncRemoteWorkspace(user);
+                  } else {
+                    void syncUserFirestoreWorkspace(user);
+                  }
+                }}
               />
             ) : null}
 

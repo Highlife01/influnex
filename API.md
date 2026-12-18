@@ -8,7 +8,10 @@ Tüm uç noktalar JSON döndürür, Zod ile doğrulanır ve `Cache-Control: no-s
 |---|---|---|---|
 | `GET` | `/api/v1/creators` | Public | Çoklu filtre (şehir, kategori, platform, bütçe, UGC, doğrulanmış) ve sıralama ile influencer listesi |
 | `GET` | `/api/v1/creators/:id` | Public | Kullanıcı adı veya ID ile influencer profili, sosyal hesapları ve aktif hizmetleri |
-| `GET` | `/api/v1/categories` | Public | 25 kategori ve SEO metadata listesi |
+| `GET` | `/api/v1/categories` | Public | 46 kategori ve SEO metadata listesi |
+| `GET` | `/api/v1/category-pricing` | Public | Yönetici tanımlı kategori taban fiyatlarını (`influnex_platformSettings/category_pricing`) döner |
+| `GET` / `POST` | `/api/v1/brand-offers` | Signed-in / Advertiser | Özel marka teklifleri (`influnex_brandOffers`). Yayıncılar teklifi yalnızca admin onayından sonra görür |
+| `POST` | `/api/v1/brand-offers/:id/action` | Admin / Creator / Advertiser | `Marka → Admin Onayı → Yayıncı Onayı → PAYMENT_PENDING Sipariş (Peteks IBAN)` atomik geçişleri |
 | `GET` / `POST` | `/api/v1/campaigns` | Public / Advertiser | Açık kampanyalar (`GET`), sahibin tüm kampanyaları (`GET ?mine=true`) ve ön ödemeli/ücretsiz kampanya oluşturma (`POST`) |
 | `POST` | `/api/v1/campaigns/:id/funding` | Advertiser / Admin | Ön ödemeli kampanya havale bildirimi (`SUBMIT_FUNDING_REF`), mod geçişi (`SWITCH_TO_POSTPAID`, `UPGRADE_TO_PREPAID`), admin onay/ret ve kalan bütçe iade kapanışı |
 | `GET` | `/api/v1/payments/bank-details` | Signed-in | Yapılandırılmışsa (`BANK_TRANSFER_LIVE_ENABLED=true`) şirket banka IBAN/unvan bilgilerini veya destek uyarısını döner |
@@ -16,7 +19,7 @@ Tüm uç noktalar JSON döndürür, Zod ile doğrulanır ve `Cache-Control: no-s
 | `POST` / `DELETE` | `/api/v1/services` | Creator / Admin | Yayıncı hizmet paketi ekleme/silme, en düşük başlangıç fiyatını (`startingPriceMinorUnits`) otomatik güncelleme ve canlı vitrin önbelleğini temizleme |
 | `POST` | `/api/v1/advertisers/me` | Advertiser / Admin | Marka sahibinin gizli telefon ve firma iletişim bilgilerini kaydetme (`influnex_advertiserProfiles` / `influnex_users`) |
 | `POST` | `/api/v1/proposals` | Creator | Kampanyaya fiyat (kuruş), teslim süresi ve açıklama ile teklif verme. Teklif, yayıncının onaylı profilindeki kullanıcı adıyla imzalanır; istemcinin gönderdiği ad kullanılmaz |
-| `POST` | `/api/v1/orders` | Advertiser | Doğrudan hizmet satın alma veya teklif kabulü ile sipariş oluşturma. Kod Firestore sayacından gelir (`INF-YYYY-XXXXXX`). `PREPAID` kampanya tekliflerinde kalan bütçeyi atomik düşüp doğrudan `PAID` alt sipariş açar |
+| `POST` | `/api/v1/orders` | Advertiser | Doğrudan hizmet satın alma veya teklif kabulü ile sipariş oluşturma. Kod Firestore sayacından gelir (`INF-YYYY-XXXXXX`). Doğrudan paket siparişleri kategori taban fiyatı (`bypassCache: true`) ve yayıncıya özel komisyon oranı (`0..1500 bps`) ile doğrulanır. `PREPAID` kampanya tekliflerinde kalan bütçeyi atomik düşüp doğrudan `PAID` alt sipariş açar |
 | `GET` | `/api/v1/orders/:id` | Participant / Admin | Sipariş detayı, %15 komisyon / %85 hakediş dökümü ve state machine geçmişi |
 | `POST` | `/api/v1/orders/:id` | Participant / Admin | Yetkili state machine geçişi (ödeme bildirimi, ödeme onayı, içerik teslimi, revizyon, tamamlama, hakediş) |
 | `POST` | `/api/v1/orders/user-action` | Participant / Admin | `SUBMIT_BANK_REF`: marka, ödenmemiş siparişe banka işlem referansı bildirir. `SUBMIT_CREATOR_DELIVERY`: yayıncı, onaylanmış içeriğin canlı bağlantısını bildirir (`PUBLISHED`); siparişi marka veya yönetici tamamlar |

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { HandCoins, Send } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { getInfluNexAuth } from "@/lib/firebase/client";
@@ -25,6 +26,9 @@ export function OfferRequestCard({
   defaultCategorySlug,
   platforms,
 }: OfferRequestCardProps) {
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [categorySlug, setCategorySlug] = useState(
     defaultCategorySlug || categoryOptions[0]?.slugTr || "giyim"
@@ -39,6 +43,30 @@ export function OfferRequestCard({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [successCode, setSuccessCode] = useState("");
+
+  useEffect(() => {
+    const auth = getInfluNexAuth();
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setCurrentUser(fbUser);
+      setAuthReady(true);
+      if (!fbUser) {
+        setUserRole(null);
+        return;
+      }
+      fbUser
+        .getIdTokenResult()
+        .then((res) => {
+          const r = res.claims.role;
+          setUserRole(typeof r === "string" ? r : null);
+        })
+        .catch(() => setUserRole(null));
+    });
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -74,18 +102,23 @@ export function OfferRequestCard({
       return;
     }
 
-    const auth = getInfluNexAuth();
-    const currentUser = auth?.currentUser;
-    if (!currentUser) {
+    const activeUser = currentUser || getInfluNexAuth()?.currentUser;
+    if (!activeUser) {
       setError(
         "Teklif göndermek için lütfen önce reklamveren hesabınızla giriş yapın."
+      );
+      return;
+    }
+    if (userRole === "CREATOR") {
+      setError(
+        "Özel fiyat teklifleri yalnızca reklamveren (marka) hesaplarından gönderilebilir."
       );
       return;
     }
 
     setSubmitting(true);
     try {
-      const idToken = await currentUser.getIdToken();
+      const idToken = await activeUser.getIdToken();
       const res = await fetch("/api/v1/brand-offers", {
         method: "POST",
         headers: {
@@ -156,6 +189,26 @@ export function OfferRequestCard({
 
       {open ? (
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
+          {authReady && !currentUser ? (
+            <div className="rounded-xl border border-indigo-200 bg-white px-3.5 py-2.5 text-xs text-slate-700">
+              {tr
+                ? "Teklif göndermek için reklamveren hesabınızla giriş yapmalısınız."
+                : "Sign in with a brand account to send a custom offer."}{" "}
+              <Link
+                href={`/${locale}/giris`}
+                className="font-black text-indigo-700 underline"
+              >
+                {tr ? "Giriş Yap / Kayıt Ol →" : "Sign In / Register →"}
+              </Link>
+            </div>
+          ) : null}
+          {authReady && userRole === "CREATOR" ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+              {tr
+                ? "Yayıncı hesabı ile giriş yaptınız. Özel marka teklifleri yalnızca reklamveren (marka) hesaplarından gönderilebilir."
+                : "Signed in as a creator. Custom offers can only be submitted from advertiser accounts."}
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">
