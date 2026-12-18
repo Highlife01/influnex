@@ -626,17 +626,72 @@ export async function POST(req: Request) {
 
       if (existingSnap.exists) {
         // An existing profile keeps its own data; the admin only moderates it.
+        // Missing city/category fields (e.g. Google sign-in drafts) may be filled without overwriting existing values.
+        const existingData =
+          (existingSnap.data() as Record<string, unknown>) || {};
+        const existingCitySlug = String(existingData.citySlug || "").trim();
+        const existingCategories = Array.isArray(existingData.categorySlugs)
+          ? existingData.categorySlugs
+              .map((slug) => String(slug).trim())
+              .filter(Boolean)
+          : [];
+        const fillMissingCity =
+          !existingCitySlug && Boolean(data.creator.citySlug);
+        const fillMissingCategories =
+          existingCategories.length === 0 &&
+          data.creator.categorySlugs.length > 0;
+        const existingHeadline = String(existingData.headlineTr || "").trim();
+        const fillMissingHeadline =
+          !existingHeadline || existingHeadline === "İçerik Üreticisi";
+        const fillMissingBio = !String(existingData.bioTr || "").trim();
+
         await profileRef.set(
           {
             status: data.creator.status,
             ...(typeof data.creator.isInfluencerLeader === "boolean"
               ? { isInfluencerLeader: data.creator.isInfluencerLeader }
               : {}),
+            ...(fillMissingCity
+              ? {
+                  citySlug: data.creator.citySlug,
+                  cityNameTr: data.creator.cityNameTr,
+                }
+              : {}),
+            ...(fillMissingCategories
+              ? {
+                  categorySlugs: data.creator.categorySlugs,
+                }
+              : {}),
+            ...(fillMissingCity || fillMissingCategories
+              ? {
+                  ...(fillMissingHeadline
+                    ? { headlineTr: data.creator.headlineTr }
+                    : {}),
+                  ...(fillMissingBio ? { bioTr: data.creator.bioTr } : {}),
+                }
+              : {}),
             updatedBy: guard.actorUid,
             updatedAt: now,
           },
           { merge: true }
         );
+        if (fillMissingCity || fillMissingCategories) {
+          await db
+            .collection("influnex_users")
+            .doc(data.creator.id)
+            .set(
+              {
+                ...(fillMissingCity
+                  ? { citySlug: data.creator.citySlug }
+                  : {}),
+                ...(fillMissingCategories
+                  ? { primaryCategory: data.creator.categorySlugs[0] }
+                  : {}),
+                updatedAt: now,
+              },
+              { merge: true }
+            );
+        }
       } else {
         await profileRef.set({
           ...data.creator,

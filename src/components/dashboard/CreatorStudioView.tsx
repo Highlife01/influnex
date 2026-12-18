@@ -469,6 +469,16 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             ) : null}
           </div>
 
+          {!props.creatorProfile.isPublished ? (
+            <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">
+              <strong className="font-bold">Profiliniz henüz taslak durumunda:</strong>{" "}
+              Vitrininizin açılması ve markalardan teklif alabilmeniz için lütfen
+              aşağıdan gerçek <strong>Şehir</strong>, <strong>Ana Kategori</strong>{" "}
+              ve sosyal hesap bilgilerinizi kontrol edip{" "}
+              <strong>Profili Kaydet &amp; Yayınla</strong> butonuna tıklayın.
+            </div>
+          ) : null}
+
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
             <span className="font-bold text-slate-800">
               Vitrin Önceliği ({completedChecksCount}/3)

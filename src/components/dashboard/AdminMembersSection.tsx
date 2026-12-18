@@ -368,12 +368,35 @@ export function AdminMembersSection({
                                     <CheckCircle2 size={13} />
                                     Canlı Vitrinde
                                   </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">
-                                    <Sparkles size={13} />
-                                    Vitrine Hazır
-                                  </span>
-                                )
+                                ) : (() => {
+                                    const existingCreator = adminCreators.find(
+                                      (c) => c.id === m.uid
+                                    );
+                                    const hasCity =
+                                      INITIAL_CITIES.some(
+                                        (c) => c.slug === m.citySlug
+                                      ) ||
+                                      INITIAL_CITIES.some(
+                                        (c) => c.nameTr === existingCreator?.city
+                                      );
+                                    const hasCat =
+                                      INITIAL_CATEGORIES.some(
+                                        (c) => c.slugTr === m.primaryCategory
+                                      ) ||
+                                      INITIAL_CATEGORIES.some(
+                                        (c) => c.nameTr === existingCreator?.category
+                                      );
+                                    return hasCity && hasCat ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 font-bold text-amber-800">
+                                        <Sparkles size={13} />
+                                        Vitrine Hazır
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 font-bold text-rose-800">
+                                        Şehir/Kategori Eksik
+                                      </span>
+                                    );
+                                  })()
                               ) : (
                                 <span className="text-slate-400">—</span>
                               )}

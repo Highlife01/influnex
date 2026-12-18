@@ -393,6 +393,66 @@ describe("Proposals and admin moderation", () => {
     });
   });
 
+  it("fills missing city and category on a DRAFT creator without overwriting existing profile data", async () => {
+    seedDoc("influnex_users", "uid_draft", {
+      uid: "uid_draft",
+      tenantId: "influnex",
+      role: "CREATOR",
+      displayName: "Taslak Yayıncı",
+      citySlug: "",
+      primaryCategory: "",
+    });
+    seedDoc(
+      "influnex_publicCreatorProfiles",
+      "uid_draft",
+      approvedProfile("uid_draft", "taslak-yayinci", {
+        status: "DRAFT",
+        citySlug: "",
+        cityNameTr: "",
+        categorySlugs: [],
+        headlineTr: "İçerik Üreticisi",
+        bioTr: "",
+        totalFollowers: 12_500,
+        portfolio: [{ id: "p_keep" }],
+      })
+    );
+
+    const res = await adminAction({
+      action: "UPSERT_CREATOR",
+      creator: {
+        ...approvedProfile("uid_draft", "baska-slug"),
+        citySlug: "izmir",
+        cityNameTr: "İzmir",
+        categorySlugs: ["moda"],
+        headlineTr: "İzmir Moda İçerik Üreticisi",
+        bioTr: "İzmir merkezli moda içerik üreticisi.",
+        totalFollowers: 0,
+        averageEngagementRate: 0,
+        startingPriceMinorUnits: 0,
+        avatarUrl: "/creators/x.jpg",
+        offersUgc: true,
+        status: "APPROVED",
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(readDoc("influnex_publicCreatorProfiles", "uid_draft")).toMatchObject({
+      status: "APPROVED",
+      username: "taslak-yayinci",
+      citySlug: "izmir",
+      cityNameTr: "İzmir",
+      categorySlugs: ["moda"],
+      headlineTr: "İzmir Moda İçerik Üreticisi",
+      bioTr: "İzmir merkezli moda içerik üreticisi.",
+      totalFollowers: 12_500,
+      portfolio: [{ id: "p_keep" }],
+    });
+    expect(readDoc("influnex_users", "uid_draft")).toMatchObject({
+      citySlug: "izmir",
+      primaryCategory: "moda",
+    });
+  });
+
   it("deletes a member completely, but not while their paid order is still open", async () => {
     seedDoc("influnex_users", "uid_1", { uid: "uid_1", tenantId: "influnex", role: "CREATOR" });
     seedDoc("influnex_publicCreatorProfiles", "uid_1", approvedProfile("uid_1", "gercek-yayinci"));

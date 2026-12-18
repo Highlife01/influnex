@@ -414,11 +414,27 @@ export async function POST(req: Request) {
       updatedAt: now,
     };
 
+    const resolvedCitySlug = cityObj?.slug || input.citySlug;
     enforcePublicProfileDataIsolation(recordToSave);
     await ownRef.set(recordToSave, { merge: true });
+    const userSyncPayload: Record<string, unknown> = {
+      uid: guard.actorUid,
+      tenantId: INFLUNEX_TENANT_ID,
+      displayName: input.displayName,
+      ...(resolvedCitySlug ? { citySlug: resolvedCitySlug } : {}),
+      ...(primaryCategorySlug ? { primaryCategory: primaryCategorySlug } : {}),
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+      updatedAt: now,
+    };
+    const userSyncWrites: Array<Promise<unknown>> = [
+      db
+        .collection("influnex_users")
+        .doc(guard.actorUid)
+        .set(userSyncPayload, { merge: true }),
+    ];
     if (normalizedPhone) {
       const userEmail = authUser?.email?.trim().toLowerCase() || "";
-      await Promise.all([
+      userSyncWrites.push(
         db
           .collection("influnex_privateCreatorProfiles")
           .doc(guard.actorUid)
@@ -431,21 +447,10 @@ export async function POST(req: Request) {
               updatedAt: now,
             },
             { merge: true }
-          ),
-        db
-          .collection("influnex_users")
-          .doc(guard.actorUid)
-          .set(
-            {
-              uid: guard.actorUid,
-              tenantId: INFLUNEX_TENANT_ID,
-              phone: normalizedPhone,
-              updatedAt: now,
-            },
-            { merge: true }
-          ),
-      ]);
+          )
+      );
     }
+    await Promise.all(userSyncWrites);
     for (const svcDoc of ownedServiceDocs) {
       const svcData = svcDoc.data();
       if (svcDoc.id && svcData?.creatorUsername !== cleanUsername) {

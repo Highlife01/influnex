@@ -162,6 +162,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [profileError, setProfileError] = useState("");
   const [packageError, setPackageError] = useState("");
 
+  const [pendingPublishMember, setPendingPublishMember] =
+    useState<RegisteredMemberItem | null>(null);
+  const [pendingPublishCitySlug, setPendingPublishCitySlug] = useState("");
+  const [pendingPublishCatSlug, setPendingPublishCatSlug] = useState("");
+  const [pendingPublishBusy, setPendingPublishBusy] = useState(false);
+
   const [newCrName, setNewCrName] = useState("");
   const [newCrHandle, setNewCrHandle] = useState("");
   const [newCrEmail, setNewCrEmail] = useState("");
@@ -2736,7 +2742,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
-  async function handlePublishMemberAsCreator(member: RegisteredMemberItem) {
+  async function handlePublishMemberAsCreator(
+    member: RegisteredMemberItem,
+    placement?: { citySlug: string; categorySlug: string }
+  ): Promise<boolean> {
     const trMap: Record<string, string> = {
       ç: "c",
       ğ: "g",
@@ -2761,19 +2770,22 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
     const existingCreator = adminCreators.find((c) => c.id === member.uid);
     const cityObj =
+      (placement?.citySlug
+        ? INITIAL_CITIES.find((c) => c.slug === placement.citySlug)
+        : undefined) ||
       INITIAL_CITIES.find((c) => c.slug === member.citySlug) ||
       INITIAL_CITIES.find((c) => c.nameTr === existingCreator?.city);
     const catObj =
+      (placement?.categorySlug
+        ? INITIAL_CATEGORIES.find((c) => c.slugTr === placement.categorySlug)
+        : undefined) ||
       INITIAL_CATEGORIES.find((c) => c.slugTr === member.primaryCategory) ||
       INITIAL_CATEGORIES.find((c) => c.nameTr === existingCreator?.category);
     if (!cityObj || !catObj) {
-      const missing: string[] = [];
-      if (!cityObj) missing.push("şehir");
-      if (!catObj) missing.push("kategori");
-      pushLog(
-        `Hata: ${member.displayName || member.email} için ${missing.join(" ve ")} bilgisi yok. Üyenin önce kendi profilini tamamlaması gerekir.`
-      );
-      return;
+      setPendingPublishMember(member);
+      setPendingPublishCitySlug(cityObj?.slug || "");
+      setPendingPublishCatSlug(catObj?.slugTr || "");
+      return false;
     }
     const cityNameTr = cityObj.nameTr;
     const citySlug = cityObj.slug;
@@ -2837,13 +2849,31 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         isInfluencerLeader: newItem.isLeader,
         status: "APPROVED",
       },
-    })).ok) return;
+    })).ok) return false;
     setAdminCreators((prev) =>
       prev.some((c) => c.id === newItem.id)
         ? prev.map((c) =>
-            c.id === newItem.id ? { ...c, city: cityNameTr, category: catName, status: "APPROVED" } : c
+            c.id === newItem.id
+              ? {
+                  ...c,
+                  city: c.city || cityNameTr,
+                  category: c.category || catName,
+                  status: "APPROVED",
+                }
+              : c
           )
         : [newItem, ...prev]
+    );
+    setRegisteredMembers((prev) =>
+      prev.map((m) =>
+        m.uid === member.uid
+          ? {
+              ...m,
+              citySlug: m.citySlug || citySlug,
+              primaryCategory: m.primaryCategory || catSlug,
+            }
+          : m
+      )
     );
     if (member.email) {
       if (!(await postAdminWorkspace({
@@ -2851,15 +2881,39 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         creatorId: newItem.id,
         privateEmail: member.email,
         ...(member.phone ? { privatePhone: member.phone } : {}),
-      })).ok) return;
+      })).ok) return false;
     } else if (member.phone) {
       if (!(await postAdminWorkspace({
         action: "UPSERT_CREATOR_PHONE",
         creatorId: newItem.id,
         privatePhone: member.phone,
-      })).ok) return;
+      })).ok) return false;
     }
     pushLog(`${newItem.name} (@${newItem.username}) canlı vitrine alındı.`);
+    return true;
+  }
+
+  async function handleConfirmPendingPublish(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
+    e.preventDefault();
+    if (!pendingPublishMember || !pendingPublishCitySlug || !pendingPublishCatSlug) {
+      return;
+    }
+    setPendingPublishBusy(true);
+    try {
+      const ok = await handlePublishMemberAsCreator(pendingPublishMember, {
+        citySlug: pendingPublishCitySlug,
+        categorySlug: pendingPublishCatSlug,
+      });
+      if (ok) {
+        setPendingPublishMember(null);
+        setPendingPublishCitySlug("");
+        setPendingPublishCatSlug("");
+      }
+    } finally {
+      setPendingPublishBusy(false);
+    }
   }
 
   async function handleDeleteMember(uid: string) {
@@ -4397,6 +4451,105 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           </div>
         </main>
       </div>
+
+      {pendingPublishMember ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pending-publish-title"
+        >
+          <form
+            onSubmit={handleConfirmPendingPublish}
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <h3
+              id="pending-publish-title"
+              className="text-lg font-black text-slate-950"
+            >
+              Eksik Şehir ve Kategori Bilgisi
+            </h3>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600">
+              <strong>
+                {pendingPublishMember.displayName || pendingPublishMember.email}
+              </strong>{" "}
+              için şehir veya kategori bilgisi eksik. Vitrine almak için gerçek
+              bilgileri seçin (üyenin kendi girdiği veriler değiştirilmez):
+            </p>
+            <div className="mt-4 space-y-3 text-xs">
+              <div>
+                <label
+                  htmlFor="pending-publish-city"
+                  className="block font-bold text-slate-700"
+                >
+                  Şehir
+                </label>
+                <select
+                  id="pending-publish-city"
+                  required
+                  value={pendingPublishCitySlug}
+                  onChange={(e) => setPendingPublishCitySlug(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                >
+                  <option value="">Şehir seçin...</option>
+                  {INITIAL_CITIES.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.nameTr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="pending-publish-category"
+                  className="block font-bold text-slate-700"
+                >
+                  Ana Kategori
+                </label>
+                <select
+                  id="pending-publish-category"
+                  required
+                  value={pendingPublishCatSlug}
+                  onChange={(e) => setPendingPublishCatSlug(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                >
+                  <option value="">Kategori seçin...</option>
+                  {INITIAL_CATEGORIES.map((cat) => (
+                    <option key={cat.slugTr} value={cat.slugTr}>
+                      {cat.nameTr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={pendingPublishBusy}
+                onClick={() => {
+                  setPendingPublishMember(null);
+                  setPendingPublishCitySlug("");
+                  setPendingPublishCatSlug("");
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  pendingPublishBusy ||
+                  !pendingPublishCitySlug ||
+                  !pendingPublishCatSlug
+                }
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {pendingPublishBusy ? "Kaydediliyor..." : "Kaydet ve Vitrine Al"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }
