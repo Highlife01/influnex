@@ -12,6 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import { AiNaturalLanguageSearchBox } from "@/components/AiNaturalLanguageSearchBox";
+import { AgencyDifferentiatorsSection } from "@/components/AgencyDifferentiatorsSection";
 import { BrandIntroOverlay } from "@/components/BrandIntroOverlay";
 import { CommissionCalculatorWidget } from "@/components/CommissionCalculatorWidget";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
@@ -557,6 +558,9 @@ export default async function HomePage({
           </div>
         </div>
       </section>
+
+      {/* 1B-PLUS. AGENCY DIFFERENTIATORS MATRIX */}
+      <AgencyDifferentiatorsSection locale={locale} />
 
       {/* 1C. CURATED PREPAID CAMPAIGN PACKS */}
       <section className="border-b border-slate-200 bg-white py-10">

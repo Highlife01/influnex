@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, Scale, XCircle } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
+import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import { localizedPath } from "@/lib/i18n/paths";
 import {
@@ -127,9 +128,33 @@ export async function CompareHubView({ locale }: { locale: SupportedLocale }) {
     },
     {
       criterion: isTr ? "Yayıncının Eline Geçen Pay" : "Creator Net Payout",
-      influnex: isTr ? "%85 net kazanç" : "85% net share",
+      influnex: isTr
+        ? "%85 standart (yönetim indirimiyle %85–%100)"
+        : "85% standard (up to 100% with custom admin rate)",
       agency: isTr ? "%50 – %70 (kesintiler sonrası)" : "50% – 70% after cuts",
       dm: isTr ? "%100 ancak tahsilat riski" : "Unprotected collection",
+      influnexGood: true,
+    },
+    {
+      criterion: isTr
+        ? "Taban Fiyat & Özel Teklif Değerlendirme"
+        : "Category Floor & Custom Offer Review",
+      influnex: isTr
+        ? `${INITIAL_CATEGORIES.length} kategoride taban fiyat + Marka → Admin → Yayıncı onayı`
+        : `${INITIAL_CATEGORIES.length} categories + Brand → Admin → Creator offer flow`,
+      agency: isTr ? "Kapalı pazarlık, belirsiz fiyat" : "Opaque negotiation",
+      dm: isTr ? "Korunmasız pazarlık" : "Unstructured DMs",
+      influnexGood: true,
+    },
+    {
+      criterion: isTr
+        ? "Sözleşme, Vergi & TR IBAN Doğrulaması"
+        : "Contracts, Tax & IBAN Verification",
+      influnex: isTr
+        ? "Otomatik sözleşme + Mod-97 IBAN + 20/B & şirket faturası"
+        : "Built-in contract + Mod-97 IBAN + tax invoice status",
+      agency: isTr ? "Uzun sözleşme & 30–60 gün vade" : "Long contracts, net-30/60",
+      dm: isTr ? "Sözleşme / fatura güvencesi yok" : "No legal protection",
       influnexGood: true,
     },
     {
