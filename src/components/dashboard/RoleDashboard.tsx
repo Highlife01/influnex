@@ -2322,11 +2322,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       });
       const payload = (await res.json().catch(() => ({}))) as Partial<RealLedgerOrder> & {
         error?: string;
+        message?: string;
       };
       const [newOrd] = res.ok ? normalizeRemoteOrders([payload]) : [];
       if (!newOrd) {
         setAdvStatusError(
-          payload.error || "Sipariş oluşturulurken bir hata oluştu."
+          payload.message ||
+            payload.error ||
+            "Sipariş oluşturulurken bir hata oluştu."
         );
         return;
       }

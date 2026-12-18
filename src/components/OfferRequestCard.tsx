@@ -154,7 +154,10 @@ export function OfferRequestCard({
   const tr = locale === "tr";
 
   return (
-    <section className="mt-8 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-6">
+    <section
+      id="ozel-teklif"
+      className="mt-8 scroll-mt-24 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-indigo-700">

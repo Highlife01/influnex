@@ -19,9 +19,14 @@ import {
   searchLiveCreators,
 } from "@/lib/data/liveStore";
 import {
+  getCategoryFloorPrices,
+  getEffectiveCreatorFloor,
+} from "@/lib/finance/categoryPricing";
+import {
   calculateCommissionBreakdown,
   formatMinorUnits,
 } from "@/lib/finance/commission";
+import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { DICTIONARY, normalizeLocale } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import {
@@ -216,6 +221,17 @@ export default async function DynamicSlugPage({
   // CASE A: INDIVIDUAL CREATOR PROFILE PAGE (/tr/influencer/kullanici-adi)
   if (resolved.kind === "CREATOR_PROFILE") {
     const creator = resolved.profile;
+    let floorMap: Record<string, number> = {};
+    try {
+      const db = getInfluNexAdminServices().firestore;
+      floorMap = await getCategoryFloorPrices(db);
+    } catch {
+      floorMap = {};
+    }
+    const effectiveFloor = getEffectiveCreatorFloor(
+      creator.categorySlugs,
+      floorMap
+    );
     const [services, reviews] = await Promise.all([
       getLiveCreatorServices(creator.id),
       getLiveCreatorReviews(creator.id),
@@ -431,6 +447,9 @@ export default async function DynamicSlugPage({
                 srv.priceMinorUnits,
                 srv.currency
               );
+              const isBelowFloor =
+                effectiveFloor.minPriceMinorUnits > 0 &&
+                srv.priceMinorUnits < effectiveFloor.minPriceMinorUnits;
               return (
                 <div
                   key={srv.id}
@@ -501,7 +520,7 @@ export default async function DynamicSlugPage({
                     </dl>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <div>
                       <span className="block text-xs text-slate-500">
                         {locale === "tr" ? "Paket Fiyatı" : "Package Price"}
@@ -509,14 +528,32 @@ export default async function DynamicSlugPage({
                       <strong className="text-lg font-extrabold text-slate-900">
                         {formatMinorUnits(breakdown.grossAmountMinorUnits)}
                       </strong>
+                      {isBelowFloor ? (
+                        <span className="mt-0.5 block text-[11px] font-semibold text-amber-700">
+                          {locale === "tr"
+                            ? `${effectiveFloor.categoryNameTr || "Kategori"} tabanı ${formatMinorUnits(effectiveFloor.minPriceMinorUnits)} • Özel teklifle değerlendirilir`
+                            : `Category floor ${formatMinorUnits(effectiveFloor.minPriceMinorUnits)} • Reviewed via custom offer`}
+                        </span>
+                      ) : null}
                     </div>
-                    <Link
-                      href={`/${locale}/reklamveren/panel?serviceId=${encodeURIComponent(srv.id)}&creator=${encodeURIComponent(creator.username)}&serviceTitle=${encodeURIComponent(srv.titleTr)}&priceTl=${Math.round(srv.priceMinorUnits / 100)}`}
-                      rel="nofollow"
-                      className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
-                    >
-                      {locale === "tr" ? "İş Birliği Başlat" : "Start Order"}
-                    </Link>
+                    {isBelowFloor ? (
+                      <a
+                        href="#ozel-teklif"
+                        className="rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-amber-700"
+                      >
+                        {locale === "tr"
+                          ? "Özel Teklifle Başlat"
+                          : "Send Custom Offer"}
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/${locale}/reklamveren/panel?serviceId=${encodeURIComponent(srv.id)}&creator=${encodeURIComponent(creator.username)}&serviceTitle=${encodeURIComponent(srv.titleTr)}&priceTl=${Math.round(srv.priceMinorUnits / 100)}`}
+                        rel="nofollow"
+                        className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+                      >
+                        {locale === "tr" ? "İş Birliği Başlat" : "Start Order"}
+                      </Link>
+                    )}
                   </div>
                 </div>
               );
