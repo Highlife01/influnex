@@ -61,13 +61,6 @@ export function categoryPath(
   return `${localizedPath(locale, "creators")}/${slug}`;
 }
 
-export function platformPath(
-  locale: SupportedLocale,
-  slug: string,
-): string {
-  return `${localizedPath(locale, "creators")}/${slug}`;
-}
-
 export function servicePath(locale: SupportedLocale, slug: string): string {
   return `${localizedPath(locale, "services")}/${slug}`;
 }

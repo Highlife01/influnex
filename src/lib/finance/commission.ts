@@ -61,14 +61,6 @@ export function tlToKurus(amountTl: number): number {
 }
 
 /**
- * Converts integer minor units (kuruş) to major unit number for display only.
- */
-export function kurusToTl(minorUnits: number): number {
-  assertIntegerMinorUnits(minorUnits, "minorUnits");
-  return minorUnits / 100;
-}
-
-/**
  * Formats integer minor units (kuruş) as a localized currency string (e.g. "10.000,00 TL" or "10.000 TL").
  */
 export function formatMinorUnits(

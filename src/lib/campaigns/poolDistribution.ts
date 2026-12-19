@@ -85,19 +85,6 @@ export function summarizePoolCommissionSplit(
 }
 
 /**
- * Sub-linear follower weighting (`sqrt(followers)` with a 1,000-follower floor)
- * so larger accounts earn proportionally more without wiping out micro/UGC creators.
- */
-export function computeFollowerPoolWeight(followersCount: number): number {
-  const safeFollowers =
-    Number.isFinite(followersCount) && followersCount > 0
-      ? Math.floor(followersCount)
-      : 0;
-  const effective = Math.max(MIN_FOLLOWER_WEIGHT_FLOOR, safeFollowers);
-  return Math.sqrt(effective);
-}
-
-/**
  * Allocates a gross prepaid budget pool across selected creators:
  * 1. Reserves fixed `ugcAddonMinorUnits` first for each UGC creator.
  * 2. Water-fills the remaining reach pool by `sqrt(followers)` weight, enforcing

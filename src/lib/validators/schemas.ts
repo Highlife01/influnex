@@ -68,30 +68,6 @@ export const UserRegistrationSchema = z.object({
   }
 });
 
-export const CreatorServiceInputSchema = z.object({
-  creatorId: z.string().min(3).max(128),
-  creatorUsername: z.string().regex(/^[a-z0-9-]+$/).min(3).max(60),
-  titleTr: z.string().trim().min(5).max(120),
-  titleEn: z.string().trim().min(5).max(120),
-  serviceTypeSlug: z.string().regex(/^[a-z0-9-]+$/),
-  platform: SupportedPlatformSchema,
-  descriptionTr: z.string().trim().min(20).max(1500),
-  descriptionEn: z.string().trim().min(20).max(1500),
-  /** Minimum 100 TL = 10000 kuruş */
-  priceMinorUnits: z.number().int().min(10000).max(500_000_000),
-  currency: z.enum(["TRY", "USD", "EUR"]).default("TRY"),
-  deliveryDays: z.number().int().min(1).max(60),
-  revisionCount: z.number().int().min(0).max(10),
-  videoDurationSeconds: z.number().int().min(5).max(3600).optional(),
-  postRetentionDays: z.number().int().min(0).max(3650),
-  usageRightsTr: z.string().trim().min(5).max(400),
-  usageRightsEn: z.string().trim().min(5).max(400),
-  paidAdsReuseAllowed: z.boolean(),
-  usageDurationDays: z.number().int().min(0).max(3650),
-  exclusivityTermsTr: z.string().trim().min(2).max(400),
-  isUgcService: z.boolean(),
-});
-
 export const CampaignCreateInputSchema = z.object({
   advertiserId: z.string().min(3).max(128),
   title: z.string().trim().min(8).max(140),

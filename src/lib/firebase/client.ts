@@ -5,7 +5,6 @@ import {
   initializeFirestore,
   type Firestore,
 } from "firebase/firestore";
-import { getStorage, type FirebaseStorage } from "firebase/storage";
 import {
   INFLUNEX_FIREBASE_PROJECT_ID,
   INFLUNEX_FIRESTORE_DATABASE_ID,
@@ -64,8 +63,4 @@ export function getInfluNexFirestore(): Firestore {
   } catch {
     return getFirestore(app, INFLUNEX_FIRESTORE_DATABASE_ID);
   }
-}
-
-export function getInfluNexStorage(): FirebaseStorage {
-  return getStorage(getInfluNexFirebaseApp(), INFLUNEX_STORAGE_BUCKET);
 }

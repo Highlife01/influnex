@@ -728,10 +728,6 @@ export async function persistOrderAndEffects(params: {
   invalidateLiveStoreCache("influnex_orders");
 }
 
-export async function syncOrderToFirestore(order: OrderRecord): Promise<void> {
-  await persistOrderAndEffects({ order });
-}
-
 /**
  * Runs one state transition against the stored order and saves the result.
  *

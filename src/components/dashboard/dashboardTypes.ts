@@ -231,65 +231,6 @@ export interface AdminAuditLogItem {
   createdAt: string;
 }
 
-export const VERIFIED_REAL_CREATORS: RealCreatorItem[] = [
-  {
-    id: "cr_adana_guzellik_guldkoc",
-    name: "Gül Koç",
-    handle: "@guldkoc",
-    username: "guldkoc",
-    city: "Adana",
-    category: "Güzellik & Kozmetik",
-    platform: "INSTAGRAM",
-    platforms: ["INSTAGRAM", "TIKTOK", "UGC"],
-    followers: 10398,
-    erPercent: 5.8,
-    isLeader: true,
-    email: "",
-    socialUrl: "https://www.instagram.com/guldkoc/",
-    socialLinks: {
-      INSTAGRAM: "https://www.instagram.com/guldkoc/",
-      TIKTOK: "https://www.tiktok.com/@guldkoc",
-    },
-    status: "APPROVED",
-  },
-];
-
-export const VERIFIED_REAL_SERVICES: RealCreatorServiceItem[] = [
-  {
-    id: "srv_guldkoc_reels",
-    title: "Instagram Reels Güzellik, Kombin & Yaşam Tarzı Tanıtımı",
-    creatorName: "Gül Koç",
-    creatorHandle: "@guldkoc",
-    platform: "INSTAGRAM",
-    priceTl: 3500,
-    deliveryDays: 3,
-    revisions: 2,
-    usageScope: "Organik sosyal medya hesaplarında 1 yıl paylaşım hakkı",
-  },
-  {
-    id: "srv_guldkoc_story",
-    title: "3 Kare Instagram Story + Ürün Linki & Etiket Paylaşımı",
-    creatorName: "Gül Koç",
-    creatorHandle: "@guldkoc",
-    platform: "INSTAGRAM",
-    priceTl: 2000,
-    deliveryDays: 2,
-    revisions: 1,
-    usageScope: "24 saat Story yayını + Öne Çıkanlar opsiyonu",
-  },
-  {
-    id: "srv_guldkoc_ugc",
-    title: "UGC Güzellik & Moda Ürün Deneyim Videosu (9:16 Dikey Kreatif)",
-    creatorName: "Gül Koç",
-    creatorHandle: "@guldkoc",
-    platform: "UGC",
-    priceTl: 2500,
-    deliveryDays: 3,
-    revisions: 2,
-    usageScope: "Organik ve Meta/TikTok ücretli reklamlarında 180 gün kullanım",
-  },
-];
-
 export function safeCommissionBreakdown(amountMinorUnits: number) {
   if (!Number.isFinite(amountMinorUnits) || amountMinorUnits <= 0) {
     return {

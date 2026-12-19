@@ -50,10 +50,6 @@ export function normalizePhoneNumber(raw: unknown): string | null {
   return normalized;
 }
 
-export function isValidPhoneInput(raw: unknown): boolean {
-  return normalizePhoneNumber(raw) !== null;
-}
-
 /**
  * Formats normalized or raw phone numbers for clear SuperAdmin/owner display.
  * Turkish numbers display as "0551 454 94 32"; others display in E.164.
@@ -73,9 +69,4 @@ export function formatPhoneDisplay(raw?: string | null): string {
 export function buildTelHref(raw?: string | null): string | null {
   const normalized = normalizePhoneNumber(raw);
   return normalized ? `tel:${normalized}` : null;
-}
-
-export function buildWhatsAppUrl(raw?: string | null): string | null {
-  const normalized = normalizePhoneNumber(raw);
-  return normalized ? `https://wa.me/${normalized.slice(1)}` : null;
 }

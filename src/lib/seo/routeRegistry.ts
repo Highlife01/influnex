@@ -17,7 +17,6 @@ import {
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
   PLATFORM_LABELS,
-  SERVICE_TEMPLATES,
 } from "../data/catalog";
 import { marketplaceStore } from "../data/marketplaceStore";
 
@@ -50,22 +49,6 @@ export type ResolvedSlugTarget =
   | { kind: "CREATOR_PROFILE"; profile: PublicCreatorProfile }
   | { kind: "CREATOR_REDIRECT_301"; destinationPath: string }
   | { kind: "NOT_FOUND" };
-
-const RESERVED_NAMESPACE_SLUGS = new Set<string>([
-  "instagram",
-  "tiktok",
-  "youtube",
-  "ugc",
-  "turkiye",
-  ...INITIAL_CITIES.map((c) => c.slug),
-  ...INITIAL_CATEGORIES.map((c) => c.slugTr),
-  ...INITIAL_CATEGORIES.map((c) => c.slugEn),
-  ...SERVICE_TEMPLATES.map((s) => s.slug),
-]);
-
-export function isReservedNamespaceSlug(slug: string): boolean {
-  return RESERVED_NAMESPACE_SLUGS.has(slug.trim().toLowerCase());
-}
 
 /**
  * Resolves a single slug under `/tr/influencer/[slug]` or `/en/creators/[slug]`
