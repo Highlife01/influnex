@@ -105,7 +105,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
     return (
       <div className="flex items-center gap-2">
         <details className="relative">
-          <summary className="flex list-none cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-950 via-indigo-900 to-emerald-900 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition hover:opacity-95">
+          <summary className="flex list-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-950 via-indigo-900 to-emerald-900 px-2.5 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:opacity-95 sm:px-3.5 sm:py-2">
             <Crown size={14} className="text-amber-300" />
             <span>Süperadmin</span>
             <span className="hidden text-[11px] font-normal text-emerald-300 xl:inline">
@@ -193,10 +193,12 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
         <Link
           href={targetHref}
           rel="nofollow"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+          className="inline-flex max-w-[116px] items-center gap-1.5 truncate rounded-xl bg-indigo-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 sm:max-w-none sm:px-3.5 sm:py-2"
         >
-          <LayoutDashboard size={14} />
-          Panelim ({session.displayName.split(" ")[0]})
+          <LayoutDashboard size={14} className="shrink-0" />
+          <span className="truncate">
+            Panelim ({session.displayName.split(" ")[0]})
+          </span>
         </Link>
         <button
           type="button"
@@ -220,7 +222,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
       </Link>
       <Link
         href={signupHref}
-        className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-2xs transition hover:bg-indigo-700"
+        className="whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-indigo-700 sm:px-4 sm:py-2 sm:text-sm"
       >
         {t.nav.joinFree}
       </Link>

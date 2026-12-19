@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
+import { ChunkErrorRecovery } from "@/components/ChunkErrorRecovery";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import "./globals.css";
 
@@ -146,6 +147,7 @@ window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});`}
           />
         </noscript>
         {children}
+        <ChunkErrorRecovery />
         <WhatsAppButton />
       </body>
     </html>

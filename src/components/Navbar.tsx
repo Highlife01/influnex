@@ -22,8 +22,8 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 items-center gap-6 lg:gap-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-6 sm:py-3.5 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4 lg:gap-8">
           <Link
             href={`/${locale}`}
             aria-label="InfluNex Ana Sayfa"
@@ -34,7 +34,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               alt="InfluNex"
               width={180}
               height={34}
-              className="h-8 w-auto object-contain sm:h-9"
+              className="h-6 w-auto max-w-[116px] object-contain sm:h-8 sm:max-w-none lg:h-9"
             />
           </Link>
 
@@ -64,8 +64,8 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
             ) : null}
           </nav>
 
-          <details className="relative lg:hidden">
-            <summary className="list-none cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50">
+          <details className="relative shrink-0 lg:hidden">
+            <summary className="list-none cursor-pointer whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 sm:px-3 sm:py-2 sm:text-sm">
               {locale === "tr" ? "Menü" : "Menu"}
             </summary>
             <nav
@@ -100,10 +100,10 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
           </details>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <Link
             href={switchLocaleHref}
-            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+            className="whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 sm:px-2.5"
           >
             {locale === "tr" ? "EN" : "TR"}
           </Link>
