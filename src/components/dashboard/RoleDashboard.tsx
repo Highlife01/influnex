@@ -204,6 +204,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const adminOrderSubmitting = useRef(false);
   const deletingMemberUids = useRef<Set<string>>(new Set());
   const deletingCreatorIds = useRef<Set<string>>(new Set());
+  const welcomeTriggeredRef = useRef(false);
 
   const [newCmpBrand, setNewCmpBrand] = useState("");
   const [newCmpTitle, setNewCmpTitle] = useState("");
@@ -733,6 +734,38 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       const userData = userSnap?.exists()
         ? (userSnap.data() as Record<string, unknown>)
         : {};
+      if (
+        !userData.welcomeEmailSentAt &&
+        !welcomeTriggeredRef.current &&
+        role !== "ADMIN"
+      ) {
+        welcomeTriggeredRef.current = true;
+        void (async () => {
+          try {
+            await activeUser.reload().catch(() => undefined);
+            if (!activeUser.emailVerified) return;
+            const freshToken = await activeUser.getIdToken(true);
+            const res = await fetch("/api/auth/welcome", {
+              method: "POST",
+              keepalive: true,
+              headers: {
+                Authorization: `Bearer ${freshToken}`,
+                "Content-Type": "application/json",
+                "x-influnex-locale": locale,
+              },
+              body: JSON.stringify({
+                role: role === "CREATOR" ? "CREATOR" : "ADVERTISER",
+                locale: locale === "en" ? "en" : "tr",
+              }),
+            });
+            if (!res.ok) {
+              welcomeTriggeredRef.current = false;
+            }
+          } catch {
+            welcomeTriggeredRef.current = false;
+          }
+        })();
+      }
       const privateCreatorData = privateCreatorSnap?.exists()
         ? (privateCreatorSnap.data() as Record<string, unknown>)
         : {};

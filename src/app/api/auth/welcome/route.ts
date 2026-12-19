@@ -174,10 +174,8 @@ export async function POST(request: Request) {
       });
     }
 
-    // If SMTP isn't configured in dev/test, clear lock so it can send when enabled
-    if (result.skippedReason === "SMTP_NOT_CONFIGURED") {
-      await userRef.set({ welcomeEmailSentAt: null }, { merge: true });
-    }
+    // Clear lock on any non-sent result so future verified logins can retry.
+    await userRef.set({ welcomeEmailSentAt: null }, { merge: true });
 
     return NextResponse.json({
       ok: true,
@@ -185,6 +183,12 @@ export async function POST(request: Request) {
       skipped: result.skippedReason || "UNKNOWN",
     });
   } catch (error) {
+    // Clear optimistic lock if SMTP throws transiently.
+    await services.firestore
+      .collection("influnex_users")
+      .doc(decodedToken.uid)
+      .set({ welcomeEmailSentAt: null }, { merge: true })
+      .catch(() => undefined);
     console.error("[WELCOME_EMAIL_SEND_FAILED]", error);
     return NextResponse.json({ ok: false, error: "SEND_FAILED" }, { status: 500 });
   }

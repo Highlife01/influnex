@@ -234,8 +234,11 @@ export async function POST(request: Request) {
       decodedToken.name ||
       ""
     ).trim();
-    const citySlug = parsedBody.data.citySlug || "";
-    const primaryCategory = parsedBody.data.primaryCategory || "";
+    const citySlug =
+      parsedBody.data.citySlug || String(userSnapshot.get("citySlug") || "");
+    const primaryCategory =
+      parsedBody.data.primaryCategory ||
+      String(userSnapshot.get("primaryCategory") || "");
     const creatorMode =
       role === "CREATOR" ? parsedBody.data.creatorMode || null : null;
 
@@ -378,22 +381,32 @@ export async function POST(request: Request) {
       request.headers.get("x-influnex-locale") === "en" ? "en" : "tr";
 
     if (shouldSendWelcome) {
+      const cityName = INITIAL_CITIES.find((c) => c.slug === citySlug)?.nameTr;
+      const categoryName = INITIAL_CATEGORIES.find(
+        (c) => c.slugTr === primaryCategory
+      )?.nameTr;
       try {
         const welcomeRes = await sendWelcomeEmailViaSmtp({
           toEmail: email,
           displayName,
           role: role === "CREATOR" ? "CREATOR" : "ADVERTISER",
           locale,
+          cityName,
+          categoryName,
         });
         if (welcomeRes.sent && welcomeRes.messageId) {
           await userRef.set(
             { welcomeEmailMessageId: welcomeRes.messageId },
             { merge: true },
           );
-        } else if (welcomeRes.skippedReason === "SMTP_NOT_CONFIGURED") {
+        } else {
+          // Clear lock on any non-sent outcome so future verified syncs can retry.
           await userRef.set({ welcomeEmailSentAt: null }, { merge: true });
         }
       } catch (mailError) {
+        await userRef
+          .set({ welcomeEmailSentAt: null }, { merge: true })
+          .catch(() => undefined);
         console.error("[GOOGLE_SIGNUP_WELCOME_MAIL_FAILED]", mailError);
       }
     }

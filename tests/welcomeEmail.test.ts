@@ -144,4 +144,35 @@ describe("Automatic Welcome Email System (/api/auth/welcome)", () => {
     expect(secondJson.alreadySent).toBe(true);
     expect(sendWelcomeMock).toHaveBeenCalledTimes(1);
   });
+
+  it("clears the optimistic welcomeEmailSentAt lock when SMTP throws or skips so retries succeed", async () => {
+    verifyIdTokenMock.mockResolvedValue({
+      uid: "creator_retry",
+      email: "retry@ornek.com",
+      email_verified: true,
+      name: "Deneme Üye",
+    });
+    getDocMock.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ role: "CREATOR", displayName: "Deneme Üye" }),
+    });
+    setDocMock.mockResolvedValue(undefined);
+    sendWelcomeMock.mockRejectedValueOnce(new Error("SMTP timeout"));
+
+    const failedRes = await POST(
+      new Request("https://www.influnex.com.tr/api/auth/welcome", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer valid-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ role: "CREATOR" }),
+      })
+    );
+    expect(failedRes.status).toBe(500);
+    expect(setDocMock).toHaveBeenLastCalledWith(
+      { welcomeEmailSentAt: null },
+      { merge: true }
+    );
+  });
 });
