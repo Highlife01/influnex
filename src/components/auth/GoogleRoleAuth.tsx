@@ -162,7 +162,6 @@ export function GoogleRoleAuth({
         }),
       }).catch(() => null);
 
-      let resolvedRole: UserRole = isSuperAdmin ? "ADMIN" : role;
       let destination = isSuperAdmin
         ? `/${locale}/yonetim`
         : role === "CREATOR"
@@ -171,10 +170,8 @@ export function GoogleRoleAuth({
 
       if (response && response.ok) {
         const result = (await response.json()) as {
-          role?: UserRole;
           dashboardPath?: string;
         };
-        if (result.role) resolvedRole = result.role;
         if (result.dashboardPath) destination = result.dashboardPath;
         await credential.user.getIdToken(true);
       } else if (!isSuperAdmin) {

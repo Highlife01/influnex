@@ -12,7 +12,6 @@ import type {
   PrivateCreatorProfile,
   ProposalRecord,
   PublicCreatorProfile,
-  SocialAccountRecord,
   SupportedPlatform,
 } from "../types/domain";
 import {
@@ -857,7 +856,6 @@ export class IsolatedMarketplaceStore {
   private publicCreators = new Map<string, PublicCreatorProfile>();
   private privateCreators = new Map<string, PrivateCreatorProfile>();
   private outreachContacts = new Map<string, CreatorOutreachContactRecord>();
-  private socialAccounts = new Map<string, SocialAccountRecord>();
   private services = new Map<string, CreatorServiceRecord>();
   private campaigns = new Map<string, CampaignRecord>();
   private proposals = new Map<string, ProposalRecord>();

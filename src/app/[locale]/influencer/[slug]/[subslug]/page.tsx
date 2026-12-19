@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CreatorCard } from "@/components/CreatorCard";
 import {
-  FEATURED_CITIES,
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
   PLATFORM_LABELS,
@@ -158,12 +157,6 @@ export default async function CityAndCategoryCombinationPage({
       : `Verified ${subTitle.toLowerCase()} influencers and UGC creators based in ${cityName}. Transparent service package rates and verification sources.`;
 
   const pagePath = `${basePath}/${city.slug}/${localizedSubslug}`;
-  const gate = evaluateIndexQualityGate({
-    path: pagePath,
-    approvedCreatorCount: creators.length,
-    activeServiceCount: creators.length,
-    uniqueDescriptionText: `${heading} - ${description}`,
-  });
 
   const collectionJsonLd = buildCollectionPageJsonLd({
     title: heading,
