@@ -307,6 +307,8 @@ export default async function DynamicSlugPage({
                 alt={`${creator.displayName} ${locale === "tr" ? "kapak görseli" : "cover banner"}`}
                 width={1200}
                 height={208}
+                decoding="async"
+                fetchPriority="high"
                 className="h-full w-full object-cover opacity-85"
               />
             ) : null}
@@ -321,6 +323,7 @@ export default async function DynamicSlugPage({
                   displayName={creator.displayName}
                   width={96}
                   height={96}
+                  priority
                   className="-mt-14 h-24 w-24 rounded-2xl border-4 border-white object-cover shadow-md"
                 />
                 <div>

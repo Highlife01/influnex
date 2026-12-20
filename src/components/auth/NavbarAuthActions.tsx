@@ -3,13 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 import { Crown, LayoutDashboard, LogOut } from "lucide-react";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
-import {
-  getInfluNexAuth,
-  getInfluNexFirestore,
-} from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import type { SupportedLocale } from "@/lib/types/domain";
@@ -61,6 +57,11 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
 
         if (!claimResolved) {
           try {
+            const [{ doc, getDoc }, { getInfluNexFirestore }] =
+              await Promise.all([
+                import("firebase/firestore"),
+                import("@/lib/firebase/client"),
+              ]);
             const userSnap = await getDoc(
               doc(getInfluNexFirestore(), "influnex_users", fbUser.uid)
             );

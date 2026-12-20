@@ -58,14 +58,31 @@ const firestoreCollectionCache = new Map<
   { expiresAt: number; docs: unknown[] }
 >();
 const inflightFirestoreFetches = new Map<string, Promise<unknown[] | null>>();
+let cachedAuthenticCreators: {
+  expiresAt: number;
+  items: PublicCreatorProfile[];
+} | null = null;
+let cachedAuthenticServices: {
+  expiresAt: number;
+  items: CreatorServiceRecord[];
+} | null = null;
 
 export function invalidateLiveStoreCache(collectionName?: string): void {
   if (collectionName) {
     firestoreCollectionCache.delete(collectionName);
     inflightFirestoreFetches.delete(collectionName);
+    if (
+      collectionName === "influnex_publicCreatorProfiles" ||
+      collectionName === "influnex_services"
+    ) {
+      cachedAuthenticCreators = null;
+      cachedAuthenticServices = null;
+    }
   } else {
     firestoreCollectionCache.clear();
     inflightFirestoreFetches.clear();
+    cachedAuthenticCreators = null;
+    cachedAuthenticServices = null;
   }
 }
 
@@ -750,20 +767,33 @@ async function withLivePackageStartingPrices(
  * it were a real person. Returns null when Firestore is unreachable.
  */
 async function getAuthenticCreators(): Promise<PublicCreatorProfile[] | null> {
+  const now = Date.now();
+  if (cachedAuthenticCreators && cachedAuthenticCreators.expiresAt > now) {
+    return cachedAuthenticCreators.items;
+  }
   const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
     "influnex_publicCreatorProfiles"
   );
   if (!rawDocs) return null;
-  return withLivePackageStartingPrices(
+  const items = await withLivePackageStartingPrices(
     rawDocs
       .map((raw) => normalizeCreatorRecord(raw))
       .filter((creator): creator is PublicCreatorProfile => {
         return creator !== null && !creator.id.startsWith("cr_gen_");
       })
   );
+  cachedAuthenticCreators = {
+    expiresAt: Date.now() + LIVE_CACHE_TTL_MS,
+    items,
+  };
+  return items;
 }
 
 async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
+  const now = Date.now();
+  if (cachedAuthenticServices && cachedAuthenticServices.expiresAt > now) {
+    return cachedAuthenticServices.items;
+  }
   const [rawServiceDocs, rawCreatorDocs] = await Promise.all([
     fetchFirestoreDocs<Record<string, unknown>>("influnex_services"),
     fetchFirestoreDocs<Record<string, unknown>>("influnex_publicCreatorProfiles"),
@@ -778,7 +808,7 @@ async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
       }
     }
   }
-  return rawServiceDocs
+  const items = rawServiceDocs
     .map((raw) => normalizeServiceRecord(raw))
     .filter(
       (service): service is CreatorServiceRecord =>
@@ -786,6 +816,11 @@ async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
         service.isActive &&
         (approvedCreatorIds.size === 0 || approvedCreatorIds.has(service.creatorId))
     );
+  cachedAuthenticServices = {
+    expiresAt: Date.now() + LIVE_CACHE_TTL_MS,
+    items,
+  };
+  return items;
 }
 
 /**

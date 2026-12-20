@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CheckCircle2, Copy, ShieldCheck } from "lucide-react";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import type { CreatorProfileDraft } from "./CreatorStudioView";
 
 interface SocialVerifyBoxProps {

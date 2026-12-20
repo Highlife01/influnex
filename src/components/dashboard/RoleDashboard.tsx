@@ -7,6 +7,7 @@ import type {
   CampaignType,
   OrderStatus,
 } from "@/lib/types/domain";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -73,24 +74,67 @@ import {
   getInfluNexGoogleProvider,
 } from "@/lib/firebase/client";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
-import { AdminAuditAndLedgerSection } from "./AdminAuditAndLedgerSection";
-import { AdminBrandOffersSection } from "./AdminBrandOffersSection";
-import { AdminCampaignsSection } from "./AdminCampaignsSection";
-import { AdminCategoriesSection } from "./AdminCategoriesSection";
-import { AdminCreatorsSection } from "./AdminCreatorsSection";
-import { AdminLedgerSection } from "./AdminLedgerSection";
-import { AdminMembersSection } from "./AdminMembersSection";
-import { AdminPackagesSection } from "./AdminPackagesSection";
-import { AdminSeoSection } from "./AdminSeoSection";
-import {
-  AdvertiserCockpitView,
-  type SelectedServiceOrderDraft,
-} from "./AdvertiserCockpitView";
+import type { SelectedServiceOrderDraft } from "./AdvertiserCockpitView";
 import type { DistributePoolPayload } from "./FollowerPoolDistributor";
-import {
-  type CreatorProfileDraft,
-  CreatorStudioView,
-} from "./CreatorStudioView";
+import type { CreatorProfileDraft } from "./CreatorStudioView";
+
+function PanelSectionLoader() {
+  return (
+    <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm font-semibold text-slate-500">
+      Bölüm yükleniyor...
+    </div>
+  );
+}
+
+const AdminAuditAndLedgerSection = dynamic(
+  () =>
+    import("./AdminAuditAndLedgerSection").then(
+      (m) => m.AdminAuditAndLedgerSection
+    ),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminBrandOffersSection = dynamic(
+  () =>
+    import("./AdminBrandOffersSection").then((m) => m.AdminBrandOffersSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminCampaignsSection = dynamic(
+  () => import("./AdminCampaignsSection").then((m) => m.AdminCampaignsSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminCategoriesSection = dynamic(
+  () =>
+    import("./AdminCategoriesSection").then((m) => m.AdminCategoriesSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminCreatorsSection = dynamic(
+  () => import("./AdminCreatorsSection").then((m) => m.AdminCreatorsSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminLedgerSection = dynamic(
+  () => import("./AdminLedgerSection").then((m) => m.AdminLedgerSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminMembersSection = dynamic(
+  () => import("./AdminMembersSection").then((m) => m.AdminMembersSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminPackagesSection = dynamic(
+  () => import("./AdminPackagesSection").then((m) => m.AdminPackagesSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdminSeoSection = dynamic(
+  () => import("./AdminSeoSection").then((m) => m.AdminSeoSection),
+  { loading: () => <PanelSectionLoader /> }
+);
+const AdvertiserCockpitView = dynamic(
+  () => import("./AdvertiserCockpitView").then((m) => m.AdvertiserCockpitView),
+  { loading: () => <PanelSectionLoader /> }
+);
+const CreatorStudioView = dynamic(
+  () => import("./CreatorStudioView").then((m) => m.CreatorStudioView),
+  { loading: () => <PanelSectionLoader /> }
+);
 import {
   type AdminAuditLogItem,
   type AdminLedgerEntryItem,

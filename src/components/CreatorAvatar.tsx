@@ -10,6 +10,7 @@ interface CreatorAvatarProps {
   width: number;
   height: number;
   className?: string;
+  priority?: boolean;
 }
 
 /**
@@ -23,6 +24,7 @@ export function CreatorAvatar({
   width,
   height,
   className,
+  priority = false,
 }: CreatorAvatarProps) {
   const [failed, setFailed] = useState(false);
 
@@ -40,6 +42,9 @@ export function CreatorAvatar({
       alt={alt}
       width={width}
       height={height}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      fetchPriority={priority ? "high" : undefined}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

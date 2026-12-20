@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { HandCoins, Send } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import { tlAmountError } from "@/lib/finance/tlAmountInput";
 

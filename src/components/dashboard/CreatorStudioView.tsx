@@ -20,7 +20,7 @@ import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { PortfolioVideoCard } from "@/components/PortfolioVideoCard";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import {
   isDirectPortfolioVideoUrl,
   MAX_PORTFOLIO_ITEMS,

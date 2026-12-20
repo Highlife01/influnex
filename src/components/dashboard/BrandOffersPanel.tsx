@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { CheckCircle2, Copy, HandCoins, Percent, RefreshCw, Share2, XCircle } from "lucide-react";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import {
   calculateCommissionBreakdownWithRate,
   formatMinorUnits,

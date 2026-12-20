@@ -56,6 +56,7 @@ export function PortfolioVideoCard({
           src={poster}
           alt={title}
           loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover opacity-80 transition duration-200 group-hover:scale-105 group-hover:opacity-90"
         />
       ) : (

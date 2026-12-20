@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MessageSquare, Send, Star } from "lucide-react";
-import { getInfluNexAuth } from "@/lib/firebase/client";
+import { getInfluNexAuth } from "@/lib/firebase/authClient";
 import type { RealLedgerOrder } from "./dashboardTypes";
 
 interface OrderMessageItem {
