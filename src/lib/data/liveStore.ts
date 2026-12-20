@@ -563,7 +563,9 @@ function filterAndSortCreators(
   }
   if (filters.maxPriceMinorUnits !== undefined) {
     list = list.filter(
-      (c) => c.startingPriceMinorUnits <= filters.maxPriceMinorUnits!
+      (c) =>
+        c.startingPriceMinorUnits > 0 &&
+        c.startingPriceMinorUnits <= filters.maxPriceMinorUnits!
     );
   }
   if (filters.minFollowers !== undefined) {

@@ -3925,6 +3925,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                       const pendingProposalsCount = proposals.filter(
                         (p) => p.status === "PENDING"
                       ).length;
+                      const pendingBrandOffersCount = adminBrandOffers.filter(
+                        (o) => o.status === "PENDING_ADMIN_REVIEW"
+                      ).length;
 
                       return (
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -3999,19 +4002,49 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
                           <button
                             type="button"
-                            onClick={() => setActiveTab("audit")}
-                            className="rounded-3xl border border-slate-200 bg-white p-5 text-left transition hover:bg-slate-50"
+                            onClick={() =>
+                              setActiveTab(
+                                pendingBrandOffersCount > 0 ? "offers" : "audit"
+                              )
+                            }
+                            className={`rounded-3xl border p-5 text-left transition ${
+                              pendingBrandOffersCount > 0
+                                ? "border-sky-300 bg-sky-50/80 hover:bg-sky-100/80"
+                                : "border-slate-200 bg-white hover:bg-slate-50"
+                            }`}
                           >
-                            <span className="text-xs font-bold text-slate-700">
-                              Teklifler & Değiştirilemez Defter
+                            <span
+                              className={`text-xs font-bold ${
+                                pendingBrandOffersCount > 0
+                                  ? "text-sky-900"
+                                  : "text-slate-700"
+                              }`}
+                            >
+                              {pendingBrandOffersCount > 0
+                                ? "Onay Bekleyen Özel Teklifler"
+                                : "Teklifler & Değiştirilemez Defter"}
                             </span>
-                            <p className="mt-1.5 text-2xl font-black text-slate-950">
-                              {proposals.length} Teklif
+                            <p
+                              className={`mt-1.5 text-2xl font-black ${
+                                pendingBrandOffersCount > 0
+                                  ? "text-sky-950"
+                                  : "text-slate-950"
+                              }`}
+                            >
+                              {pendingBrandOffersCount > 0
+                                ? `${pendingBrandOffersCount} Özel Teklif`
+                                : `${proposals.length} Teklif`}
                             </p>
-                            <p className="mt-1 text-[11px] text-slate-600">
-                              {pendingProposalsCount} Bekleyen •{" "}
-                              {financialLedgerEntries.length} Defter •{" "}
-                              {adminAuditLogs.length} Denetim
+                            <p
+                              className={`mt-1 text-[11px] ${
+                                pendingBrandOffersCount > 0
+                                  ? "text-sky-800"
+                                  : "text-slate-600"
+                              }`}
+                            >
+                              {pendingBrandOffersCount > 0
+                                ? `${pendingProposalsCount} Kampanya Teklifi • ${financialLedgerEntries.length} Defter`
+                                : `${pendingProposalsCount} Bekleyen • ${financialLedgerEntries.length} Defter • ${adminAuditLogs.length} Denetim`}
                             </p>
                           </button>
                         </div>

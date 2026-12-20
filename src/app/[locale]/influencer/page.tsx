@@ -22,6 +22,21 @@ import { JsonLd } from "@/components/JsonLd";
 
 const PAGE_SIZE = 24;
 
+const VALID_PLATFORMS: readonly SupportedPlatform[] = [
+  "INSTAGRAM",
+  "TIKTOK",
+  "YOUTUBE",
+  "UGC",
+];
+
+function parsePositiveInt(raw: string | string[] | undefined): number | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const num = Number(trimmed);
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
+}
+
 export async function generateMetadata({
   params,
   searchParams,
@@ -39,6 +54,8 @@ export async function generateMetadata({
       query.q ||
       query.ugc ||
       query.verified ||
+      query.minFollowers ||
+      query.maxPriceTl ||
       query.sort
   );
   const rawPage =
@@ -80,16 +97,35 @@ export default async function InfluencerDiscoveryPage({
   const locale = normalizeLocale(rawLocale);
   const query = await searchParams;
 
-  const citySlug = typeof query.city === "string" ? query.city : undefined;
-  const categorySlug =
-    typeof query.category === "string" ? query.category : undefined;
-  const platform =
-    typeof query.platform === "string"
-      ? (query.platform.toUpperCase() as SupportedPlatform)
+  const citySlug =
+    typeof query.city === "string" && query.city.trim()
+      ? query.city.trim().toLowerCase()
       : undefined;
-  const queryText = typeof query.q === "string" ? query.q : undefined;
+  const categorySlug =
+    typeof query.category === "string" && query.category.trim()
+      ? query.category.trim().toLowerCase()
+      : undefined;
+  const rawPlatform =
+    typeof query.platform === "string"
+      ? query.platform.trim().toUpperCase()
+      : "";
+  const platform = VALID_PLATFORMS.includes(rawPlatform as SupportedPlatform)
+    ? (rawPlatform as SupportedPlatform)
+    : undefined;
+  const queryText =
+    typeof query.q === "string" && query.q.trim() ? query.q.trim() : undefined;
   const ugcOnly = query.ugc === "true";
   const verifiedOnly = query.verified === "true";
+  const minFollowersRaw = parsePositiveInt(query.minFollowers);
+  const minFollowers =
+    minFollowersRaw && minFollowersRaw <= 50_000_000
+      ? minFollowersRaw
+      : undefined;
+  const maxPriceTlRaw = parsePositiveInt(query.maxPriceTl);
+  const maxPriceTl =
+    maxPriceTlRaw && maxPriceTlRaw <= 5_000_000 ? maxPriceTlRaw : undefined;
+  const maxPriceMinorUnits =
+    maxPriceTl !== undefined ? Math.round(maxPriceTl * 100) : undefined;
   const sortBy =
     typeof query.sort === "string"
       ? (query.sort as CreatorSortOption)
@@ -107,6 +143,8 @@ export default async function InfluencerDiscoveryPage({
       queryText,
       ugcOnly,
       verifiedOnly,
+      minFollowers,
+      maxPriceMinorUnits,
       authenticOnly: true,
       sortBy,
       limit: PAGE_SIZE,
@@ -171,11 +209,25 @@ export default async function InfluencerDiscoveryPage({
     if (queryText) sp.set("q", queryText);
     if (ugcOnly) sp.set("ugc", "true");
     if (verifiedOnly) sp.set("verified", "true");
+    if (minFollowers !== undefined) sp.set("minFollowers", String(minFollowers));
+    if (maxPriceTl !== undefined) sp.set("maxPriceTl", String(maxPriceTl));
     if (sortBy !== "RECOMMENDED") sp.set("sort", sortBy);
     if (targetPage > 1) sp.set("page", String(targetPage));
     const qs = sp.toString();
     return qs ? `${basePath}?${qs}` : basePath;
   }
+
+  const hasActiveFilters = Boolean(
+    citySlug ||
+      categorySlug ||
+      platform ||
+      queryText ||
+      ugcOnly ||
+      verifiedOnly ||
+      minFollowers !== undefined ||
+      maxPriceTl !== undefined ||
+      sortBy !== "RECOMMENDED"
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -205,82 +257,217 @@ export default async function InfluencerDiscoveryPage({
         </p>
       </div>
 
-      {/* Fast Server-Rendered Search & Sort Bar */}
+      {/* Fast Server-Rendered Multi-Factor Search & Filter Bar */}
       <form
         method="GET"
         action={basePath}
-        className="mt-6 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-12"
+        className="mt-6 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
       >
-        <div className="sm:col-span-6">
-          <label htmlFor="dir-q" className="sr-only">
-            {locale === "tr"
-              ? "İsim, şehir veya uzmanlık ara"
-              : "Search by name, city, or niche"}
-          </label>
-          <input
-            id="dir-q"
-            name="q"
-            type="search"
-            defaultValue={queryText || ""}
-            placeholder={
-              locale === "tr"
-                ? "İsim, şehir veya uzmanlık ara (Örn: Adana otomotiv, İstanbul moda, teknoloji)..."
-                : "Search by name, city, or niche (e.g., Istanbul fashion, UGC, technology)..."
-            }
-            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs"
-          />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="sm:col-span-6">
+            <label htmlFor="dir-q" className="sr-only">
+              {locale === "tr"
+                ? "İsim, şehir veya uzmanlık ara"
+                : "Search by name, city, or niche"}
+            </label>
+            <input
+              id="dir-q"
+              name="q"
+              type="search"
+              defaultValue={queryText || ""}
+              placeholder={
+                locale === "tr"
+                  ? "İsim, şehir veya uzmanlık ara (Örn: Adana otomotiv, İstanbul moda, teknoloji)..."
+                  : "Search by name, city, or niche (e.g., Istanbul fashion, UGC, technology)..."
+              }
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs"
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <label htmlFor="dir-sort" className="sr-only">
+              {locale === "tr" ? "Sıralama" : "Sort order"}
+            </label>
+            <select
+              id="dir-sort"
+              name="sort"
+              defaultValue={sortBy}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold"
+            >
+              <option value="RECOMMENDED">
+                {locale === "tr"
+                  ? "Önerilen Sıralama (Kalite & ER)"
+                  : "Recommended (Quality & ER)"}
+              </option>
+              <option value="FOLLOWERS_DESC">
+                {locale === "tr"
+                  ? "Takipçi Sayısı (Yüksekten Düşüğe)"
+                  : "Followers (High to Low)"}
+              </option>
+              <option value="PRICE_ASC">
+                {locale === "tr"
+                  ? "Başlangıç Fiyatı (Düşükten Yükseğe)"
+                  : "Starting Price (Low to High)"}
+              </option>
+              <option value="PRICE_DESC">
+                {locale === "tr"
+                  ? "Başlangıç Fiyatı (Yüksekten Düşüğe)"
+                  : "Starting Price (High to Low)"}
+              </option>
+              <option value="RATING_DESC">
+                {locale === "tr"
+                  ? "Değerlendirme Puanı (En Yüksek)"
+                  : "Top Rated"}
+              </option>
+            </select>
+          </div>
+          <div className="flex gap-2 sm:col-span-3">
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              {locale === "tr" ? `Filtrele (${total})` : `Filter (${total})`}
+            </button>
+            <Link
+              href={basePath}
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              {locale === "tr" ? "Sıfırla" : "Reset"}
+            </Link>
+          </div>
         </div>
-        <div className="sm:col-span-3">
-          <label htmlFor="dir-sort" className="sr-only">
-            {locale === "tr" ? "Sıralama" : "Sort order"}
-          </label>
-          <select
-            id="dir-sort"
-            name="sort"
-            defaultValue={sortBy}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold"
-          >
-            <option value="RECOMMENDED">
-              {locale === "tr"
-                ? "Önerilen Sıralama (Kalite & ER)"
-                : "Recommended (Quality & ER)"}
-            </option>
-            <option value="FOLLOWERS_DESC">
-              {locale === "tr"
-                ? "Takipçi Sayısı (Yüksekten Düşüğe)"
-                : "Followers (High to Low)"}
-            </option>
-            <option value="PRICE_ASC">
-              {locale === "tr"
-                ? "Başlangıç Fiyatı (Düşükten Yükseğe)"
-                : "Starting Price (Low to High)"}
-            </option>
-            <option value="PRICE_DESC">
-              {locale === "tr"
-                ? "Başlangıç Fiyatı (Yüksekten Düşüğe)"
-                : "Starting Price (High to Low)"}
-            </option>
-            <option value="RATING_DESC">
-              {locale === "tr"
-                ? "Değerlendirme Puanı (En Yüksek)"
-                : "Top Rated"}
-            </option>
-          </select>
+
+        <div className="grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div>
+            <label htmlFor="dir-city" className="mb-1 block text-[11px] font-bold text-slate-600">
+              {locale === "tr" ? "Şehir" : "City"}
+            </label>
+            <select
+              id="dir-city"
+              name="city"
+              defaultValue={citySlug || ""}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="">{locale === "tr" ? "Tüm Şehirler (81 İl)" : "All Cities"}</option>
+              {INITIAL_CITIES.map((city) => (
+                <option key={city.id} value={city.slug}>
+                  {locale === "tr" ? city.nameTr : city.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="dir-category" className="mb-1 block text-[11px] font-bold text-slate-600">
+              {locale === "tr" ? "Kategori" : "Category"}
+            </label>
+            <select
+              id="dir-category"
+              name="category"
+              defaultValue={categorySlug || ""}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="">
+                {locale === "tr"
+                  ? `Tüm Kategoriler (${INITIAL_CATEGORIES.length})`
+                  : "All Categories"}
+              </option>
+              {INITIAL_CATEGORIES.map((cat) => (
+                <option key={cat.id} value={cat.slugTr}>
+                  {locale === "tr" ? cat.nameTr : cat.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="dir-platform" className="mb-1 block text-[11px] font-bold text-slate-600">
+              {locale === "tr" ? "Platform" : "Platform"}
+            </label>
+            <select
+              id="dir-platform"
+              name="platform"
+              defaultValue={platform || ""}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="">{locale === "tr" ? "Tüm Platformlar" : "All Platforms"}</option>
+              {VALID_PLATFORMS.map((key) => (
+                <option key={key} value={key}>
+                  {locale === "tr"
+                    ? PLATFORM_LABELS[key].nameTr
+                    : PLATFORM_LABELS[key].nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="dir-followers" className="mb-1 block text-[11px] font-bold text-slate-600">
+              {locale === "tr" ? "Min. Takipçi" : "Min Followers"}
+            </label>
+            <select
+              id="dir-followers"
+              name="minFollowers"
+              defaultValue={minFollowers ? String(minFollowers) : ""}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="">{locale === "tr" ? "Fark Etmez" : "Any"}</option>
+              <option value="1000">1.000+</option>
+              <option value="5000">5.000+</option>
+              <option value="10000">10.000+</option>
+              <option value="25000">25.000+</option>
+              <option value="50000">50.000+</option>
+              <option value="100000">100.000+</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="dir-price" className="mb-1 block text-[11px] font-bold text-slate-600">
+              {locale === "tr" ? "Maks. Başlangıç Fiyatı" : "Max Starting Price"}
+            </label>
+            <select
+              id="dir-price"
+              name="maxPriceTl"
+              defaultValue={maxPriceTl ? String(maxPriceTl) : ""}
+              className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="">{locale === "tr" ? "Bütçe Sınırı Yok" : "No Cap"}</option>
+              <option value="2500">{locale === "tr" ? "2.500 TL’ye kadar" : "Up to 2,500 TL"}</option>
+              <option value="5000">{locale === "tr" ? "5.000 TL’ye kadar" : "Up to 5,000 TL"}</option>
+              <option value="10000">{locale === "tr" ? "10.000 TL’ye kadar" : "Up to 10,000 TL"}</option>
+              <option value="25000">{locale === "tr" ? "25.000 TL’ye kadar" : "Up to 25,000 TL"}</option>
+              <option value="50000">{locale === "tr" ? "50.000 TL’ye kadar" : "Up to 50,000 TL"}</option>
+            </select>
+          </div>
+
+          <div className="flex items-end pb-1">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">
+              <input
+                type="checkbox"
+                name="verified"
+                value="true"
+                defaultChecked={verifiedOnly}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+              />
+              {locale === "tr" ? "Sadece Doğrulanmış" : "Verified Only"}
+            </label>
+          </div>
         </div>
-        <div className="flex gap-2 sm:col-span-3">
-          <button
-            type="submit"
-            className="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
-          >
-            {locale === "tr" ? `Filtrele (${total})` : `Filter (${total})`}
-          </button>
-          <Link
-            href={basePath}
-            className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-          >
-            {locale === "tr" ? "Sıfırla" : "Reset"}
-          </Link>
-        </div>
+
+        {hasActiveFilters ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
+            <span>
+              {locale === "tr"
+                ? `${total} eşleşen profil gösteriliyor.`
+                : `Showing ${total} matching profiles.`}
+            </span>
+            <Link
+              href={basePath}
+              className="font-bold text-indigo-700 hover:underline"
+            >
+              {locale === "tr" ? "Tüm filtreleri temizle" : "Clear all filters"}
+            </Link>
+          </div>
+        ) : null}
       </form>
 
       {/* Programmatic SEO Quick Filter Pills (Real HTML Anchor Links) */}
