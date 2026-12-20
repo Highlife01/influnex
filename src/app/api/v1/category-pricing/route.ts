@@ -27,6 +27,11 @@ export async function GET() {
         minPriceMinorUnits: pricesMinorUnits[cat.slugTr] || 0,
       })),
     },
-    { headers: { "Cache-Control": "public, max-age=30, s-maxage=30" } }
+    {
+      headers: {
+        "Cache-Control":
+          "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+      },
+    }
   );
 }

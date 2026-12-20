@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import { PortfolioVideoCard } from "@/components/PortfolioVideoCard";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import { getInfluNexAuth } from "@/lib/firebase/client";
@@ -869,12 +870,10 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                         className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-white p-2.5"
                       >
                         {isVideo && item.contentUrl ? (
-                          <video
+                          <PortfolioVideoCard
                             src={item.contentUrl}
-                            controls
-                            playsInline
-                            preload="metadata"
-                            className="h-40 w-full rounded-lg bg-slate-950 object-contain"
+                            title={item.title}
+                            className="h-40 w-full rounded-lg bg-slate-950"
                           />
                         ) : null}
                         <div className="flex items-center justify-between gap-2">

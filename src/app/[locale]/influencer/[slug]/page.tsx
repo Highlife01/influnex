@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorCard } from "@/components/CreatorCard";
+import { CreatorMediaKitBar } from "@/components/CreatorMediaKitBar";
 import { OfferRequestCard } from "@/components/OfferRequestCard";
+import { PortfolioVideoCard } from "@/components/PortfolioVideoCard";
 import {
   FEATURED_CITIES,
   INITIAL_CATEGORIES,
@@ -40,6 +42,7 @@ import { evaluateIndexQualityGate } from "@/lib/seo/qualityGate";
 import {
   buildBilingualPageMetadata,
   getCategoryNameBySlug,
+  SITE_BASE_URL,
 } from "@/lib/seo/routeRegistry";
 import {
   buildLiveDirectoryActivity,
@@ -274,7 +277,7 @@ export default async function DynamicSlugPage({
         {portfolioVideoJsonLd ? <JsonLd data={portfolioVideoJsonLd} /> : null}
         <JsonLd data={breadcrumbJsonLd} />
 
-        <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
+        <nav aria-label="Breadcrumb" className="text-xs text-slate-500 print:hidden">
           <Link href={`/${locale}`} className="hover:text-indigo-600">
             InfluNex
           </Link>{" "}
@@ -345,7 +348,7 @@ export default async function DynamicSlugPage({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 print:hidden">
                 {resolveCreatorSocialLinks(creator).map((social) => (
                   <a
                     key={social.platform}
@@ -425,6 +428,12 @@ export default async function DynamicSlugPage({
                 </dd>
               </div>
             </dl>
+
+            <CreatorMediaKitBar
+              profileUrl={`${SITE_BASE_URL}${basePath}/${creator.username}`}
+              displayName={creator.displayName}
+              locale={locale}
+            />
           </div>
         </div>
 
@@ -599,20 +608,16 @@ export default async function DynamicSlugPage({
                     className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
                   >
                     {isDirectVideo && item.contentUrl ? (
-                      <div className="h-80 w-full bg-slate-950">
-                        <video
-                          src={item.contentUrl}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          poster={
-                            item.thumbnailUrl.startsWith("https://")
-                              ? item.thumbnailUrl
-                              : undefined
-                          }
-                          className="h-full w-full bg-slate-950 object-contain"
-                        />
-                      </div>
+                      <PortfolioVideoCard
+                        src={item.contentUrl}
+                        title={item.title}
+                        poster={
+                          item.thumbnailUrl.startsWith("https://")
+                            ? item.thumbnailUrl
+                            : undefined
+                        }
+                        locale={locale}
+                      />
                     ) : (
                       <div className="h-44 w-full bg-slate-100">
                         <img
@@ -974,7 +979,7 @@ export default async function DynamicSlugPage({
       <JsonLd data={faqJsonLd} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
+        <nav aria-label="Breadcrumb" className="text-xs text-slate-500 print:hidden">
           <Link href={`/${locale}`} className="hover:text-indigo-600">
             InfluNex
           </Link>{" "}

@@ -3,7 +3,7 @@ import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 export const CATEGORY_PRICING_COLLECTION = "influnex_platformSettings";
 export const CATEGORY_PRICING_DOC_ID = "category_pricing";
 
-const CACHE_TTL_MS = 45_000;
+const CACHE_TTL_MS = 300_000;
 let cachedPrices: { expiresAt: number; prices: Record<string, number> } | null =
   null;
 

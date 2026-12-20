@@ -30,7 +30,7 @@ import type {
   CreatorSortOption,
 } from "./marketplaceStore";
 
-const LIVE_CACHE_TTL_MS = 45_000;
+const LIVE_CACHE_TTL_MS = 300_000;
 const ALLOWED_AVATAR_REDIRECT_HOSTS = new Set([
   "lh3.googleusercontent.com",
   "firebasestorage.googleapis.com",
