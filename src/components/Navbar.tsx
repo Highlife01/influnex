@@ -41,7 +41,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
 
           <nav
             aria-label="Ana Menü"
-            className="hidden items-center gap-4 text-sm font-semibold text-slate-700 lg:flex xl:gap-6"
+            className="hidden items-center gap-5 text-sm font-semibold text-slate-700 xl:flex"
           >
             <Link href={exploreHref} className={linkClass}>
               {t.nav.explore}
@@ -68,7 +68,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
             ) : null}
           </nav>
 
-          <details className="relative shrink-0 lg:hidden">
+          <details className="relative shrink-0 xl:hidden">
             <summary className="list-none cursor-pointer whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 sm:px-3 sm:py-2 sm:text-sm">
               {locale === "tr" ? "Menü" : "Menu"}
             </summary>
