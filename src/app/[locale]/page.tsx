@@ -192,6 +192,7 @@ export default async function HomePage({
   const exploreHref = localizedPath(locale, "creators");
   const campaignsHref = localizedPath(locale, "campaigns");
   const ugcHref = localizedPath(locale, "ugc");
+  const modelCastHref = localizedPath(locale, "modelCast");
   const signupHref = localizedPath(locale, "signup");
   const howItWorksHref = localizedPath(locale, "howItWorks");
 
@@ -403,6 +404,28 @@ export default async function HomePage({
                     </Link>
                   </div>
                 ) : null}
+
+                <Link
+                  href={modelCastHref}
+                  className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 p-4 text-white transition hover:border-indigo-400"
+                >
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      {locale === "tr" ? "Yeni Bölüm" : "New Section"}
+                    </span>
+                    <strong className="mt-0.5 block text-sm font-extrabold">
+                      {locale === "tr"
+                        ? "Model, Marka Yüzü & Cast"
+                        : "Models, Brand Faces & Cast"}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-slate-200">
+                      {locale === "tr"
+                        ? "Katalog, lookbook, lansman ve reklam filmi çekimleri"
+                        : "Catalogs, lookbooks, launches & commercial shoots"}
+                    </span>
+                  </div>
+                  <ArrowRight size={18} className="shrink-0 text-emerald-300" aria-hidden="true" />
+                </Link>
               </div>
             </div>
           </div>

@@ -11,12 +11,13 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
   const howItWorksHref =
     locale === "tr" ? "/tr/nasil-calisir" : "/en/how-it-works";
   const ugcHref = locale === "tr" ? "/tr/ugc" : "/en/ugc-creators";
+  const modelCastHref = localizedPath(locale, "modelCast");
   const switchLocaleHref = locale === "tr" ? "/en" : "/tr";
   const pricingHref = localizedPath(locale, "pricing");
   const brandScanHref = localizedPath(locale, "brandScan");
   const dashboardHref = localizedPath(locale, "dashboard");
   const linkClass =
-    "transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
+    "whitespace-nowrap transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
   const mobileLinkClass =
     "rounded-lg px-3 py-2 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600";
 
@@ -40,13 +41,16 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
 
           <nav
             aria-label="Ana Menü"
-            className="hidden items-center gap-6 text-sm font-semibold text-slate-700 lg:flex"
+            className="hidden items-center gap-4 text-sm font-semibold text-slate-700 lg:flex xl:gap-6"
           >
             <Link href={exploreHref} className={linkClass}>
               {t.nav.explore}
             </Link>
             <Link href={ugcHref} className={linkClass}>
               {locale === "tr" ? "UGC Üreticileri" : "UGC Creators"}
+            </Link>
+            <Link href={modelCastHref} className={linkClass}>
+              {locale === "tr" ? "Model & Cast" : "Models & Cast"}
             </Link>
             <Link href={campaignsHref} className={linkClass}>
               {t.nav.campaigns}
@@ -77,6 +81,9 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link className={mobileLinkClass} href={ugcHref}>
                 {locale === "tr" ? "UGC Üreticileri" : "UGC Creators"}
+              </Link>
+              <Link className={mobileLinkClass} href={modelCastHref}>
+                {locale === "tr" ? "Model, Marka Yüzü & Cast" : "Models, Brand Faces & Cast"}
               </Link>
               <Link className={mobileLinkClass} href={campaignsHref}>
                 {t.nav.campaigns}

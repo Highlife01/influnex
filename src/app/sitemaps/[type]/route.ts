@@ -292,6 +292,8 @@ export async function GET(
       { path: "/en/creators", priority: "0.9" },
       { path: "/tr/ugc", priority: "0.8" },
       { path: "/en/ugc-creators", priority: "0.8" },
+      { path: "/tr/model-cast", priority: "0.8" },
+      { path: "/en/models-cast", priority: "0.8" },
       { path: "/tr/kampanyalar", priority: "0.8" },
       { path: "/en/campaigns", priority: "0.8" },
       { path: "/tr/nasil-calisir", priority: "0.8" },
