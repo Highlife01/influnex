@@ -35,6 +35,8 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               alt="InfluNex"
               width={180}
               height={34}
+              fetchPriority="high"
+              decoding="sync"
               className="h-6 w-auto max-w-[116px] object-contain sm:h-8 sm:max-w-none lg:h-9"
             />
           </Link>

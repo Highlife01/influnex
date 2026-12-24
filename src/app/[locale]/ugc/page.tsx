@@ -118,8 +118,13 @@ export default async function UgcDirectoryPage({
       ) : null}
 
       <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {ugcCreators.map((c) => (
-          <CreatorCard key={c.id} creator={c} locale={locale} />
+        {ugcCreators.map((c, index) => (
+          <CreatorCard
+            key={c.id}
+            creator={c}
+            locale={locale}
+            priority={index < 3}
+          />
         ))}
       </div>
     </div>

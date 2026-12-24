@@ -16,7 +16,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
   const loginPath = localizedPath(locale, "login");
 
   return (
-    <footer className="border-t border-slate-200 bg-slate-50 pb-20 pt-14 text-slate-600 lg:pb-12 print:hidden">
+    <footer className="cv-auto border-t border-slate-200 bg-slate-50 pb-20 pt-14 text-slate-600 lg:pb-12 print:hidden">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
@@ -30,6 +30,8 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
                 alt="InfluNex"
                 width={160}
                 height={30}
+                loading="lazy"
+                decoding="async"
                 className="h-8 w-auto object-contain"
               />
             </Link>

@@ -141,18 +141,18 @@ export default async function HomePage({
   const locale = normalizeLocale(rawLocale);
   const t = DICTIONARY[locale];
 
-  const [{ items: featuredCreators, total: totalCreatorsCount }, allLiveRes] =
-    await Promise.all([
-      searchLiveCreators({
-        sortBy: "RECOMMENDED",
-        limit: 6,
-        authenticOnly: true,
-      }),
-      searchLiveCreators({
-        limit: 1000,
-        authenticOnly: true,
-      }),
-    ]);
+  const [allLiveRes, openCampaigns] = await Promise.all([
+    searchLiveCreators({
+      sortBy: "RECOMMENDED",
+      limit: 1000,
+      authenticOnly: true,
+    }),
+    getLiveOpenCampaigns({
+      includeSeedFallback: false,
+    }),
+  ]);
+  const featuredCreators = allLiveRes.items.slice(0, 6);
+  const totalCreatorsCount = allLiveRes.total;
   const activity = buildLiveDirectoryActivity(allLiveRes.items);
   const activeHomeCategories =
     activity.totalApprovedCreators > 0
@@ -166,9 +166,6 @@ export default async function HomePage({
           (city) => (activity.cityCounts.get(city.slug) ?? 0) > 0
         ).slice(0, 12)
       : FEATURED_CITIES;
-  const openCampaigns = await getLiveOpenCampaigns({
-    includeSeedFallback: false,
-  });
   const spotlight =
     featuredCreators.find((creator) => creator.isInfluencerLeader) ??
     featuredCreators[0];
@@ -371,6 +368,7 @@ export default async function HomePage({
                         displayName={spotlight.displayName}
                         width={48}
                         height={48}
+                        priority
                         className="h-12 w-12 rounded-xl object-cover ring-2 ring-emerald-500"
                       />
                       <div>
@@ -586,7 +584,7 @@ export default async function HomePage({
       <AgencyDifferentiatorsSection locale={locale} />
 
       {/* 1C. CURATED PREPAID CAMPAIGN PACKS */}
-      <section className="border-b border-slate-200 bg-white py-10">
+      <section className="cv-auto border-b border-slate-200 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -689,7 +687,7 @@ export default async function HomePage({
       </section>
 
       {/* 2. FEATURED CREATOR PROFILES + SIMPLE SEARCH */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="cv-auto mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
@@ -715,8 +713,13 @@ export default async function HomePage({
 
         {featuredCreators.length > 0 ? (
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {featuredCreators.map((creator) => (
-              <CreatorCard key={creator.id} creator={creator} locale={locale} />
+            {featuredCreators.map((creator, index) => (
+              <CreatorCard
+                key={creator.id}
+                creator={creator}
+                locale={locale}
+                priority={index < 3}
+              />
             ))}
           </div>
         ) : (
@@ -748,7 +751,7 @@ export default async function HomePage({
       </section>
 
       {/* 3. WHY CREATORS & BRANDS LOVE INFLUNEX (4 SIMPLE HUMAN CARDS) */}
-      <section className="border-t border-slate-200 bg-slate-50 py-14">
+      <section className="cv-auto border-t border-slate-200 bg-slate-50 py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold text-slate-950 sm:text-3xl">
@@ -837,7 +840,7 @@ export default async function HomePage({
       />
 
       {/* 5. HOW IT WORKS (3 SIMPLE STEPS) */}
-      <section className="border-b border-slate-200 bg-slate-50 py-14">
+      <section className="cv-auto border-b border-slate-200 bg-slate-50 py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5">
@@ -911,7 +914,7 @@ export default async function HomePage({
       </section>
 
       {/* 6. OPEN CAMPAIGNS */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="cv-auto mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
@@ -1014,7 +1017,7 @@ export default async function HomePage({
       </section>
 
       {/* 7. CATEGORIES, CITIES & SERVICES */}
-      <section className="border-t border-slate-200 bg-slate-50 py-14">
+      <section className="cv-auto border-t border-slate-200 bg-slate-50 py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <h2 className="text-xl font-bold text-slate-900">
             Kategori, Şehir ve İçerik Türüne Göre Keşfedin
@@ -1095,7 +1098,7 @@ export default async function HomePage({
       </section>
 
       {/* 8. FAQ SECTION */}
-      <section className="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="cv-auto mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
         <h2 className="text-center text-2xl font-bold text-slate-900">
           {locale === "tr" ? "Sık Sorulan Sorular" : "Frequently Asked Questions"}
         </h2>

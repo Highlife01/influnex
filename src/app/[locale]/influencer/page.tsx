@@ -535,8 +535,13 @@ export default async function InfluencerDiscoveryPage({
       {/* Results Grid */}
       {creators.length > 0 ? (
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {creators.map((creator) => (
-            <CreatorCard key={creator.id} creator={creator} locale={locale} />
+          {creators.map((creator, index) => (
+            <CreatorCard
+              key={creator.id}
+              creator={creator}
+              locale={locale}
+              priority={index < 3}
+            />
           ))}
         </div>
       ) : (

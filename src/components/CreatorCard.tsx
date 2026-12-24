@@ -13,9 +13,11 @@ const PLATFORM_NAMES: Record<string, string> = {
 export function CreatorCard({
   creator,
   locale = "tr",
+  priority = false,
 }: {
   creator: PublicCreatorProfile;
   locale?: SupportedLocale;
+  priority?: boolean;
 }) {
   const profileHref =
     locale === "tr"
@@ -72,6 +74,7 @@ export function CreatorCard({
             displayName={creator.displayName}
             width={60}
             height={60}
+            priority={priority}
             className="h-15 w-15 rounded-2xl object-cover ring-1 ring-slate-200"
           />
           <div className="min-w-0 flex-1">

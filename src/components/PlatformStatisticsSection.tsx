@@ -86,7 +86,7 @@ export function PlatformStatisticsSection({
   return (
     <section
       id="profesyonel-istatistikler"
-      className="border-y border-slate-200 bg-slate-900 py-14 text-white"
+      className="cv-auto border-y border-slate-200 bg-slate-900 py-14 text-white"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">

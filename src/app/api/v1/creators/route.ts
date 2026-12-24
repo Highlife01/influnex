@@ -35,9 +35,17 @@ export async function GET(req: Request) {
     authenticOnly: true,
   });
 
-  return NextResponse.json({
-    tenantId: "influnex",
-    total: result.total,
-    items: result.items,
-  });
+  return NextResponse.json(
+    {
+      tenantId: "influnex",
+      total: result.total,
+      items: result.items,
+    },
+    {
+      headers: {
+        "Cache-Control":
+          "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+      },
+    }
+  );
 }

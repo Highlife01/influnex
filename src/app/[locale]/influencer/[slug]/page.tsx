@@ -224,21 +224,22 @@ export default async function DynamicSlugPage({
   // CASE A: INDIVIDUAL CREATOR PROFILE PAGE (/tr/influencer/kullanici-adi)
   if (resolved.kind === "CREATOR_PROFILE") {
     const creator = resolved.profile;
-    let floorMap: Record<string, number> = {};
-    try {
-      const db = getInfluNexAdminServices().firestore;
-      floorMap = await getCategoryFloorPrices(db);
-    } catch {
-      floorMap = {};
-    }
+    const [floorMap, services, reviews] = await Promise.all([
+      (async () => {
+        try {
+          const db = getInfluNexAdminServices().firestore;
+          return await getCategoryFloorPrices(db);
+        } catch {
+          return {} as Record<string, number>;
+        }
+      })(),
+      getLiveCreatorServices(creator.id),
+      getLiveCreatorReviews(creator.id),
+    ]);
     const effectiveFloor = getEffectiveCreatorFloor(
       creator.categorySlugs,
       floorMap
     );
-    const [services, reviews] = await Promise.all([
-      getLiveCreatorServices(creator.id),
-      getLiveCreatorReviews(creator.id),
-    ]);
     const effectiveReviewCount = Math.max(
       creator.verifiedReviewCount,
       reviews.length
@@ -1191,8 +1192,13 @@ export default async function DynamicSlugPage({
             </h2>
           ) : null}
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {creators.map((creator) => (
-              <CreatorCard key={creator.id} creator={creator} locale={locale} />
+            {creators.map((creator, index) => (
+              <CreatorCard
+                key={creator.id}
+                creator={creator}
+                locale={locale}
+                priority={index < 3}
+              />
             ))}
           </div>
         </div>

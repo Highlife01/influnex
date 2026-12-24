@@ -373,8 +373,13 @@ export default async function ModelCastPage({
       {/* Live Profiles or Honest Empty State */}
       {filteredCreators.length > 0 ? (
         <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredCreators.map((creator) => (
-            <CreatorCard key={creator.id} creator={creator} locale={locale} />
+          {filteredCreators.map((creator, index) => (
+            <CreatorCard
+              key={creator.id}
+              creator={creator}
+              locale={locale}
+              priority={index < 3}
+            />
           ))}
         </div>
       ) : (

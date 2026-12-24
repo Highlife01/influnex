@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  experimental: {
+    optimizePackageImports: ["lucide-react"],
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
@@ -82,11 +85,52 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
+        headers: securityHeaders,
+      },
+      {
+        source: "/:locale(tr|en)",
         headers: [
-          ...securityHeaders,
           {
             key: "Cache-Control",
-            value: "public, max-age=0, s-maxage=30, must-revalidate",
+            value: "public, max-age=0, s-maxage=60, stale-while-revalidate=600",
+          },
+        ],
+      },
+      {
+        source: "/:locale(tr|en)/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, s-maxage=60, stale-while-revalidate=600",
+          },
+        ],
+      },
+      {
+        source: "/:locale(tr|en)/:section(admin|yonetim|panel|giris|kayit)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-store, no-cache, must-revalidate",
+          },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/:locale(tr|en)/:section(admin|yonetim|panel|yayinci|reklamveren)/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-store, no-cache, must-revalidate",
+          },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/og/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
           },
         ],
       },
@@ -94,6 +138,37 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         headers: [
           { key: "Cache-Control", value: "no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/api/v1/creators",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+          },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/api/v1/campaigns",
+        missing: [{ type: "query", key: "mine" }],
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=30, s-maxage=180, stale-while-revalidate=300",
+          },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/api/v1/openapi",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+          },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },

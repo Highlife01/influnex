@@ -66,6 +66,10 @@ let cachedAuthenticServices: {
   expiresAt: number;
   items: CreatorServiceRecord[];
 } | null = null;
+let cachedOpenCampaigns: {
+  expiresAt: number;
+  items: CampaignRecord[];
+} | null = null;
 
 export function invalidateLiveStoreCache(collectionName?: string): void {
   if (collectionName) {
@@ -78,11 +82,15 @@ export function invalidateLiveStoreCache(collectionName?: string): void {
       cachedAuthenticCreators = null;
       cachedAuthenticServices = null;
     }
+    if (collectionName === "influnex_campaigns") {
+      cachedOpenCampaigns = null;
+    }
   } else {
     firestoreCollectionCache.clear();
     inflightFirestoreFetches.clear();
     cachedAuthenticCreators = null;
     cachedAuthenticServices = null;
+    cachedOpenCampaigns = null;
   }
 }
 
@@ -794,17 +802,16 @@ async function getAuthenticServices(): Promise<CreatorServiceRecord[]> {
   if (cachedAuthenticServices && cachedAuthenticServices.expiresAt > now) {
     return cachedAuthenticServices.items;
   }
-  const [rawServiceDocs, rawCreatorDocs] = await Promise.all([
+  const [rawServiceDocs, creators] = await Promise.all([
     fetchFirestoreDocs<Record<string, unknown>>("influnex_services"),
-    fetchFirestoreDocs<Record<string, unknown>>("influnex_publicCreatorProfiles"),
+    getAuthenticCreators(),
   ]);
   if (!rawServiceDocs) return [];
   const approvedCreatorIds = new Set<string>();
-  if (rawCreatorDocs) {
-    for (const raw of rawCreatorDocs) {
-      const normalized = normalizeCreatorRecord(raw);
-      if (normalized && normalized.status === "APPROVED") {
-        approvedCreatorIds.add(normalized.id);
+  if (creators) {
+    for (const creator of creators) {
+      if (creator.status === "APPROVED") {
+        approvedCreatorIds.add(creator.id);
       }
     }
   }
@@ -975,10 +982,14 @@ export async function getLiveServicesByTypeSlug(
 export async function getLiveOpenCampaigns(_options?: {
   includeSeedFallback?: boolean;
 }): Promise<CampaignRecord[]> {
+  const now = Date.now();
+  if (cachedOpenCampaigns && cachedOpenCampaigns.expiresAt > now) {
+    return cachedOpenCampaigns.items;
+  }
   const rawDocs =
     await fetchFirestoreDocs<Record<string, unknown>>("influnex_campaigns");
   if (rawDocs === null) return [];
-  return rawDocs
+  const items = rawDocs
     .map(normalizeCampaignRecord)
     .filter(
       (c): c is CampaignRecord =>
@@ -990,6 +1001,11 @@ export async function getLiveOpenCampaigns(_options?: {
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
+  cachedOpenCampaigns = {
+    expiresAt: Date.now() + LIVE_CACHE_TTL_MS,
+    items,
+  };
+  return items;
 }
 
 export async function getLiveCampaignById(
@@ -1033,6 +1049,11 @@ export async function getLiveCreatorAvatarAsset(
   if (!rawDocs) return null;
 
   for (const raw of rawDocs) {
+    const rawUsername = String(raw.username || raw.handle || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "");
+    if (rawUsername !== clean) continue;
     const normalized = normalizeCreatorRecord(raw);
     if (!normalized || normalized.status !== "APPROVED") continue;
     if (normalized.username !== clean) continue;

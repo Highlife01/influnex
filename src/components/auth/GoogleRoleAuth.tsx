@@ -26,6 +26,7 @@ import {
   getInfluNexFirestore,
   getInfluNexGoogleProvider,
 } from "@/lib/firebase/client";
+import { markAuthSessionHint } from "@/lib/client/authSessionHint";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
@@ -145,6 +146,7 @@ export function GoogleRoleAuth({
         getInfluNexAuth(),
         getInfluNexGoogleProvider()
       );
+      markAuthSessionHint();
       const idToken = await credential.user.getIdToken();
       const userEmail = credential.user.email?.trim().toLowerCase() || "";
       const isSuperAdmin = isSuperAdminEmail(userEmail);
@@ -273,6 +275,7 @@ export function GoogleRoleAuth({
           normalizedEmail,
           password
         );
+        markAuthSessionHint();
         const idToken = await credential.user.getIdToken();
         const res = await fetch("/api/auth/profile", {
           method: "POST",
@@ -372,6 +375,7 @@ export function GoogleRoleAuth({
       await updateProfile(credential.user, {
         displayName: displayName.trim(),
       }).catch(() => undefined);
+      markAuthSessionHint();
       await credential.user.getIdToken(true).catch(() => undefined);
 
       const now = new Date().toISOString();

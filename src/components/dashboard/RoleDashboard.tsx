@@ -55,6 +55,10 @@ import {
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
+  clearAuthSessionHint,
+  markAuthSessionHint,
+} from "@/lib/client/authSessionHint";
+import {
   formatPhoneDisplay,
   normalizePhoneNumber,
   PHONE_VALIDATION_ERROR_TR,
@@ -1067,11 +1071,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       auth,
       async (nextUser) => {
         if (!nextUser) {
+          clearAuthSessionHint();
           setUser(null);
           setVerifiedAdmin(false);
           setChecking(false);
           return;
         }
+        markAuthSessionHint();
 
         try {
           const token = await nextUser.getIdTokenResult();
@@ -1224,6 +1230,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   }
 
   async function handleSignOut() {
+    clearAuthSessionHint();
     setVerifiedAdmin(false);
     await signOut(getInfluNexAuth()).catch(() => undefined);
     router.replace(`/${locale}/giris`);

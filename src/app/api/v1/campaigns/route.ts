@@ -59,11 +59,19 @@ export async function GET(req: Request) {
   }
 
   const campaigns = await getLiveOpenCampaigns();
-  return NextResponse.json({
-    tenantId: INFLUNEX_TENANT_ID,
-    total: campaigns.length,
-    items: campaigns,
-  });
+  return NextResponse.json(
+    {
+      tenantId: INFLUNEX_TENANT_ID,
+      total: campaigns.length,
+      items: campaigns,
+    },
+    {
+      headers: {
+        "Cache-Control":
+          "public, max-age=30, s-maxage=180, stale-while-revalidate=300",
+      },
+    }
+  );
 }
 
 export async function POST(req: Request) {

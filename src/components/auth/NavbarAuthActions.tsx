@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { onAuthStateChanged, signOut } from "firebase/auth";
 import { Crown, LayoutDashboard, LogOut } from "lucide-react";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
-import { getInfluNexAuth } from "@/lib/firebase/authClient";
+import {
+  AUTH_SESSION_HINT_KEY,
+  clearAuthSessionHint,
+  hasLikelyFirebaseSession,
+  markAuthSessionHint,
+} from "@/lib/client/authSessionHint";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { localizedPath } from "@/lib/i18n/paths";
 import type { SupportedLocale } from "@/lib/types/domain";
@@ -23,73 +27,117 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
   const [verifiedSuperAdmin, setVerifiedSuperAdmin] = useState(false);
 
   useEffect(() => {
-    const auth = getInfluNexAuth();
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (!fbUser?.email) {
-        setVerifiedSuperAdmin(false);
-        setSession(null);
-        return;
-      }
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+    let listenerStarted = false;
 
-      const superMatch = isSuperAdminEmail(fbUser.email);
-      let resolvedRole: ActiveInfluNexSession["role"] = superMatch
-        ? "ADMIN"
-        : "ADVERTISER";
-
-      if (!superMatch) {
-        let claimResolved = false;
-        try {
-          const token = await fbUser.getIdTokenResult();
-          const claimRole = token.claims.role;
-          if (claimRole === "ADMIN") {
-            resolvedRole = "ADMIN";
-            claimResolved = true;
-          } else if (claimRole === "CREATOR") {
-            resolvedRole = "CREATOR";
-            claimResolved = true;
-          } else if (claimRole === "ADVERTISER") {
-            resolvedRole = "ADVERTISER";
-            claimResolved = true;
+    async function ensureAuthListener() {
+      if (listenerStarted || cancelled) return;
+      listenerStarted = true;
+      try {
+        const [{ onAuthStateChanged }, { getInfluNexAuth }] =
+          await Promise.all([
+            import("firebase/auth"),
+            import("@/lib/firebase/authClient"),
+          ]);
+        if (cancelled) return;
+        const auth = getInfluNexAuth();
+        unsub = onAuthStateChanged(auth, async (fbUser) => {
+          if (cancelled) return;
+          if (!fbUser?.email) {
+            clearAuthSessionHint();
+            setVerifiedSuperAdmin(false);
+            setSession(null);
+            return;
           }
-        } catch {
-          // fall through to Firestore profile lookup
-        }
 
-        if (!claimResolved) {
-          try {
-            const [{ doc, getDoc }, { getInfluNexFirestore }] =
-              await Promise.all([
-                import("firebase/firestore"),
-                import("@/lib/firebase/client"),
-              ]);
-            const userSnap = await getDoc(
-              doc(getInfluNexFirestore(), "influnex_users", fbUser.uid)
-            );
-            const storedRole = userSnap.data()?.role;
-            if (storedRole === "CREATOR" || storedRole === "ADVERTISER") {
-              resolvedRole = storedRole;
+          markAuthSessionHint();
+          const superMatch = isSuperAdminEmail(fbUser.email);
+          let resolvedRole: ActiveInfluNexSession["role"] = superMatch
+            ? "ADMIN"
+            : "ADVERTISER";
+
+          if (!superMatch) {
+            let claimResolved = false;
+            try {
+              const token = await fbUser.getIdTokenResult();
+              const claimRole = token.claims.role;
+              if (claimRole === "ADMIN") {
+                resolvedRole = "ADMIN";
+                claimResolved = true;
+              } else if (claimRole === "CREATOR") {
+                resolvedRole = "CREATOR";
+                claimResolved = true;
+              } else if (claimRole === "ADVERTISER") {
+                resolvedRole = "ADVERTISER";
+                claimResolved = true;
+              }
+            } catch {
+              // fall through to Firestore profile lookup
             }
-          } catch {
-            // keep safe default
-          }
-        }
-      }
 
-      setVerifiedSuperAdmin(superMatch || resolvedRole === "ADMIN");
-      setSession({
-        email: fbUser.email,
-        displayName:
-          fbUser.displayName || (superMatch ? "Süperadmin" : fbUser.email),
-        role: resolvedRole,
-        isSuperAdmin: superMatch,
-      });
+            if (!claimResolved) {
+              try {
+                const [{ doc, getDoc }, { getInfluNexFirestore }] =
+                  await Promise.all([
+                    import("firebase/firestore"),
+                    import("@/lib/firebase/client"),
+                  ]);
+                const userSnap = await getDoc(
+                  doc(getInfluNexFirestore(), "influnex_users", fbUser.uid)
+                );
+                const storedRole = userSnap.data()?.role;
+                if (storedRole === "CREATOR" || storedRole === "ADVERTISER") {
+                  resolvedRole = storedRole;
+                }
+              } catch {
+                // keep safe default
+              }
+            }
+          }
+
+          if (cancelled) return;
+          setVerifiedSuperAdmin(superMatch || resolvedRole === "ADMIN");
+          setSession({
+            email: fbUser.email,
+            displayName:
+              fbUser.displayName || (superMatch ? "Süperadmin" : fbUser.email),
+            role: resolvedRole,
+            isSuperAdmin: superMatch,
+          });
+        });
+      } catch {
+        listenerStarted = false;
+      }
+    }
+
+    void hasLikelyFirebaseSession().then((hasSession) => {
+      if (!cancelled && hasSession) {
+        void ensureAuthListener();
+      }
     });
 
-    return () => unsub();
+    function handleStorageChange(event: StorageEvent) {
+      if (event.key === AUTH_SESSION_HINT_KEY && event.newValue === "1") {
+        void ensureAuthListener();
+      }
+    }
+
+    window.addEventListener("storage", handleStorageChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", handleStorageChange);
+      unsub?.();
+    };
   }, []);
 
   async function handleLogout() {
+    clearAuthSessionHint();
     try {
+      const [{ signOut }, { getInfluNexAuth }] = await Promise.all([
+        import("firebase/auth"),
+        import("@/lib/firebase/authClient"),
+      ]);
       await signOut(getInfluNexAuth());
     } catch {
       // ignore

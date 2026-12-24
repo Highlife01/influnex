@@ -130,7 +130,7 @@ export function AgencyDifferentiatorsSection({
       ];
 
   return (
-    <section className="border-b border-slate-800 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 py-14 text-white">
+    <section className="cv-auto border-b border-slate-800 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 py-14 text-white">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl">

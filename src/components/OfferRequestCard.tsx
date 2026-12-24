@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { HandCoins, Send } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
-import { getInfluNexAuth } from "@/lib/firebase/authClient";
+import { hasLikelyFirebaseSession } from "@/lib/client/authSessionHint";
 import { formatMinorUnits } from "@/lib/finance/commission";
 import { tlAmountError } from "@/lib/finance/tlAmountInput";
 
@@ -48,30 +48,6 @@ export function OfferRequestCard({
   const [successCode, setSuccessCode] = useState("");
 
   useEffect(() => {
-    const auth = getInfluNexAuth();
-    if (!auth) {
-      setAuthReady(true);
-      return;
-    }
-    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
-      setCurrentUser(fbUser);
-      setAuthReady(true);
-      if (!fbUser) {
-        setUserRole(null);
-        return;
-      }
-      fbUser
-        .getIdTokenResult()
-        .then((res) => {
-          const r = res.claims.role;
-          setUserRole(typeof r === "string" ? r : null);
-        })
-        .catch(() => setUserRole(null));
-    });
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("kaynak") === "davet") {
@@ -83,6 +59,58 @@ export function OfferRequestCard({
   }, []);
 
   useEffect(() => {
+    if (!open) return;
+    let active = true;
+    let unsub: (() => void) | null = null;
+
+    void hasLikelyFirebaseSession().then(async (hasSession) => {
+      if (!active) return;
+      if (!hasSession) {
+        setCurrentUser(null);
+        setUserRole(null);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const [{ onAuthStateChanged }, { getInfluNexAuth }] =
+          await Promise.all([
+            import("firebase/auth"),
+            import("@/lib/firebase/authClient"),
+          ]);
+        if (!active) return;
+        const auth = getInfluNexAuth();
+        unsub = onAuthStateChanged(auth, (fbUser) => {
+          if (!active) return;
+          setCurrentUser(fbUser);
+          setAuthReady(true);
+          if (!fbUser) {
+            setUserRole(null);
+            return;
+          }
+          fbUser
+            .getIdTokenResult()
+            .then((res) => {
+              if (!active) return;
+              const r = res.claims.role;
+              setUserRole(typeof r === "string" ? r : null);
+            })
+            .catch(() => {
+              if (active) setUserRole(null);
+            });
+        });
+      } catch {
+        if (active) setAuthReady(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || Object.keys(floorPrices).length > 0) return;
     let active = true;
     fetch("/api/v1/category-pricing")
       .then((r) => (r.ok ? r.json() : null))
@@ -95,7 +123,7 @@ export function OfferRequestCard({
     return () => {
       active = false;
     };
-  }, []);
+  }, [open, floorPrices]);
 
   const currentFloorMinor = floorPrices[categorySlug] || 0;
   const isBelowFloor =
@@ -116,7 +144,15 @@ export function OfferRequestCard({
       return;
     }
 
-    const activeUser = currentUser || getInfluNexAuth()?.currentUser;
+    let activeUser = currentUser;
+    if (!activeUser) {
+      try {
+        const { getInfluNexAuth } = await import("@/lib/firebase/authClient");
+        activeUser = getInfluNexAuth()?.currentUser ?? null;
+      } catch {
+        activeUser = null;
+      }
+    }
     if (!activeUser) {
       setError(
         "Teklif göndermek için lütfen önce reklamveren hesabınızla giriş yapın."
