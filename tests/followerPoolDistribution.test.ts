@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/firebase/admin", async () => {
-  const { fakeAuth, fakeFirestore } = await import("./helpers/fakeAdmin");
+  const { fakeAuth, fakeFirestore, fakeStorageBucket } = await import(
+    "./helpers/fakeAdmin"
+  );
   return {
     FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
     getInfluNexAdminServices: () => ({ auth: fakeAuth, firestore: fakeFirestore }),
+    getInfluNexAdminStorageBucket: () => fakeStorageBucket,
   };
 });
 
@@ -28,6 +31,7 @@ import {
   readDoc,
   resetFakeAdmin,
   seedDoc,
+  seedReceiptFile,
   signInAs,
 } from "./helpers/fakeAdmin";
 
@@ -93,6 +97,11 @@ async function createAndFund100kPoolCampaign(advId = "adv_1") {
       bankTransactionRef: "FAST-100K-POOL-1",
       senderIban: VALID_SENDER_IBAN,
       senderName: "Anadolu Kozmetik A.Ş.",
+      receiptFilePath: (() => {
+        const path = `influnex/private/receipts/${advId}/${created.id}/dekont.pdf`;
+        seedReceiptFile(path);
+        return path;
+      })(),
     }),
     { params: Promise.resolve({ id: created.id }) }
   );

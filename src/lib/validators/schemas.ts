@@ -200,6 +200,11 @@ export const CampaignFundingActionSchema = z.discriminatedUnion("action", [
       .trim()
       .min(2, "Gönderici hesap sahibi / firma unvanı en az 2 karakter olmalıdır.")
       .max(120),
+    receiptFilePath: z
+      .string()
+      .trim()
+      .min(10, "Kampanya bütçesi için dekont dosyası yüklenmelidir.")
+      .max(400),
   }),
   z.object({
     action: z.literal("SWITCH_TO_POSTPAID"),

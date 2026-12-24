@@ -600,6 +600,23 @@ export async function POST(req: Request) {
           "Banka işlem referansı girilmeden ödeme onaylanamaz."
         );
       }
+      if (requestedState === "PAYOUT_COMPLETED") {
+        const creatorId = String(existing.data.creatorId || "").trim();
+        if (creatorId) {
+          const payoutSnap = await db
+            .collection("influnex_privateCreatorProfiles")
+            .doc(creatorId)
+            .get();
+          const iban = String(
+            (payoutSnap.data() as { iban?: unknown } | undefined)?.iban || ""
+          ).trim();
+          if (!iban) {
+            return conflict(
+              "Yayıncı hakediş IBAN'ını kaydetmeden ödeme tamamlanamaz."
+            );
+          }
+        }
+      }
       await patchOrderIfStatusUnchanged(existing.id, storedState, {
         status: requestedState,
         state: requestedState,

@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/firebase/admin", async () => {
-  const { fakeAuth, fakeFirestore } = await import("./helpers/fakeAdmin");
+  const { fakeAuth, fakeFirestore, fakeStorageBucket } = await import(
+    "./helpers/fakeAdmin"
+  );
   return {
     FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
     getInfluNexAdminServices: () => ({ auth: fakeAuth, firestore: fakeFirestore }),
+    getInfluNexAdminStorageBucket: () => fakeStorageBucket,
   };
 });
 
@@ -25,10 +28,17 @@ import {
   readDoc,
   resetFakeAdmin,
   seedDoc,
+  seedReceiptFile,
   signInAs,
 } from "./helpers/fakeAdmin";
 
 const VALID_SENDER_IBAN = "TR330006100519786457841326";
+
+function campaignReceiptPath(campaignId: string, advertiserId = "adv_1"): string {
+  const path = `influnex/private/receipts/${advertiserId}/${campaignId}/dekont.pdf`;
+  seedReceiptFile(path);
+  return path;
+}
 
 function seedApprovedCreator(creatorId: string, username: string) {
   seedDoc("influnex_publicCreatorProfiles", creatorId, {
@@ -87,6 +97,7 @@ async function createAndFund10kCampaign(
       bankTransactionRef: bankRef,
       senderIban: VALID_SENDER_IBAN,
       senderName: "Bade Natural A.Ş.",
+      receiptFilePath: campaignReceiptPath(created.id, advId),
     }),
     { params: Promise.resolve({ id: created.id }) }
   );
@@ -147,6 +158,7 @@ describe("Prepaid campaign budget & multi-creator distribution", () => {
         bankTransactionRef: "fast-2026-8811",
         senderIban: VALID_SENDER_IBAN,
         senderName: "Bade Natural A.Ş.",
+        receiptFilePath: campaignReceiptPath(cmp.id),
       }),
       { params: Promise.resolve({ id: cmp.id }) }
     );
@@ -216,6 +228,7 @@ describe("Prepaid campaign budget & multi-creator distribution", () => {
         bankTransactionRef: "UNIQUE-REF-999",
         senderIban: VALID_SENDER_IBAN,
         senderName: "Bade Natural A.Ş.",
+        receiptFilePath: campaignReceiptPath(cmp1.id),
       }),
       { params: Promise.resolve({ id: cmp1.id }) }
     );
@@ -233,6 +246,7 @@ describe("Prepaid campaign budget & multi-creator distribution", () => {
         bankTransactionRef: "unique-ref-999",
         senderIban: VALID_SENDER_IBAN,
         senderName: "Bade Natural A.Ş.",
+        receiptFilePath: campaignReceiptPath(cmp2.id),
       }),
       { params: Promise.resolve({ id: cmp2.id }) }
     );

@@ -19,6 +19,11 @@ import { CreatorAvatar } from "@/components/CreatorAvatar";
 import { CreatorCard } from "@/components/CreatorCard";
 import { PlatformStatisticsSection } from "@/components/PlatformStatisticsSection";
 import {
+  CAMPAIGN_PACKS,
+  campaignPackHref,
+  campaignPackTotalTl,
+} from "@/lib/campaigns/campaignPacks";
+import {
   FEATURED_CITIES,
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
@@ -607,41 +612,40 @@ export default async function HomePage({
             </span>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-600">
+            {locale === "tr"
+              ? "Tek kanal işe yarar: örneğin 10 kişilik reklam paketi, kişi başı 3.000 TL ise marka 30.000 TL’yi bir kez şirket hesabına yatırır. Onaylanan her yayıncı kendi payını alır, kullanılmayan tutar iade edilir."
+              : "One payment rail is enough: for a 10-creator pack at 3,000 TL each, the brand deposits 30,000 TL once. Each approved creator is paid from that locked budget, and unused funds are refunded."}
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[
-              {
-                title:
+              ...CAMPAIGN_PACKS.map((pack) => ({
+                title: locale === "tr" ? pack.titleTr : pack.titleEn,
+                badge: locale === "tr" ? pack.badgeTr : pack.badgeEn,
+                budget: formatMinorUnits(
+                  campaignPackTotalTl(pack) * 100,
+                  "TRY",
+                  locale
+                ),
+                split:
                   locale === "tr"
-                    ? "3 Üreticili UGC Video Paketi"
-                    : "3-Creator UGC Video Pack",
-                badge: "UGC",
-                budget: "6.000 TL",
-                desc:
-                  locale === "tr"
-                    ? "3 farklı içerik üreticisinden reklam kullanım haklı dikey 9:16 ürün videosu."
-                    : "3 vertical 9:16 product videos from distinct creators with paid ads usage.",
-                href: `/${locale}/reklamveren/panel?preset=ugc-3&budgetTl=6000&funding=PREPAID&type=UGC`,
-              },
-              {
-                title:
-                  locale === "tr"
-                    ? "5 Influencer Lansman Dalgası"
-                    : "5-Creator Launch Wave",
-                badge: locale === "tr" ? "Çok Tercih Edilen" : "Popular",
-                budget: "15.000 TL",
-                desc:
-                  locale === "tr"
-                    ? "Tek bütçe havuzundan 5 üreticiye dağıtılan Reels & TikTok tanıtım kampanyası."
-                    : "Single prepaid budget distributed across 5 Reels & TikTok creators.",
-                href: `/${locale}/reklamveren/panel?preset=launch-5&budgetTl=15000&funding=PREPAID&type=PAID`,
-              },
+                    ? `Örnek dağılım: ${pack.creatorCount} kişi × ${formatMinorUnits(pack.perCreatorTl * 100, "TRY", locale)}`
+                    : `Example split: ${pack.creatorCount} creators × ${formatMinorUnits(pack.perCreatorTl * 100, "TRY", locale)}`,
+                desc: locale === "tr" ? pack.descTr : pack.descEn,
+                href: campaignPackHref(pack, locale),
+              })),
               {
                 title:
                   locale === "tr"
                     ? "Kendi Bütçeni Belirle"
                     : "Custom Campaign Budget",
                 badge: locale === "tr" ? "Esnek Bütçe" : "Flexible",
-                budget: locale === "tr" ? "500 TL+" : "500 TRY+",
+                budget: "500 TL+",
+                split:
+                  locale === "tr"
+                    ? "Kişi sayısı ve dağılım size ait"
+                    : "You choose the creator count and split",
                 desc:
                   locale === "tr"
                     ? "Bütçeni ve kampanya tipini kendin seç, gelen teklifler arasından özgürce onayla."
@@ -667,6 +671,9 @@ export default async function HomePage({
                   <h3 className="mt-2.5 text-base font-extrabold text-slate-900 group-hover:text-indigo-700">
                     {pack.title}
                   </h3>
+                  <p className="mt-1 text-xs font-bold text-slate-800">
+                    {pack.split}
+                  </p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
                     {pack.desc}
                   </p>

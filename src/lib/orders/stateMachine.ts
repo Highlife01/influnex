@@ -22,6 +22,7 @@ import {
   PLATFORM_COMMISSION_BPS,
 } from "../finance/commission";
 import { formatCommissionPercent } from "../finance/creatorCommission";
+import { isOwnedReceiptPath } from "../payments/receiptPath";
 
 interface TransitionRule {
   from: OrderStatus[];
@@ -347,44 +348,45 @@ export class OrderStateMachineEngine {
     }
 
     // Release previously claimed bank reference when rejecting payment evidence or cancelling an unpaid order.
-    if (
-      (req.targetStatus === "PAYMENT_PENDING" || req.targetStatus === "CANCELLED") &&
-      order.bankTransactionRef
-    ) {
-      const staleRef = order.bankTransactionRef.trim().toUpperCase();
-      if (this.usedBankTransactionRefs.get(staleRef) === order.id) {
-        this.usedBankTransactionRefs.delete(staleRef);
+    if (req.targetStatus === "PAYMENT_PENDING" || req.targetStatus === "CANCELLED") {
+      if (order.bankTransactionRef) {
+        const staleRef = order.bankTransactionRef.trim().toUpperCase();
+        if (this.usedBankTransactionRefs.get(staleRef) === order.id) {
+          this.usedBankTransactionRefs.delete(staleRef);
+        }
+        order.bankTransactionRef = undefined;
       }
-      order.bankTransactionRef = undefined;
+      order.receiptFilePath = undefined;
     }
 
     if (req.targetStatus === "PAYMENT_REVIEW") {
-      // Payment evidence is an uploaded receipt owned by this advertiser, a declared bank reference, or both.
+      // Advertiser payment evidence is both the uploaded receipt and the bank reference.
       const cleanReceipt = (req.receiptFilePath ?? "").trim();
-      const hasReceipt = Boolean(
-        cleanReceipt &&
-          cleanReceipt.startsWith(`influnex/private/receipts/${order.advertiserId}/`) &&
-          !cleanReceipt.includes("..") &&
-          !cleanReceipt.includes("\\") &&
-          !cleanReceipt.includes("//")
+      const hasReceipt = isOwnedReceiptPath(
+        cleanReceipt,
+        order.advertiserId,
+        order.id
       );
       const declaredRef = (req.bankTransactionRef ?? "").trim().toUpperCase();
-      if (!hasReceipt && declaredRef.length < 4) {
+      if (!hasReceipt) {
         throw new Error(
-          "[RECEIPT_REQUIRED] A private receipt file path or a bank transaction reference is required to submit payment for review."
+          "[RECEIPT_REQUIRED] A private receipt file owned by this advertiser and order is required to submit payment for review."
         );
       }
-      if (declaredRef.length >= 4) {
-        const existingOrderForRef = this.usedBankTransactionRefs.get(declaredRef);
-        if (existingOrderForRef && existingOrderForRef !== order.id) {
-          throw new Error(
-            `[DUPLICATE_BANK_TRANSFER_REF] Bank transaction reference "${declaredRef}" was already used for order ${existingOrderForRef}.`
-          );
-        }
-        this.usedBankTransactionRefs.set(declaredRef, order.id);
-        order.bankTransactionRef = declaredRef;
+      if (declaredRef.length < 4) {
+        throw new Error(
+          "[BANK_REF_REQUIRED] Bank transaction reference number is required to submit payment for review."
+        );
       }
-      if (hasReceipt) order.receiptFilePath = req.receiptFilePath;
+      const existingOrderForRef = this.usedBankTransactionRefs.get(declaredRef);
+      if (existingOrderForRef && existingOrderForRef !== order.id) {
+        throw new Error(
+          `[DUPLICATE_BANK_TRANSFER_REF] Bank transaction reference "${declaredRef}" was already used for order ${existingOrderForRef}.`
+        );
+      }
+      this.usedBankTransactionRefs.set(declaredRef, order.id);
+      order.bankTransactionRef = declaredRef;
+      order.receiptFilePath = cleanReceipt;
     }
 
     if (req.targetStatus === "PAID") {
@@ -395,6 +397,11 @@ export class OrderStateMachineEngine {
       if (normalizedRef.length < 4) {
         throw new Error(
           "[BANK_REF_REQUIRED] Bank transaction reference number is required for admin payment approval."
+        );
+      }
+      if (!order.receiptFilePath) {
+        throw new Error(
+          "[RECEIPT_REQUIRED] A stored receipt file is required before admin payment approval."
         );
       }
       const existingOrderForRef = this.usedBankTransactionRefs.get(normalizedRef);

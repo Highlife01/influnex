@@ -28,6 +28,7 @@ import {
 } from "@/lib/firebase/client";
 import { markAuthSessionHint } from "@/lib/client/authSessionHint";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { resolvePostAuthPath, withReturnPath } from "@/lib/auth/returnPath";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   normalizePhoneNumber,
@@ -43,6 +44,8 @@ interface GoogleRoleAuthProps {
   locale: string;
   mode: "login" | "register";
   initialRole: AccountRole;
+  /** Already validated advertiser panel link to reopen after sign-in. */
+  returnPath?: string | null;
 }
 
 const roleOptions: {
@@ -109,6 +112,7 @@ export function GoogleRoleAuth({
   locale,
   mode,
   initialRole,
+  returnPath = null,
 }: GoogleRoleAuthProps) {
   const router = useRouter();
   const [role, setRole] = useState<AccountRole>(initialRole);
@@ -199,7 +203,7 @@ export function GoogleRoleAuth({
         ).catch(() => undefined);
       }
 
-      router.replace(destination);
+      router.replace(resolvePostAuthPath(destination, returnPath, locale));
       router.refresh();
     } catch (error) {
       const errorCode =
@@ -290,10 +294,14 @@ export function GoogleRoleAuth({
           const payload = (await res.json()) as { dashboardPath?: string };
           await credential.user.getIdToken(true);
           router.replace(
-            payload.dashboardPath ||
-              (role === "CREATOR"
-                ? `/${locale}/yayinci/panel`
-                : `/${locale}/reklamveren/panel`)
+            resolvePostAuthPath(
+              payload.dashboardPath ||
+                (role === "CREATOR"
+                  ? `/${locale}/yayinci/panel`
+                  : `/${locale}/reklamveren/panel`),
+              returnPath,
+              locale
+            )
           );
           router.refresh();
           return;
@@ -309,9 +317,13 @@ export function GoogleRoleAuth({
             : role;
 
         router.replace(
-          effectiveRole === "CREATOR"
-            ? `/${locale}/yayinci/panel`
-            : `/${locale}/reklamveren/panel`
+          resolvePostAuthPath(
+            effectiveRole === "CREATOR"
+              ? `/${locale}/yayinci/panel`
+              : `/${locale}/reklamveren/panel`,
+            returnPath,
+            locale
+          )
         );
         router.refresh();
         return;
@@ -470,7 +482,7 @@ export function GoogleRoleAuth({
         panelRole === "CREATOR"
           ? `/${locale}/yayinci/panel`
           : `/${locale}/reklamveren/panel`;
-      router.replace(destination);
+      router.replace(resolvePostAuthPath(destination, returnPath, locale));
       router.refresh();
     } catch (error) {
       setErrorMessage(firebaseErrorMessage(error));
@@ -485,7 +497,7 @@ export function GoogleRoleAuth({
       <div className="mb-6 flex items-center justify-between gap-3">
         <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
           <Link
-            href={`/${locale}/kayit?role=${role}`}
+            href={withReturnPath(`/${locale}/kayit?role=${role}`, returnPath)}
             className={`rounded-lg px-4 py-2 transition ${
               mode === "register"
                 ? "bg-white text-slate-950 shadow-xs"
@@ -495,7 +507,7 @@ export function GoogleRoleAuth({
             Ücretsiz Kayıt Ol
           </Link>
           <Link
-            href={`/${locale}/giris`}
+            href={withReturnPath(`/${locale}/giris`, returnPath)}
             className={`rounded-lg px-4 py-2 transition ${
               mode === "login"
                 ? "bg-white text-slate-950 shadow-xs"

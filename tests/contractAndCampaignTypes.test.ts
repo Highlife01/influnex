@@ -180,6 +180,7 @@ vi.mock("@/lib/firebase/admin", async () => {
     },
   };
 
+  const receiptFiles = new Map<string, Buffer>();
   return {
     FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
     getInfluNexAdminServices: () => ({
@@ -188,6 +189,20 @@ vi.mock("@/lib/firebase/admin", async () => {
       },
       firestore,
     }),
+    getInfluNexAdminStorageBucket: () => ({
+      name: "influnex-test-bucket",
+      file: (objectPath: string) => ({
+        save: async (buffer: Buffer) => {
+          receiptFiles.set(objectPath, Buffer.from(buffer));
+        },
+        exists: async () => [receiptFiles.has(objectPath)],
+        download: async () => [receiptFiles.get(objectPath) || Buffer.alloc(0)],
+        getMetadata: async () => [{ contentType: "application/pdf" }],
+      }),
+    }),
+    seedReceiptFile: (objectPath: string) => {
+      receiptFiles.set(objectPath, Buffer.from("%PDF-1.4 test"));
+    },
   };
 });
 
@@ -207,7 +222,16 @@ import {
   allocateNextOrderCode,
   globalOrderEngine,
 } from "@/lib/orders/repository";
+import { getInfluNexAdminStorageBucket } from "@/lib/firebase/admin";
 import { resetApiRateLimitBuckets } from "@/lib/security/apiGuard";
+
+async function seedOrderReceipt(advertiserId: string, orderId: string, fileName: string) {
+  const path = `influnex/private/receipts/${advertiserId}/${orderId}/${fileName}`;
+  await getInfluNexAdminStorageBucket()
+    .file(path)
+    .save(Buffer.from("%PDF-1.4 test-receipt"));
+  return path;
+}
 
 function buildJsonRequest(
   url: string,
@@ -323,6 +347,11 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
     expect(collections.get("influnex_orders")?.has(createdOrder.id)).toBe(true);
 
     const transitionUrl = `https://www.influnex.com.tr/api/v1/orders/${createdOrder.id}`;
+    const receipt1 = await seedOrderReceipt(
+      "adv_brand_1",
+      createdOrder.id,
+      "dekont1.pdf"
+    );
 
     // 2. Advertiser submits bank receipt -> PAYMENT_REVIEW
     verifyIdTokenMock.mockResolvedValueOnce(advToken);
@@ -330,7 +359,8 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
       buildJsonRequest(transitionUrl, "POST", {
         targetStatus: "PAYMENT_REVIEW",
         reason: "Havale dekontu yüklendi.",
-        receiptFilePath: "influnex/private/receipts/adv_brand_1/dekont1.pdf",
+        receiptFilePath: receipt1,
+        bankTransactionRef: "FAST-998877",
       }),
       { params: Promise.resolve({ id: createdOrder.id }) }
     );
@@ -363,6 +393,11 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
       id: string;
       snapshot: { grossAmountMinorUnits: number };
     };
+    const receipt2 = await seedOrderReceipt(
+      "adv_brand_1",
+      order2.id,
+      "dekont2.pdf"
+    );
     verifyIdTokenMock.mockResolvedValueOnce(advToken);
     await transitionOrderRoute(
       buildJsonRequest(
@@ -371,7 +406,8 @@ describe("Draft-to-Live Order Workflow, Contract PDF & Campaign Types", () => {
         {
           targetStatus: "PAYMENT_REVIEW",
           reason: "2. sipariş dekontu.",
-          receiptFilePath: "influnex/private/receipts/adv_brand_1/dekont2.pdf",
+          receiptFilePath: receipt2,
+          bankTransactionRef: "FAST-998877",
         }
       ),
       { params: Promise.resolve({ id: order2.id }) }

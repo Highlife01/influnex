@@ -448,6 +448,8 @@ describe("v2 growth features, portfolio, reviews, alerts & social verification",
         fundingModel: "PREPAID",
         fundingStatus: "PAYMENT_REVIEW",
         fundingBankTransactionRef: "FAST-6000-REF1",
+        fundingReceiptFilePath:
+          "influnex/private/receipts/adv_1/cmp_prepaid_alert/dekont.pdf",
         budgetMinorUnits: 600_000,
         fundedAmountMinorUnits: 0,
         allocatedAmountMinorUnits: 0,

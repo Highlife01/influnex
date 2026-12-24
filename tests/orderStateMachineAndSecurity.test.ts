@@ -155,7 +155,8 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
       actorRole: "ADVERTISER",
       targetStatus: "PAYMENT_REVIEW",
       reason: "Havale dekontu yüklendi",
-      receiptFilePath: "influnex/private/receipts/adv_100/ord_1/dekont.pdf",
+      receiptFilePath: `influnex/private/receipts/adv_100/${order.id}/dekont.pdf`,
+      bankTransactionRef: "EFT-2026-9001",
     });
     expect(engine.getOrder(order.id)?.status).toBe("PAYMENT_REVIEW");
 
@@ -206,7 +207,8 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
       actorRole: "ADVERTISER",
       targetStatus: "PAYMENT_REVIEW",
       reason: "Dekont yüklendi",
-      receiptFilePath: "influnex/private/receipts/adv_100/ord_2/dekont.pdf",
+      receiptFilePath: `influnex/private/receipts/adv_100/${order2.id}/dekont.pdf`,
+      bankTransactionRef: "EFT-2026-9002",
     });
     expect(() =>
       engine.transition({
@@ -355,7 +357,8 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
       actorRole: "ADVERTISER",
       targetStatus: "PAYMENT_REVIEW",
       reason: "Dekont yüklendi",
-      receiptFilePath: "influnex/private/receipts/adv_1/ord_1/dekont.pdf",
+      receiptFilePath: `influnex/private/receipts/adv_1/${order.id}/dekont.pdf`,
+      bankTransactionRef: "REF-DISPUTE-01",
     });
     engine.transition({
       orderId: order.id,
@@ -575,7 +578,8 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
       actorRole: "ADVERTISER",
       targetStatus: "PAYMENT_REVIEW",
       reason: "Uploaded genuine payment receipt",
-      receiptFilePath: "influnex/private/receipts/adv_owner_1/test.pdf",
+      receiptFilePath: `influnex/private/receipts/adv_owner_1/${order.id}/test.pdf`,
+      bankTransactionRef: "EFT-OWNER-001",
     });
 
     verifyIdTokenMock.mockResolvedValueOnce({

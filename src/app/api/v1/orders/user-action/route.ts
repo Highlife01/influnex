@@ -10,6 +10,11 @@ import {
   patchOrderIfStatusUnchanged,
 } from "@/lib/orders/repository";
 import type { OrderRecord } from "@/lib/types/domain";
+import { isOwnedReceiptPath } from "@/lib/payments/receiptPath";
+import {
+  assertReceiptFileExists,
+  ReceiptStorageError,
+} from "@/lib/payments/receiptStorage";
 import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
@@ -26,6 +31,11 @@ const OrderUserActionSchema = z.discriminatedUnion("action", [
       .trim()
       .min(4, "Banka dekont / FAST referans numarası en az 4 karakter olmalıdır.")
       .max(120),
+    receiptFilePath: z
+      .string()
+      .trim()
+      .min(10, "Ödeme bildirimi için dekont dosyası yüklenmelidir.")
+      .max(400),
   }),
   z.object({
     action: z.literal("SUBMIT_CREATOR_DELIVERY"),
@@ -160,21 +170,51 @@ export async function POST(req: Request) {
         );
       }
 
+      const receiptPath = input.receiptFilePath.trim();
+      const advertiserId = String(orderData.advertiserId || "");
+      if (!isOwnedReceiptPath(receiptPath, advertiserId, targetSnap.id)) {
+        return NextResponse.json(
+          {
+            error:
+              "Ödeme bildirimi için bu siparişe ait dekont dosyası yüklenmelidir.",
+          },
+          { status: 400 }
+        );
+      }
+      try {
+        await assertReceiptFileExists(receiptPath);
+      } catch (error) {
+        if (error instanceof ReceiptStorageError) {
+          return NextResponse.json({ error: error.message }, { status: 503 });
+        }
+        return NextResponse.json(
+          {
+            error:
+              error instanceof Error
+                ? error.message
+                : "Yüklenen dekont dosyası bulunamadı.",
+          },
+          { status: 400 }
+        );
+      }
+
       if (engineOrder && currentStatus === "PAYMENT_PENDING") {
         await applyOrderTransition(engineOrder, {
           actorId: engineOrder.advertiserId,
           actorRole: "ADVERTISER",
           targetStatus: "PAYMENT_REVIEW",
-          reason: `Banka havalesi / FAST dekont referansı bildirildi: ${cleanRef}`,
+          reason: `Banka havalesi / FAST dekontu ve referans bildirildi: ${cleanRef}`,
           bankTransactionRef: cleanRef,
+          receiptFilePath: receiptPath,
         });
       } else {
-        // Hand-recorded entry, or a receipt-only review that still lacks a reference.
+        // Hand-recorded entry, or a review that still lacks a reference.
         await patchOrderIfStatusUnchanged(
           targetDocRef.id,
           currentStatus,
           {
             bankTransactionRef: cleanRef,
+            receiptFilePath: receiptPath,
             status: "PAYMENT_REVIEW",
             state: "PAYMENT_REVIEW",
             updatedAt: now,
@@ -200,6 +240,7 @@ export async function POST(req: Request) {
         ok: true,
         orderCode: input.orderCode,
         bankTransactionRef: cleanRef,
+        receiptFilePath: receiptPath,
         state: "PAYMENT_REVIEW",
         status: "PAYMENT_REVIEW",
       });
@@ -253,15 +294,15 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       orderCode: input.orderCode,
-      state: "PAID",
+      state: published.status,
       status: published.status,
     });
   } catch (error) {
     if (error instanceof OrderConflictError) {
       return conflict(error.message);
     }
-    if (error instanceof OrderPersistenceError) {
-      console.error("[ORDER_USER_ACTION_PERSIST_FAILED]", error.cause);
+    if (error instanceof OrderPersistenceError || error instanceof ReceiptStorageError) {
+      console.error("[ORDER_USER_ACTION_PERSIST_FAILED]", error);
       return NextResponse.json({ error: error.message }, { status: 503 });
     }
     // Engine guards describe a rejected step in a bracketed code.

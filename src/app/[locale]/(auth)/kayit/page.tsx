@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { GoogleRoleAuth } from "@/components/auth/GoogleRoleAuth";
+import { safeAdvertiserReturnPath } from "@/lib/auth/returnPath";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 
 export default async function RegisterPage({
@@ -7,7 +8,7 @@ export default async function RegisterPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ role?: string }>;
+  searchParams: Promise<{ role?: string; next?: string | string[] }>;
 }) {
   const [{ locale: rawLocale }, query] = await Promise.all([params, searchParams]);
   if (rawLocale !== "tr" && rawLocale !== "en") notFound();
@@ -18,6 +19,7 @@ export default async function RegisterPage({
         locale={normalizeLocale(rawLocale)}
         mode="register"
         initialRole={query.role === "CREATOR" ? "CREATOR" : "ADVERTISER"}
+        returnPath={safeAdvertiserReturnPath(query.next, rawLocale)}
       />
     </div>
   );

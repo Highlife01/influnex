@@ -29,7 +29,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://*.googletagmanager.com https://apis.google.com https://accounts.google.com",
+      // `next dev` evaluates its modules with eval(); without this no page hydrates locally.
+      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""} https://www.googletagmanager.com https://*.googletagmanager.com https://apis.google.com https://accounts.google.com`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://images.unsplash.com https://firebasestorage.googleapis.com https://storage.googleapis.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://i.ytimg.com https://img.youtube.com https://www.googletagmanager.com https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com/images/cleardot.gif",
       "media-src 'self' blob: https://firebasestorage.googleapis.com https://storage.googleapis.com",
@@ -197,7 +198,11 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            // Dev chunk names carry no hash, so caching them would keep serving old code.
+            value:
+              process.env.NODE_ENV === "development"
+                ? "no-store"
+                : "public, max-age=31536000, immutable",
           },
         ],
       },

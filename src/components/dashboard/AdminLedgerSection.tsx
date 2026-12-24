@@ -65,6 +65,7 @@ interface AdminLedgerSectionProps {
     extra?: Record<string, unknown>
   ) => Promise<void>;
   onOpenOrderContract?: (order: RealLedgerOrder) => Promise<void>;
+  onOpenPaymentReceipt?: (receiptFilePath: string) => Promise<void>;
 }
 
 export function AdminLedgerSection(props: AdminLedgerSectionProps) {
@@ -343,6 +344,22 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
                           Hakediş Ref: {ord.payoutTransactionRef}
                         </div>
                       ) : null}
+                      {ord.receiptFilePath && props.onOpenPaymentReceipt ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void props.onOpenPaymentReceipt?.(ord.receiptFilePath!)
+                          }
+                          className="mt-0.5 block text-[10px] font-bold text-indigo-700 underline"
+                        >
+                          Dekontu Aç
+                        </button>
+                      ) : ord.isWorkflowOrder &&
+                        (ord.rawStatus || ord.state) === "PAYMENT_REVIEW" ? (
+                        <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                          Dekont dosyası yok
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-3">
                       <span
@@ -424,7 +441,11 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
-                              disabled={isBusy}
+                              disabled={
+                                isBusy ||
+                                (Boolean(ord.isWorkflowOrder) &&
+                                  (!ord.bankTransactionRef || !ord.receiptFilePath))
+                              }
                               onClick={() =>
                                 props.onAdvanceOrderState(ord.orderCode)
                               }
@@ -489,7 +510,11 @@ export function AdminLedgerSection(props: AdminLedgerSectionProps) {
                             <button
                               type="button"
                               disabled={
-                                needsPayoutRef && payoutRef.trim().length < 4
+                                (needsPayoutRef && payoutRef.trim().length < 4) ||
+                                Boolean(
+                                  ord.creatorId &&
+                                    !props.creatorPayouts?.[ord.creatorId]
+                                )
                               }
                               onClick={() =>
                                 props.onAdvanceOrderState(

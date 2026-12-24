@@ -11,6 +11,7 @@ import {
   OrderConflictError,
   OrderPersistenceError,
 } from "@/lib/orders/repository";
+import { ReceiptStorageError } from "@/lib/payments/receiptStorage";
 import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
@@ -103,7 +104,7 @@ export async function POST(
     if (error instanceof OrderConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
-    if (error instanceof OrderPersistenceError) {
+    if (error instanceof OrderPersistenceError || error instanceof ReceiptStorageError) {
       return NextResponse.json({ error: error.message }, { status: 503 });
     }
     console.error("[CAMPAIGN_FUNDING_FAILED]", error);

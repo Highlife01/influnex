@@ -68,8 +68,8 @@ export default async function HowItWorksPage({
           ? "3. Güvenli Ödeme ve %85 Üretici Kazancı"
           : "3. Secure Payment & 85% Creator Payout",
         text: isTurkish
-          ? "İçerik onaylanıp #reklam/#işbirliği ile yayınlandığında tutarın %85'i yayıncıya aktarılır."
-          : "Once approved content goes live with required disclosures, 85% is released to the creator.",
+          ? "Marka paket fiyatını şirket hesabına havale eder, dekont ve banka referansını bildirir. Yönetici ödemeyi eşleştirince iş başlar; içerik onaylanıp yayınlanınca tutarın %85'i yayıncı IBAN'ına aktarılır. 10 kişilik, kişi başı 3.000 TL’lik paket gibi çoklu işlerde marka 30.000 TL’yi bir kez yatırır."
+          : "The brand transfers the listed price to the company account and submits the receipt plus bank reference. Work starts after admin matching; after approved publication, 85% is paid to the creator IBAN. For a 10-creator pack at 3,000 TL each, the brand deposits 30,000 TL once.",
       },
     ],
   });
@@ -140,8 +140,8 @@ export default async function HowItWorksPage({
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             {isTurkish
-              ? "İş birliği başladığında fiyat, teslim süresi ve içerik kapsamı netleşir. Ödeme güvenceye alınır; içerik hazırlanıp onaylandıktan sonra %85 kazanç içerik üreticisine aktarılır."
-              : "Price, timeline, and deliverables are agreed upfront. Funds are protected until content approval, then 85% payout is released to the creator."}
+              ? "Marka, yayıncının yazdığı paket fiyatını şirket hesabına havale eder; dekont dosyası ve banka referansı birlikte bildirilir. Yönetici banka hareketini eşleştirince tutar kilitlenir. İçerik onaylanıp yayınlandıktan sonra %85 yayıncının kayıtlı IBAN'ına ödenir. Çoklu paketlerde de aynı kanal kullanılır: 10 yayıncı × 3.000 TL örneğinde marka 30.000 TL’yi bir kez yatırır, her yayıncı kendi payını alır."
+              : "The brand transfers the creator's listed package price to the company account and submits both the receipt file and bank reference. After the admin matches the bank movement, funds are locked. After approved publication, 85% is paid to the creator's saved IBAN. Multi-creator packs use the same rail: in a 10 × 3,000 TL example the brand deposits 30,000 TL once and each creator is paid their share."}
           </p>
         </div>
       </div>

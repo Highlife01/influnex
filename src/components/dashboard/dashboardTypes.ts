@@ -68,6 +68,7 @@ export interface RealLedgerOrder {
   serviceTitle: string;
   grossTl: number;
   bankTransactionRef: string;
+  receiptFilePath?: string;
   payoutTransactionRef?: string;
   fundingSource?: OrderFundingSource;
   fundedFromCampaignCode?: string;
@@ -126,6 +127,7 @@ export interface RealCampaignItem {
   remainingTl?: number;
   refundedTl?: number;
   fundingBankTransactionRef?: string;
+  fundingReceiptFilePath?: string;
   fundingSenderIban?: string;
   fundingSenderName?: string;
   fundingRejectedReason?: string;
@@ -326,6 +328,7 @@ export function normalizeRemoteOrders(
         data.serviceTitle || data.snapshot?.serviceTitle || "Hizmet Paketi",
       grossTl,
       bankTransactionRef: data.bankTransactionRef || "",
+      receiptFilePath: data.receiptFilePath || undefined,
       payoutTransactionRef: data.payoutTransactionRef,
       fundingSource: data.fundingSource,
       fundedFromCampaignCode: data.fundedFromCampaignCode,
@@ -467,6 +470,9 @@ export function normalizeRemoteCampaigns(
             : {}),
         ...(data.fundingBankTransactionRef
           ? { fundingBankTransactionRef: data.fundingBankTransactionRef }
+          : {}),
+        ...(data.fundingReceiptFilePath
+          ? { fundingReceiptFilePath: data.fundingReceiptFilePath }
           : {}),
         ...(data.fundingSenderIban
           ? { fundingSenderIban: data.fundingSenderIban }

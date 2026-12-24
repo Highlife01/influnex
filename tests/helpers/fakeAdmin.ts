@@ -123,9 +123,60 @@ export const fakeAuth = {
   deleteUser: vi.fn(),
 };
 
+interface FakeStoredFile {
+  bytes: Buffer;
+  contentType: string;
+}
+
+const storedFiles = new Map<string, FakeStoredFile>();
+
+export const fakeStorageBucket = {
+  name: "influnex-test-bucket",
+  file(objectPath: string) {
+    return {
+      save: async (
+        buffer: Buffer,
+        options?: { metadata?: { contentType?: string }; contentType?: string }
+      ) => {
+        storedFiles.set(objectPath, {
+          bytes: Buffer.from(buffer),
+          contentType:
+            options?.contentType ||
+            options?.metadata?.contentType ||
+            "application/octet-stream",
+        });
+      },
+      exists: async () => [storedFiles.has(objectPath)] as [boolean],
+      download: async () => {
+        const stored = storedFiles.get(objectPath);
+        if (!stored) throw new Error("FILE_NOT_FOUND");
+        return [stored.bytes] as [Buffer];
+      },
+      getMetadata: async () => {
+        const stored = storedFiles.get(objectPath);
+        if (!stored) throw new Error("FILE_NOT_FOUND");
+        return [
+          { contentType: stored.contentType, size: stored.bytes.length },
+        ] as [{ contentType: string; size: number }];
+      },
+    };
+  },
+};
+
+export function seedReceiptFile(
+  objectPath: string,
+  contentType = "application/pdf"
+): void {
+  storedFiles.set(objectPath, {
+    bytes: Buffer.from("%PDF-1.4 test-receipt"),
+    contentType,
+  });
+}
+
 export function resetFakeAdmin(): void {
   collections.clear();
   failingCollections.clear();
+  storedFiles.clear();
   for (const mock of Object.values(fakeAuth)) mock.mockReset();
 }
 

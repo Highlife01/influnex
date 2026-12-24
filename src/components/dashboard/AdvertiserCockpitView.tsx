@@ -18,6 +18,10 @@ import {
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { BrandOffersPanel } from "./BrandOffersPanel";
 import { OrderCommunicationBox } from "./OrderCommunicationBox";
+import {
+  campaignUsageRights,
+  fixedProductShipping,
+} from "@/lib/campaigns/campaignTerms";
 import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
 import {
   CAMPAIGN_TYPES,
@@ -100,6 +104,8 @@ interface AdvertiserCockpitViewProps {
   setAdvCampaignType: (v: CampaignType) => void;
   advProductDetails: string;
   setAdvProductDetails: (v: string) => void;
+  advShipsProduct: boolean;
+  setAdvShipsProduct: (v: boolean) => void;
   advAffiliatePercent: number;
   setAdvAffiliatePercent: (v: number) => void;
   advAiResult: Record<string, unknown> | null;
@@ -112,7 +118,12 @@ interface AdvertiserCockpitViewProps {
   onClearSelectedService: () => void;
   onCreateDirectServiceOrder: (brandName: string) => Promise<void>;
   onAcceptProposalOrder: (proposal: RealProposalItem) => Promise<void>;
-  onSubmitOrderBankRef: (orderCode: string, bankRef: string) => Promise<void>;
+  onSubmitOrderBankRef: (
+    orderCode: string,
+    bankRef: string,
+    receiptFile: File
+  ) => Promise<void>;
+  onOpenPaymentReceipt: (receiptFilePath: string) => Promise<void>;
   onOrderTransition: (
     order: RealLedgerOrder,
     targetStatus: OrderStatus,
@@ -142,12 +153,18 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
   const [orderBrandInput, setOrderBrandInput] = useState(props.advBrandName);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [bankRefInputs, setBankRefInputs] = useState<Record<string, string>>({});
+  const [bankReceiptFiles, setBankReceiptFiles] = useState<Record<string, File | null>>(
+    {}
+  );
   const [bankRefBusyCode, setBankRefBusyCode] = useState("");
   const [revisionInputs, setRevisionInputs] = useState<Record<string, string>>({});
   const [disputeInputs, setDisputeInputs] = useState<Record<string, string>>({});
   const [actionBusyCode, setActionBusyCode] = useState("");
   const [cmpFundingInputs, setCmpFundingInputs] = useState<
-    Record<string, { ref: string; iban: string; senderName: string }>
+    Record<
+      string,
+      { ref: string; iban: string; senderName: string; file: File | null }
+    >
   >({});
   const [cmpBusyId, setCmpBusyId] = useState("");
   const [copiedIban, setCopiedIban] = useState(false);
@@ -167,11 +184,13 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
   async function handleBankRefForm(e: React.FormEvent, orderCode: string) {
     e.preventDefault();
     const refVal = (bankRefInputs[orderCode] || "").trim();
-    if (refVal.length < 4) return;
+    const receiptFile = bankReceiptFiles[orderCode];
+    if (refVal.length < 4 || !receiptFile) return;
     setBankRefBusyCode(orderCode);
     try {
-      await props.onSubmitOrderBankRef(orderCode, refVal);
+      await props.onSubmitOrderBankRef(orderCode, refVal, receiptFile);
       setBankRefInputs((prev) => ({ ...prev, [orderCode]: "" }));
+      setBankReceiptFiles((prev) => ({ ...prev, [orderCode]: null }));
     } finally {
       setBankRefBusyCode("");
     }
@@ -265,6 +284,7 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
     props.advPoolMaxSharePercent,
   ]);
 
+  const fixedShipping = fixedProductShipping(props.advCampaignType);
   const isCashCampaignType =
     props.advCampaignType !== "PRODUCT" &&
     props.advCampaignType !== "EXPERIENCE";
@@ -738,6 +758,30 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
             </select>
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-3">
+            <p className="font-bold text-slate-700">İlana yazılacak şartlar</p>
+            <p id="adv-usage-rights" className="mt-1 text-slate-600">
+              Kullanım hakkı:{" "}
+              {campaignUsageRights(props.advCampaignType, props.advPlatform)}
+            </p>
+            {fixedShipping === null ? (
+              <label className="mt-2 flex items-center gap-2 text-slate-700">
+                <input
+                  id="adv-ships-product"
+                  type="checkbox"
+                  checked={props.advShipsProduct}
+                  onChange={(e) => props.setAdvShipsProduct(e.target.checked)}
+                  className="size-4"
+                />
+                Yayıncılara ürün göndereceğim
+              </label>
+            ) : (
+              <p className="mt-1 text-slate-600">
+                Ürün gönderimi: {fixedShipping ? "Gerekli" : "Yok"}
+              </p>
+            )}
+          </div>
+
           <div>
             <label
               htmlFor="adv-desc"
@@ -783,7 +827,8 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
                     Bütçeni havale ile kilitle — vitrinde &ldquo;Bütçesi Garantili&rdquo;
                     rozetiyle öne çık, birden fazla yayıncıya bölüştür, artan tutar
-                    IBAN&apos;ına iade edilsin.
+                    IBAN&apos;ına iade edilsin. Örneğin 10 kişilik paket, kişi başı
+                    3.000 TL ise 30.000 TL tek seferde yatırılır.
                   </p>
                 </button>
                 <button
@@ -1118,6 +1163,7 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   ref: "",
                   iban: "",
                   senderName: props.advBrandName || cmp.brandName,
+                  file: null,
                 };
                 const busy = cmpBusyId === cmp.id;
 
@@ -1203,9 +1249,9 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                             {cmp.campaignCode || cmp.id}
                           </code>{" "}
                           yazarak <strong>{cmp.budgetTl.toLocaleString("tr-TR")} TL</strong>{" "}
-                          gönderdikten sonra dekont referansı ve iade durumlarında kullanılacak gönderici IBAN bilginizi girin:
+                          gönderdikten sonra dekont dosyasını, banka referansını ve iade için gönderici IBAN bilginizi girin:
                         </p>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <input
                             type="text"
                             placeholder="Dekont / FAST Ref No"
@@ -1242,15 +1288,32 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                             }
                             className="rounded-xl border border-slate-300 px-3 py-2"
                           />
+                          <input
+                            type="file"
+                            accept="application/pdf,image/jpeg,image/png"
+                            onChange={(e) =>
+                              setCmpFundingInputs((prev) => ({
+                                ...prev,
+                                [cmp.id]: {
+                                  ...inp,
+                                  file: e.target.files?.[0] || null,
+                                },
+                              }))
+                            }
+                            className="rounded-xl border border-slate-300 px-3 py-2 sm:col-span-2"
+                          />
                           <button
                             type="button"
-                            disabled={busy || inp.ref.trim().length < 4}
+                            disabled={
+                              busy || inp.ref.trim().length < 4 || !inp.file
+                            }
                             onClick={() =>
                               void runCampaignAction(cmp.id, {
                                 action: "SUBMIT_FUNDING_REF",
                                 bankTransactionRef: inp.ref.trim(),
                                 senderIban: inp.iban.trim(),
                                 senderName: inp.senderName.trim(),
+                                receiptFile: inp.file,
                               })
                             }
                             className="rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
@@ -1280,8 +1343,25 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
 
                     {isPrepaid && fStatus === "PAYMENT_REVIEW" ? (
                       <p className="mt-2.5 rounded-xl bg-cyan-50 px-3 py-2 font-semibold text-cyan-950">
-                        Bildirilen Referans: <code>{cmp.fundingBankTransactionRef}</code> —
+                        Bildirilen Referans: <code>{cmp.fundingBankTransactionRef}</code>
+                        {cmp.fundingReceiptFilePath ? " • Dekont yüklendi" : ""} —
                         Yönetici banka ekstresinden tutarı onayladığında kampanyanız vitrinde yayına açılacaktır.
+                        {cmp.fundingReceiptFilePath ? (
+                          <>
+                            {" "}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void props.onOpenPaymentReceipt(
+                                  cmp.fundingReceiptFilePath!
+                                )
+                              }
+                              className="font-bold text-indigo-800 underline"
+                            >
+                              Dekontu Aç
+                            </button>
+                          </>
+                        ) : null}
                       </p>
                     ) : null}
 
@@ -1685,31 +1765,52 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                   ord.fundingSource !== "CAMPAIGN_PREPAID_BUDGET" ? (
                     <form
                       onSubmit={(e) => void handleBankRefForm(e, ord.orderCode)}
-                      className="mt-3 flex flex-col gap-2 sm:flex-row"
+                      className="mt-3 flex flex-col gap-2"
                     >
-                      <input
-                        type="text"
-                        required
-                        minLength={4}
-                        value={bankRefInputs[ord.orderCode] || ""}
-                        onChange={(e) =>
-                          setBankRefInputs((prev) => ({
-                            ...prev,
-                            [ord.orderCode]: e.target.value,
-                          }))
-                        }
-                        placeholder="Havale / EFT / FAST Dekont veya Sorgu Numarası..."
-                        className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2"
-                      />
-                      <button
-                        type="submit"
-                        disabled={bankRefBusyCode === ord.orderCode}
-                        className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
-                      >
-                        {bankRefBusyCode === ord.orderCode
-                          ? "Kaydediliyor..."
-                          : "Ödeme Referansını Bildir"}
-                      </button>
+                      <p className="text-[11px] font-semibold text-slate-600">
+                        Şirket hesabına havale yaptıktan sonra banka işlem referansını ve dekont dosyasını birlikte gönderin. Yönetici ekstreden eşleştirmeden iş başlamaz.
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          required
+                          minLength={4}
+                          value={bankRefInputs[ord.orderCode] || ""}
+                          onChange={(e) =>
+                            setBankRefInputs((prev) => ({
+                              ...prev,
+                              [ord.orderCode]: e.target.value,
+                            }))
+                          }
+                          placeholder="Havale / EFT / FAST işlem referansı..."
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2"
+                        />
+                        <input
+                          type="file"
+                          required
+                          accept="application/pdf,image/jpeg,image/png"
+                          onChange={(e) =>
+                            setBankReceiptFiles((prev) => ({
+                              ...prev,
+                              [ord.orderCode]: e.target.files?.[0] || null,
+                            }))
+                          }
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2"
+                        />
+                        <button
+                          type="submit"
+                          disabled={
+                            bankRefBusyCode === ord.orderCode ||
+                            (bankRefInputs[ord.orderCode] || "").trim().length < 4 ||
+                            !bankReceiptFiles[ord.orderCode]
+                          }
+                          className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                          {bankRefBusyCode === ord.orderCode
+                            ? "Kaydediliyor..."
+                            : "Dekontu Bildir"}
+                        </button>
+                      </div>
                     </form>
                   ) : ord.fundingSource === "CAMPAIGN_PREPAID_BUDGET" ? (
                     <p className="mt-2 font-semibold text-emerald-700">
@@ -1724,6 +1825,20 @@ export function AdvertiserCockpitView(props: AdvertiserCockpitViewProps) {
                       <code className="font-bold text-slate-900">
                         {ord.bankTransactionRef}
                       </code>
+                      {ord.receiptFilePath ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void props.onOpenPaymentReceipt(ord.receiptFilePath!)
+                            }
+                            className="font-bold text-indigo-800 underline"
+                          >
+                            Dekontu Aç
+                          </button>
+                        </>
+                      ) : null}
                     </p>
                   ) : null}
 

@@ -148,10 +148,12 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
       !props.creatorProfile.avatarUrl.startsWith("data:image/svg+xml")
   );
   const hasActivePackage = props.creatorServices.length > 0;
+  const hasPayoutIban = Boolean(props.payoutInfo.iban?.trim());
   const hasPortfolioSample = portfolioList.length > 0;
   const completedChecksCount =
     (hasRealAvatar ? 1 : 0) +
     (hasActivePackage ? 1 : 0) +
+    (hasPayoutIban ? 1 : 0) +
     (hasPortfolioSample ? 1 : 0);
 
   function handleAddPortfolioDraft() {
@@ -472,6 +474,18 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             ) : null}
           </div>
 
+          {!hasActivePackage || !hasPayoutIban ? (
+            <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">
+              <strong className="font-bold">İş alabilmek için eksikler var:</strong>{" "}
+              {!hasActivePackage
+                ? "Markalar yalnızca sizin yazdığınız paket fiyatından sipariş verebilir; henüz aktif paket fiyatı yok. "
+                : ""}
+              {!hasPayoutIban
+                ? "İş tamamlanınca %85 hakediş, kaydettiğiniz IBAN'a ödenir. IBAN eklemeden ödeme kuyruğu kapanmaz."
+                : ""}
+            </div>
+          ) : null}
+
           {!props.creatorProfile.isPublished ? (
             <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950">
               <strong className="font-bold">Profiliniz henüz taslak durumunda:</strong>{" "}
@@ -484,7 +498,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
             <span className="font-bold text-slate-800">
-              Vitrin Önceliği ({completedChecksCount}/3)
+              Vitrin Önceliği ({completedChecksCount}/4)
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -506,6 +520,16 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               >
                 <CheckCircle2 size={12} />
                 Paket Fiyatı {hasActivePackage ? "✓" : "Eksik"}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${
+                  hasPayoutIban
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                <CheckCircle2 size={12} />
+                Hakediş IBAN {hasPayoutIban ? "✓" : "Eksik"}
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${

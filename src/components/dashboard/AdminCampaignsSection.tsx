@@ -29,6 +29,7 @@ interface AdminCampaignsSectionProps {
     campaignId: string,
     payload: Record<string, unknown>
   ) => Promise<void>;
+  onOpenPaymentReceipt?: (receiptFilePath: string) => Promise<void>;
   onAcceptProposalOrder?: (proposal: RealProposalItem) => Promise<void>;
 }
 
@@ -243,6 +244,23 @@ export function AdminCampaignsSection(props: AdminCampaignsSectionProps) {
                           {cmp.fundingSenderIban ? ` (${cmp.fundingSenderIban})` : ""}
                         </p>
                       ) : null}
+                      {cmp.fundingReceiptFilePath && props.onOpenPaymentReceipt ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void props.onOpenPaymentReceipt?.(
+                              cmp.fundingReceiptFilePath!
+                            )
+                          }
+                          className="text-[11px] font-bold text-indigo-700 underline"
+                        >
+                          Dekontu Aç
+                        </button>
+                      ) : fStatus === "PAYMENT_REVIEW" ? (
+                        <p className="font-semibold text-amber-700">
+                          Dekont dosyası yok; bütçe onaylanamaz.
+                        </p>
+                      ) : null}
 
                       {fStatus === "PAYMENT_REVIEW" ? (
                         <div className="space-y-2 border-t border-slate-100 pt-2">
@@ -257,7 +275,7 @@ export function AdminCampaignsSection(props: AdminCampaignsSectionProps) {
                             />
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy || !cmp.fundingReceiptFilePath}
                               onClick={() =>
                                 void runFunding(cmp.id, {
                                   action: "APPROVE_FUNDING",

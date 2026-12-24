@@ -2,6 +2,11 @@ import { evaluateBankTransferAmount } from "@/lib/finance/commission";
 import { validateTurkishIban } from "@/lib/finance/iban";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { isOwnedReceiptPath } from "@/lib/payments/receiptPath";
+import {
+  assertReceiptFileExists,
+  ReceiptStorageError,
+} from "@/lib/payments/receiptStorage";
 import {
   allocateNextCampaignCode,
   buildBankRefLockId,
@@ -24,6 +29,7 @@ export type CampaignFundingActionPayload =
       bankTransactionRef: string;
       senderIban: string;
       senderName: string;
+      receiptFilePath: string;
     }
   | { action: "SWITCH_TO_POSTPAID" }
   | { action: "UPGRADE_TO_PREPAID" }
@@ -186,6 +192,26 @@ export async function applyCampaignFundingAction(params: {
       );
     }
 
+    const receiptPath = input.receiptFilePath.trim();
+    const campaignOwnerId = String(preData.advertiserId || "");
+    if (!isOwnedReceiptPath(receiptPath, campaignOwnerId, params.campaignId)) {
+      throw new CampaignFundingValidationError(
+        "Kampanya bütçesi için bu kampanyaya ait dekont dosyası yüklenmelidir."
+      );
+    }
+    try {
+      await assertReceiptFileExists(receiptPath);
+    } catch (error) {
+      if (error instanceof ReceiptStorageError) {
+        throw new OrderPersistenceError(error);
+      }
+      throw new CampaignFundingValidationError(
+        error instanceof Error
+          ? error.message
+          : "Yüklenen dekont dosyası bulunamadı."
+      );
+    }
+
     const lockRef = db
       .collection("influnex_bankRefs")
       .doc(buildBankRefLockId(cleanRef));
@@ -231,6 +257,7 @@ export async function applyCampaignFundingAction(params: {
         ...cmp,
         fundingStatus: "PAYMENT_REVIEW",
         fundingBankTransactionRef: cleanRef,
+        fundingReceiptFilePath: receiptPath,
         fundingSenderIban: ibanCheck.iban,
         fundingSenderName: input.senderName.trim(),
         fundingRejectedReason: "",
@@ -260,6 +287,7 @@ export async function applyCampaignFundingAction(params: {
           senderIban: ibanCheck.iban,
           senderName: input.senderName.trim(),
           bankTransactionRef: cleanRef,
+          receiptFilePath: receiptPath,
           status: "PAYMENT_REVIEW",
           updatedAt: now,
         },
@@ -369,6 +397,11 @@ export async function applyCampaignFundingAction(params: {
       if (!cmp.fundingBankTransactionRef) {
         throw new CampaignFundingValidationError(
           "Banka işlem referansı olmadan kampanya bütçesi onaylanamaz."
+        );
+      }
+      if (!cmp.fundingReceiptFilePath) {
+        throw new CampaignFundingValidationError(
+          "Dekont dosyası olmadan kampanya bütçesi onaylanamaz."
         );
       }
 
@@ -490,6 +523,7 @@ export async function applyCampaignFundingAction(params: {
         fundingStatus: "PAYMENT_PENDING",
         status: "IN_REVIEW",
         fundingBankTransactionRef: "",
+        fundingReceiptFilePath: "",
         fundingRejectedReason: input.reason.trim(),
         updatedAt: now,
       };

@@ -296,6 +296,7 @@ describe("Security & Deep Audit Regression Guards", () => {
       targetStatus: "PAYMENT_REVIEW",
       reason: "Havale bildirimi",
       bankTransactionRef: "EFT-REUSE-001",
+      receiptFilePath: `influnex/private/receipts/adv_1/${order.id}/dekont.pdf`,
     });
     engine.transition({
       orderId: order.id,
@@ -314,6 +315,7 @@ describe("Security & Deep Audit Regression Guards", () => {
       targetStatus: "PAYMENT_REVIEW",
       reason: "Düzeltilmiş dekont",
       bankTransactionRef: "EFT-REUSE-001",
+      receiptFilePath: `influnex/private/receipts/adv_1/${order.id}/dekont.pdf`,
     });
     expect(resubmitted.status).toBe("PAYMENT_REVIEW");
 

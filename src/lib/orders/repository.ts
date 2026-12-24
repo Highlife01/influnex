@@ -1,6 +1,11 @@
 import { invalidateLiveStoreCache } from "@/lib/data/liveStore";
 import { getInfluNexAdminServices } from "@/lib/firebase/admin";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
+import { isOwnedReceiptPath } from "@/lib/payments/receiptPath";
+import {
+  assertReceiptFileExists,
+  ReceiptStorageError,
+} from "@/lib/payments/receiptStorage";
 import {
   OrderStateMachineEngine,
   type TransitionRequest,
@@ -749,6 +754,38 @@ export async function applyOrderTransition(
     throw new OrderConflictError(
       `[DUPLICATE_BANK_TRANSFER_REF] Banka işlem referansı "${refToClaim.trim().toUpperCase()}" başka bir siparişte kullanılmış.`
     );
+  }
+
+  if (request.targetStatus === "PAYMENT_REVIEW") {
+    const receiptPath = (request.receiptFilePath || "").trim();
+    if (!isOwnedReceiptPath(receiptPath, order.advertiserId, order.id)) {
+      throw new Error(
+        "[RECEIPT_REQUIRED] Ödeme bildirimi için bu siparişe ait dekont dosyası yüklenmelidir."
+      );
+    }
+    try {
+      await assertReceiptFileExists(receiptPath);
+    } catch (error) {
+      if (error instanceof ReceiptStorageError) {
+        throw new OrderPersistenceError(error);
+      }
+      throw error;
+    }
+  }
+
+  if (request.targetStatus === "PAYOUT_COMPLETED") {
+    const privateSnap = await getInfluNexAdminServices()
+      .firestore.collection("influnex_privateCreatorProfiles")
+      .doc(order.creatorId)
+      .get();
+    const iban = String(
+      (privateSnap.data() as { iban?: unknown } | undefined)?.iban || ""
+    ).trim();
+    if (!iban) {
+      throw new Error(
+        "[CREATOR_PAYOUT_IBAN_REQUIRED] Yayıncı hakediş IBAN'ını kaydetmeden ödeme tamamlanamaz."
+      );
+    }
   }
 
   const engine = new OrderStateMachineEngine();

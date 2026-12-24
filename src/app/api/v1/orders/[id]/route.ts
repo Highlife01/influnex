@@ -6,6 +6,7 @@ import {
   resolveOrderEventsMerged,
   resolveOrderWithSync,
 } from "@/lib/orders/repository";
+import { ReceiptStorageError } from "@/lib/payments/receiptStorage";
 import {
   recordApiMutationAudit,
   verifyApiMutationRequest,
@@ -117,8 +118,8 @@ export async function POST(
     if (err instanceof OrderConflictError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
-    if (err instanceof OrderPersistenceError) {
-      console.error("[ORDER_TRANSITION_PERSIST_FAILED]", err.cause);
+    if (err instanceof OrderPersistenceError || err instanceof ReceiptStorageError) {
+      console.error("[ORDER_TRANSITION_PERSIST_FAILED]", err);
       return NextResponse.json({ error: err.message }, { status: 503 });
     }
     const message =

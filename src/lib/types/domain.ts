@@ -300,6 +300,7 @@ export interface CampaignRecord {
   /** Unspent budget refunded back to advertiser's source IBAN */
   refundedAmountMinorUnits?: number;
   fundingBankTransactionRef?: string;
+  fundingReceiptFilePath?: string;
   fundingSenderIban?: string;
   fundingSenderName?: string;
   fundingRejectedReason?: string;

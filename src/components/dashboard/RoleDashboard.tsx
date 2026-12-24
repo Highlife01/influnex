@@ -53,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import { safeAdvertiserReturnPath, withReturnPath } from "@/lib/auth/returnPath";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
   clearAuthSessionHint,
@@ -63,6 +64,15 @@ import {
   normalizePhoneNumber,
   PHONE_VALIDATION_ERROR_TR,
 } from "@/lib/contact/phone";
+import {
+  campaignPackBrief,
+  campaignPackTotalTl,
+  findCampaignPack,
+} from "@/lib/campaigns/campaignPacks";
+import {
+  campaignUsageRights,
+  fixedProductShipping,
+} from "@/lib/campaigns/campaignTerms";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
 import { formatMinorUnits, sanitizeCsvCell } from "@/lib/finance/commission";
 import {
@@ -335,6 +345,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [payoutNotice, setPayoutNotice] = useState("");
   const [payoutError, setPayoutError] = useState("");
   const [advProductDetails, setAdvProductDetails] = useState<string>("");
+  const [advShipsProduct, setAdvShipsProduct] = useState<boolean>(true);
   const [advAffiliatePercent, setAdvAffiliatePercent] = useState<number>(12);
   const [advAiResult, setAdvAiResult] = useState<Record<string, unknown> | null>(
     null
@@ -363,6 +374,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     if (cmpParam) setSelectedCampaignId(cmpParam);
 
     const preset = sp.get("preset");
+    const pack = findCampaignPack(preset);
     const budgetParam = Number(sp.get("budgetTl") || 0);
     const fundingParam = sp.get("funding");
     const typeParam = sp.get("type") as CampaignType | null;
@@ -374,20 +386,14 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       if (Number.isFinite(budgetParam) && budgetParam >= 500 && budgetParam <= 5_000_000) {
         setAdvBudgetTl(Math.round(budgetParam));
       }
-      if (preset === "ugc-3") {
-        setAdvCampaignType("UGC");
+      if (pack) {
+        setAdvCampaignType(pack.campaignType);
         setAdvFundingModel("PREPAID");
-        setAdvBudgetTl(6000);
-        setAdvBriefDesc((prev) =>
-          prev || "3 farklı UGC üreticisinden reklam kullanım haklı dikey 9:16 ürün deneyim videosu."
-        );
-      } else if (preset === "launch-5") {
-        setAdvCampaignType("PAID");
-        setAdvFundingModel("PREPAID");
-        setAdvBudgetTl(15000);
-        setAdvBriefDesc((prev) =>
-          prev || "5 içerik üreticisi ile eş zamanlı Instagram Reels / TikTok ürün lansman dalgası."
-        );
+        setAdvPlatform(pack.platform);
+        if (pack.categorySlug) setAdvCategorySlug(pack.categorySlug);
+        setAdvShipsProduct(pack.shipsProduct !== false);
+        setAdvBudgetTl(campaignPackTotalTl(pack));
+        setAdvBriefDesc((prev) => prev || campaignPackBrief(pack));
       }
       if (!tabParam && role === "ADVERTISER") {
         setActiveTab("campaigns");
@@ -404,11 +410,19 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           website?: string;
           briefDesc?: string;
           budgetTl?: number;
+          search?: string;
         };
         if (parsedDraft.brandName) setAdvBrandName(parsedDraft.brandName);
         if (parsedDraft.website) setAdvWebsite(parsedDraft.website);
-        if (parsedDraft.briefDesc) setAdvBriefDesc(parsedDraft.briefDesc);
+        // A draft left from an earlier visit must not replace the pack just chosen;
+        // one saved on this same link is the brand's own edit and is kept.
+        const draftApplies =
+          !pack || parsedDraft.search === window.location.search;
+        if (parsedDraft.briefDesc && draftApplies) {
+          setAdvBriefDesc(parsedDraft.briefDesc);
+        }
         if (
+          draftApplies &&
           typeof parsedDraft.budgetTl === "number" &&
           parsedDraft.budgetTl >= 500
         ) {
@@ -1181,25 +1195,28 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
+  function savePendingAdvertiserDraft() {
+    try {
+      window.sessionStorage.setItem(
+        "influnex_pending_adv_draft",
+        JSON.stringify({
+          brandName: advBrandName,
+          website: advWebsite,
+          briefDesc: advBriefDesc,
+          budgetTl: advBudgetTl,
+          search: window.location.search,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
   async function handleQuickGoogleRoleLogin(targetRole: "ADVERTISER" | "CREATOR") {
     setAuthBusy(true);
     setAuthError("");
     try {
-      if (typeof window !== "undefined" && targetRole === "ADVERTISER") {
-        try {
-          window.sessionStorage.setItem(
-            "influnex_pending_adv_draft",
-            JSON.stringify({
-              brandName: advBrandName,
-              website: advWebsite,
-              briefDesc: advBriefDesc,
-              budgetTl: advBudgetTl,
-            })
-          );
-        } catch {
-          // ignore storage quota errors
-        }
-      }
+      if (targetRole === "ADVERTISER") savePendingAdvertiserDraft();
       const cred = await signInWithPopup(
         getInfluNexAuth(),
         getInfluNexGoogleProvider()
@@ -1939,6 +1956,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           );
           return;
         }
+        if (!targetOrder.receiptFilePath) {
+          pushLog(
+            `Hata: ${orderCode} için marka henüz dekont dosyası yüklemedi; ödeme onaylanamaz.`
+          );
+          return;
+        }
         const ok = await handleOrderWorkflowTransition(
           targetOrder,
           "PAID",
@@ -2329,8 +2352,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           minFollowers: advPlatform === "UGC" ? 0 : 2000,
           deliveryDeadline: delDeadline,
           applicationDeadline: appDeadline,
-          requiresProductSampleShipping: true,
-          usageRights: "30 gün organik marka kanalı ve dijital paylaşım hakkı",
+          requiresProductSampleShipping:
+            fixedProductShipping(advCampaignType) ?? advShipsProduct,
+          usageRights: campaignUsageRights(advCampaignType, advPlatform),
           brandRules:
             "Ticaret Bakanlığı #reklam veya #işbirliği etiketi zorunludur.",
         }),
@@ -2488,6 +2512,59 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
+  async function uploadPaymentReceiptFile(
+    file: File,
+    target: { orderId?: string; campaignId?: string }
+  ): Promise<string> {
+    if (!user) throw new Error("Oturum gerekli.");
+    const idToken = await user.getIdToken();
+    const form = new FormData();
+    form.set("file", file);
+    if (target.orderId) form.set("orderId", target.orderId);
+    if (target.campaignId) form.set("campaignId", target.campaignId);
+    const res = await fetch("/api/v1/payments/receipts", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${idToken}` },
+      body: form,
+    });
+    const payload = (await res.json().catch(() => ({}))) as {
+      receiptFilePath?: string;
+      error?: string;
+    };
+    if (!res.ok || !payload.receiptFilePath) {
+      throw new Error(payload.error || "Dekont yüklenemedi.");
+    }
+    return payload.receiptFilePath;
+  }
+
+  async function handleOpenPaymentReceipt(receiptFilePath: string) {
+    if (!user) return;
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(
+        `/api/v1/payments/receipts?path=${encodeURIComponent(receiptFilePath)}`,
+        { headers: { Authorization: `Bearer ${idToken}` } }
+      );
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => ({}))) as { error?: string };
+        setAdvStatusError(payload.error || "Dekont açılamadı.");
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
+      if (!win) {
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = "influnex-dekont";
+        link.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch {
+      setAdvStatusError("Dekont açılırken bağlantı hatası oluştu.");
+    }
+  }
+
   async function handleCampaignFundingAction(
     campaignId: string,
     actionPayload: Record<string, unknown>
@@ -2497,6 +2574,17 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setAdvStatusError("");
     try {
       const idToken = await user.getIdToken();
+      const payloadToSend = { ...actionPayload };
+      if (
+        payloadToSend.action === "SUBMIT_FUNDING_REF" &&
+        payloadToSend.receiptFile instanceof File
+      ) {
+        payloadToSend.receiptFilePath = await uploadPaymentReceiptFile(
+          payloadToSend.receiptFile,
+          { campaignId }
+        );
+        delete payloadToSend.receiptFile;
+      }
       const res = await fetch(
         `/api/v1/campaigns/${encodeURIComponent(campaignId)}/funding`,
         {
@@ -2505,7 +2593,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             Authorization: `Bearer ${idToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(actionPayload),
+          body: JSON.stringify(payloadToSend),
         }
       );
       const data = (await res.json().catch(() => ({}))) as {
@@ -2536,8 +2624,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 : "Kampanya bütçe durumu güncellendi.";
       setAdvStatusNotice(msg);
       if (verifiedAdmin) pushLog(msg);
-    } catch {
-      const netErr = "Kampanya bütçe işlemi sırasında bağlantı hatası oluştu.";
+    } catch (error) {
+      const netErr =
+        error instanceof Error &&
+        error.message &&
+        error.message !== "Failed to fetch"
+          ? error.message
+          : "Kampanya bütçe işlemi sırasında bağlantı hatası oluştu.";
       setAdvStatusError(netErr);
       if (verifiedAdmin) pushLog(`Hata: ${netErr}`);
     }
@@ -2672,43 +2765,60 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     }
   }
 
-  async function handleSubmitOrderBankRef(orderCode: string, bankRef: string) {
+  async function handleSubmitOrderBankRef(
+    orderCode: string,
+    bankRef: string,
+    receiptFile: File
+  ) {
     if (!user) return;
     setAdvStatusNotice("");
     setAdvStatusError("");
-    const idToken = await user.getIdToken();
-    const res = await fetch("/api/v1/orders/user-action", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        action: "SUBMIT_BANK_REF",
-        orderCode,
-        bankTransactionRef: bankRef,
-      }),
-    });
-    const payload = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      setAdvStatusError(payload.error || "Ödeme referansı kaydedilemedi.");
-      return;
+    try {
+      const order = ledgerOrders.find((o) => o.orderCode === orderCode);
+      const orderId = order?.id || orderCode;
+      const receiptFilePath = await uploadPaymentReceiptFile(receiptFile, {
+        orderId,
+      });
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/v1/orders/user-action", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "SUBMIT_BANK_REF",
+          orderCode,
+          bankTransactionRef: bankRef,
+          receiptFilePath,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setAdvStatusError(payload.error || "Ödeme bildirimi kaydedilemedi.");
+        return;
+      }
+      setLedgerOrders((prev) =>
+        prev.map((o) =>
+          o.orderCode === orderCode
+            ? {
+                ...o,
+                bankTransactionRef: bankRef,
+                receiptFilePath,
+                state: "PAYMENT_REVIEW",
+                rawStatus: "PAYMENT_REVIEW",
+              }
+            : o
+        )
+      );
+      setAdvStatusNotice(
+        `${orderCode} siparişi için dekont ve banka işlem referansı (${bankRef}) kaydedildi; yönetici kontrolüne iletildi.`
+      );
+    } catch (error) {
+      setAdvStatusError(
+        error instanceof Error ? error.message : "Ödeme bildirimi kaydedilemedi."
+      );
     }
-    setLedgerOrders((prev) =>
-      prev.map((o) =>
-        o.orderCode === orderCode
-          ? {
-              ...o,
-              bankTransactionRef: bankRef,
-              state: "PAYMENT_REVIEW",
-              rawStatus: "PAYMENT_REVIEW",
-            }
-          : o
-      )
-    );
-    setAdvStatusNotice(
-      `${orderCode} siparişi için banka işlem referansı (${bankRef}) kaydedildi; yönetici kontrolüne iletildi.`
-    );
   }
 
   async function handleSubmitCreatorProposal(e: React.FormEvent) {
@@ -3192,6 +3302,11 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
   if (role !== "ADMIN" && !user) {
     if (role === "ADVERTISER") {
+      // Rendered only after the client auth check, so `window` is available.
+      const returnPath = safeAdvertiserReturnPath(
+        `${window.location.pathname}${window.location.search}`,
+        locale
+      );
       return (
         <main className="mx-auto grid min-h-[75vh] max-w-2xl place-items-center px-4 py-10">
           <div className="w-full rounded-3xl border border-indigo-200 bg-white p-7 shadow-xl sm:p-9">
@@ -3288,13 +3403,18 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               </button>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                 <Link
-                  href={`/${locale}/giris`}
+                  href={withReturnPath(`/${locale}/giris`, returnPath)}
+                  onClick={savePendingAdvertiserDraft}
                   className="font-bold text-slate-600 hover:text-indigo-700"
                 >
                   E-posta / Şifre ile Giriş Yap →
                 </Link>
                 <Link
-                  href={`/${locale}/kayit?role=ADVERTISER`}
+                  href={withReturnPath(
+                    `/${locale}/kayit?role=ADVERTISER`,
+                    returnPath
+                  )}
+                  onClick={savePendingAdvertiserDraft}
                   className="font-bold text-indigo-700 hover:underline"
                 >
                   Ücretsiz Marka Hesabı Aç
@@ -4440,6 +4560,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                       await handleOrderWorkflowTransition(...args);
                     }}
                     onOpenOrderContract={handleOpenOrderContract}
+                    onOpenPaymentReceipt={handleOpenPaymentReceipt}
                   />
                 )}
 
@@ -4464,6 +4585,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     onToggleCampaignStatus={handleToggleCampaignStatus}
                     onDeleteCampaign={handleDeleteCampaign}
                     onCampaignFundingAction={handleCampaignFundingAction}
+                    onOpenPaymentReceipt={handleOpenPaymentReceipt}
                     onAcceptProposalOrder={handleAcceptProposalOrder}
                   />
                 )}
@@ -4729,6 +4851,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 setAdvCampaignType={setAdvCampaignType}
                 advProductDetails={advProductDetails}
                 setAdvProductDetails={setAdvProductDetails}
+            advShipsProduct={advShipsProduct}
+            setAdvShipsProduct={setAdvShipsProduct}
                 advAffiliatePercent={advAffiliatePercent}
                 setAdvAffiliatePercent={setAdvAffiliatePercent}
                 advAiResult={advAiResult}
@@ -4742,6 +4866,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 onCreateDirectServiceOrder={handleCreateDirectServiceOrder}
                 onAcceptProposalOrder={handleAcceptProposalOrder}
                 onSubmitOrderBankRef={handleSubmitOrderBankRef}
+                onOpenPaymentReceipt={handleOpenPaymentReceipt}
                 onOrderTransition={async (...args) => { await handleOrderWorkflowTransition(...args); }}
                 onOpenOrderContract={handleOpenOrderContract}
               />

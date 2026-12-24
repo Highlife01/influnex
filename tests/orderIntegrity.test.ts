@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/firebase/admin", async () => {
-  const { fakeAuth, fakeFirestore } = await import("./helpers/fakeAdmin");
+  const { fakeAuth, fakeFirestore, fakeStorageBucket } = await import(
+    "./helpers/fakeAdmin"
+  );
   return {
     FirebaseAdminConfigurationError: class FirebaseAdminConfigurationError extends Error {},
     getInfluNexAdminServices: () => ({ auth: fakeAuth, firestore: fakeFirestore }),
+    getInfluNexAdminStorageBucket: () => fakeStorageBucket,
   };
 });
 
@@ -28,6 +31,7 @@ import {
   readDoc,
   resetFakeAdmin,
   seedDoc,
+  seedReceiptFile,
   signInAs,
 } from "./helpers/fakeAdmin";
 
@@ -79,6 +83,12 @@ async function placedOrder(): Promise<OrderRecord> {
 
 function userAction(body: Record<string, unknown>) {
   return orderUserAction(jsonRequest("/api/v1/orders/user-action", body));
+}
+
+function receiptPathFor(order: OrderRecord): string {
+  const path = `influnex/private/receipts/${order.advertiserId}/${order.id}/dekont.pdf`;
+  seedReceiptFile(path);
+  return path;
 }
 
 function adminAction(body: Record<string, unknown>) {
@@ -238,6 +248,7 @@ describe("Order integrity", () => {
         action: "SUBMIT_BANK_REF",
         orderCode: order.orderCode,
         bankTransactionRef: "fast-123",
+        receiptFilePath: receiptPathFor(order),
       });
       expect(declared.status).toBe(200);
       expect(readDoc("influnex_orders", order.id)).toMatchObject({
@@ -255,6 +266,7 @@ describe("Order integrity", () => {
         action: "SUBMIT_BANK_REF",
         orderCode: order.id,
         bankTransactionRef: "FAST-456",
+        receiptFilePath: receiptPathFor(order),
       });
       expect(repeated.status).toBe(409);
 
@@ -264,6 +276,7 @@ describe("Order integrity", () => {
         action: "SUBMIT_BANK_REF",
         orderCode: second.id,
         bankTransactionRef: "FAST-123",
+        receiptFilePath: receiptPathFor(second),
       });
       expect(reused.status).toBe(409);
 
@@ -277,6 +290,7 @@ describe("Order integrity", () => {
         action: "SUBMIT_BANK_REF",
         orderCode: second.id,
         bankTransactionRef: "FAST-789",
+        receiptFilePath: receiptPathFor(second),
       });
       expect(rewind.status).toBe(409);
       expect(readDoc("influnex_orders", second.id)?.status).toBe("PAYOUT_COMPLETED");
@@ -321,6 +335,7 @@ describe("Order integrity", () => {
           targetStatus: "PAYMENT_REVIEW",
           reason: "Dekont bildirildi",
           bankTransactionRef: "REF-STALE",
+          receiptFilePath: receiptPathFor(staleCopy),
         })
       ).rejects.toBeInstanceOf(OrderConflictError);
       expect(readDoc("influnex_orders", staleCopy.id)?.status).toBe("CANCELLED");
@@ -384,6 +399,7 @@ describe("Order integrity", () => {
         targetStatus: "PAYMENT_REVIEW",
         reason: "Referans bildirildi",
         bankTransactionRef: "eft-1",
+        receiptFilePath: `influnex/private/receipts/adv_1/${order.id}/dekont.pdf`,
       });
       engine.transition({
         orderId: order.id,
