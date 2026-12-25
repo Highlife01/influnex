@@ -11,7 +11,6 @@ import {
   signInWithPopup,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -23,9 +22,8 @@ import {
 } from "lucide-react";
 import {
   getInfluNexAuth,
-  getInfluNexFirestore,
   getInfluNexGoogleProvider,
-} from "@/lib/firebase/client";
+} from "@/lib/firebase/authClient";
 import { markAuthSessionHint } from "@/lib/client/authSessionHint";
 import { INFLUNEX_TENANT_ID } from "@/lib/firebase/isolation";
 import { resolvePostAuthPath, withReturnPath } from "@/lib/auth/returnPath";
@@ -35,8 +33,19 @@ import {
   PHONE_VALIDATION_ERROR_TR,
 } from "@/lib/contact/phone";
 import type { UserRole } from "@/lib/types/domain";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
-import { UserRegistrationSchema } from "@/lib/validators/schemas";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
+
+async function loadFirestoreFallback() {
+  const [{ doc, getDoc, setDoc }, { getInfluNexFirestore }] =
+    await Promise.all([
+      import("firebase/firestore"),
+      import("@/lib/firebase/client"),
+    ]);
+  return { doc, getDoc, setDoc, db: getInfluNexFirestore() };
+}
 
 type AccountRole = Extract<UserRole, "ADVERTISER" | "CREATOR">;
 
@@ -182,7 +191,7 @@ export function GoogleRoleAuth({
         await credential.user.getIdToken(true);
       } else if (!isSuperAdmin) {
         // Fallback: guarantee influnex_users doc exists even if server sync hiccups
-        const db = getInfluNexFirestore();
+        const { doc, setDoc, db } = await loadFirestoreFallback();
         const now = new Date().toISOString();
         await setDoc(
           doc(db, "influnex_users", credential.user.uid),
@@ -271,7 +280,6 @@ export function GoogleRoleAuth({
     setBusy(true);
     try {
       const auth = getInfluNexAuth();
-      const db = getInfluNexFirestore();
 
       if (mode === "login") {
         const credential = await signInWithEmailAndPassword(
@@ -307,6 +315,7 @@ export function GoogleRoleAuth({
           return;
         }
 
+        const { doc, getDoc, db } = await loadFirestoreFallback();
         const userSnap = await getDoc(
           doc(db, "influnex_users", credential.user.uid)
         ).catch(() => null);
@@ -329,6 +338,9 @@ export function GoogleRoleAuth({
         return;
       }
 
+      const { UserRegistrationSchema } = await import(
+        "@/lib/validators/schemas"
+      );
       const parsed = UserRegistrationSchema.safeParse({
         email: normalizedEmail,
         displayName,
@@ -391,6 +403,7 @@ export function GoogleRoleAuth({
       await credential.user.getIdToken(true).catch(() => undefined);
 
       const now = new Date().toISOString();
+      const { doc, getDoc, setDoc, db } = await loadFirestoreFallback();
       const userRef = doc(db, "influnex_users", credential.user.uid);
       const existingUser = await getDoc(userRef).catch(() => null);
       const storedRole = existingUser?.data()?.role;

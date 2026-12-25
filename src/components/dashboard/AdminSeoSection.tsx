@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { INITIAL_CITIES, TURKIYE_REGIONS } from "@/lib/data/catalog";
+import {
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+  TURKIYE_REGIONS,
+} from "@/lib/data/catalogOptions";
 
 interface AdminSeoSectionProps {
   locale: string;

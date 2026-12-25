@@ -13,6 +13,11 @@ vi.mock("@/lib/firebase/admin", () => ({
 }));
 
 import nextConfig from "../next.config";
+import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS,
+  INITIAL_CITY_OPTIONS,
+} from "@/lib/data/catalogOptions";
 import {
   getLiveOpenCampaigns,
   invalidateLiveStoreCache,
@@ -130,5 +135,47 @@ describe("Performance & Caching Optimizations", () => {
     const refreshed = await getLiveOpenCampaigns();
     expect(refreshed).toHaveLength(2);
     expect(refreshed[0]?.id).toBe("cmp_2");
+  });
+
+  it("keeps catalogOptions in parity with catalog and defers Firestore/Zod on auth UI", () => {
+    expect(INITIAL_CATEGORIES).toHaveLength(INITIAL_CATEGORY_OPTIONS.length);
+    expect(INITIAL_CITIES).toHaveLength(INITIAL_CITY_OPTIONS.length);
+    for (let i = 0; i < INITIAL_CATEGORIES.length; i += 1) {
+      expect(INITIAL_CATEGORIES[i]!.id).toBe(INITIAL_CATEGORY_OPTIONS[i]!.id);
+      expect(INITIAL_CATEGORIES[i]!.slugTr).toBe(
+        INITIAL_CATEGORY_OPTIONS[i]!.slugTr
+      );
+      expect(INITIAL_CATEGORIES[i]!.seoDescriptionTr.length).toBeGreaterThan(10);
+    }
+    for (let i = 0; i < INITIAL_CITIES.length; i += 1) {
+      expect(INITIAL_CITIES[i]!.slug).toBe(INITIAL_CITY_OPTIONS[i]!.slug);
+      expect(INITIAL_CITIES[i]!.plateCode).toBe(
+        INITIAL_CITY_OPTIONS[i]!.plateCode
+      );
+    }
+
+    const authContent = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/auth/GoogleRoleAuth.tsx"),
+      "utf8"
+    );
+    const source = ts.createSourceFile(
+      "src/components/auth/GoogleRoleAuth.tsx",
+      authContent,
+      ts.ScriptTarget.Latest,
+      true
+    );
+    const forbiddenStaticRuntimeSpecs = new Set([
+      "firebase/firestore",
+      "@/lib/firebase/client",
+      "@/lib/data/catalog",
+      "@/lib/validators/schemas",
+    ]);
+    for (const stmt of source.statements) {
+      if (!ts.isImportDeclaration(stmt)) continue;
+      const spec = (stmt.moduleSpecifier as ts.StringLiteral).text;
+      if (forbiddenStaticRuntimeSpecs.has(spec)) {
+        expect(stmt.importClause?.isTypeOnly).toBe(true);
+      }
+    }
   });
 });

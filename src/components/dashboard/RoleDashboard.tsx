@@ -73,7 +73,10 @@ import {
   campaignUsageRights,
   fixedProductShipping,
 } from "@/lib/campaigns/campaignTerms";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import { formatMinorUnits, sanitizeCsvCell } from "@/lib/finance/commission";
 import {
   isIncompleteThousandsDraft,
@@ -992,19 +995,34 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
 
       try {
         const idToken = await activeUser.getIdToken();
-        const bankRes = await fetch("/api/v1/payments/bank-details", {
-          headers: { Authorization: `Bearer ${idToken}` },
-        }).catch(() => null);
+        const authHeaders = { Authorization: `Bearer ${idToken}` };
+        const [bankRes, prpRes, mineRes, creatorsRes, payRes] =
+          await Promise.all([
+            fetch("/api/v1/payments/bank-details", {
+              headers: authHeaders,
+            }).catch(() => null),
+            fetch("/api/v1/proposals", {
+              headers: authHeaders,
+            }).catch(() => null),
+            role === "ADVERTISER"
+              ? fetch("/api/v1/campaigns?mine=true", {
+                  headers: authHeaders,
+                }).catch(() => null)
+              : Promise.resolve(null),
+            role === "ADVERTISER"
+              ? fetch("/api/v1/creators").catch(() => null)
+              : Promise.resolve(null),
+            role === "CREATOR"
+              ? fetch("/api/v1/creators/payout-info", {
+                  headers: authHeaders,
+                }).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+
         if (bankRes?.ok) {
           setBankDetails((await bankRes.json()) as BankTransferDetailsInfo);
         }
         if (role === "ADVERTISER") {
-          const [mineRes, creatorsRes] = await Promise.all([
-            fetch("/api/v1/campaigns?mine=true", {
-              headers: { Authorization: `Bearer ${idToken}` },
-            }).catch(() => null),
-            fetch("/api/v1/creators").catch(() => null),
-          ]);
           if (mineRes?.ok) {
             const mineData = (await mineRes.json()) as {
               items?: Partial<RealCampaignItem>[];
@@ -1022,9 +1040,6 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             }
           }
         } else if (role === "CREATOR") {
-          const payRes = await fetch("/api/v1/creators/payout-info", {
-            headers: { Authorization: `Bearer ${idToken}` },
-          }).catch(() => null);
           if (payRes?.ok) {
             const payData = (await payRes.json()) as CreatorPayoutSummary;
             setCreatorPayoutInfo({
@@ -1041,10 +1056,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             });
           }
         }
-        const prpRes = await fetch("/api/v1/proposals", {
-          headers: { Authorization: `Bearer ${idToken}` },
-        });
-        if (prpRes.ok) {
+        if (prpRes?.ok) {
           const prpData = (await prpRes.json()) as {
             items?: Record<string, unknown>[];
           };

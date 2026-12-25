@@ -718,10 +718,13 @@ function filterAndSortCreators(
  * this a newly added package would not show on cards and listings.
  */
 async function withLivePackageStartingPrices(
-  creators: PublicCreatorProfile[]
+  creators: PublicCreatorProfile[],
+  preloadedServiceDocs?: Record<string, unknown>[] | null
 ): Promise<PublicCreatorProfile[]> {
   const rawDocs =
-    await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
+    preloadedServiceDocs !== undefined
+      ? preloadedServiceDocs
+      : await fetchFirestoreDocs<Record<string, unknown>>("influnex_services");
   if (!rawDocs) return creators;
 
   const cheapestByCreatorId = new Map<string, number>();
@@ -779,16 +782,20 @@ async function getAuthenticCreators(): Promise<PublicCreatorProfile[] | null> {
   if (cachedAuthenticCreators && cachedAuthenticCreators.expiresAt > now) {
     return cachedAuthenticCreators.items;
   }
-  const rawDocs = await fetchFirestoreDocs<Record<string, unknown>>(
-    "influnex_publicCreatorProfiles"
-  );
+  const [rawDocs, rawServiceDocs] = await Promise.all([
+    fetchFirestoreDocs<Record<string, unknown>>(
+      "influnex_publicCreatorProfiles"
+    ),
+    fetchFirestoreDocs<Record<string, unknown>>("influnex_services"),
+  ]);
   if (!rawDocs) return null;
   const items = await withLivePackageStartingPrices(
     rawDocs
       .map((raw) => normalizeCreatorRecord(raw))
       .filter((creator): creator is PublicCreatorProfile => {
         return creator !== null && !creator.id.startsWith("cr_gen_");
-      })
+      }),
+    rawServiceDocs
   );
   cachedAuthenticCreators = {
     expiresAt: Date.now() + LIVE_CACHE_TTL_MS,

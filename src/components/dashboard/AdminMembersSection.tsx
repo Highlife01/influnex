@@ -13,7 +13,10 @@ import {
 } from "lucide-react";
 import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import { sanitizeCsvCell } from "@/lib/finance/commission";
 import type {
   AdvertiserProfileSummary,

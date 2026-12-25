@@ -16,7 +16,10 @@ import {
   Upload,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import { PortfolioVideoCard } from "@/components/PortfolioVideoCard";
 import { TlAmountInput } from "@/components/TlAmountInput";
 import { formatMinorUnits } from "@/lib/finance/commission";

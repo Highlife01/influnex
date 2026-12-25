@@ -1,7 +1,7 @@
 import {
-  INITIAL_CATEGORIES,
-  INITIAL_CITIES,
-} from "@/lib/data/catalog";
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import { calculateCommissionBreakdown } from "@/lib/finance/commission";
 import {
   CAMPAIGN_TYPES,

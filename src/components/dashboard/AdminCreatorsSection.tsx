@@ -5,7 +5,10 @@ import Link from "next/link";
 import { ExternalLink, Mail, Percent, Phone, Tags } from "lucide-react";
 import { InlineDeleteConfirmButton } from "./InlineDeleteConfirmButton";
 import { buildTelHref, formatPhoneDisplay } from "@/lib/contact/phone";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import { sanitizeSocialUrl } from "@/lib/social/creatorSocialLinks";
 import {
   buildInviteGmailUrl,

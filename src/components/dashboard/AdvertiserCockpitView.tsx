@@ -22,7 +22,7 @@ import {
   campaignUsageRights,
   fixedProductShipping,
 } from "@/lib/campaigns/campaignTerms";
-import { INITIAL_CATEGORIES } from "@/lib/data/catalog";
+import { INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES } from "@/lib/data/catalogOptions";
 import {
   CAMPAIGN_TYPES,
   CAMPAIGN_TYPE_LABELS,

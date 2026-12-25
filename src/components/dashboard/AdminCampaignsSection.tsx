@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { TlAmountInput } from "@/components/TlAmountInput";
-import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
+import {
+  INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
+  INITIAL_CITY_OPTIONS as INITIAL_CITIES,
+} from "@/lib/data/catalogOptions";
 import type { RealCampaignItem, RealProposalItem } from "./dashboardTypes";
 
 interface AdminCampaignsSectionProps {
