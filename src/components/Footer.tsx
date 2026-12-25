@@ -209,10 +209,17 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
-          <p>
-            © 2026 InfluNex — {COMPANY_INFO.displayTitle}{" "}
-            {locale === "tr" ? "kuruluşudur. Tüm hakları saklıdır." : "All rights reserved."}
-          </p>
+          <div className="space-y-1">
+            <p>
+              © 2026 InfluNex — {COMPANY_INFO.displayTitle}{" "}
+              {locale === "tr" ? "kuruluşudur. Tüm hakları saklıdır." : "All rights reserved."}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {locale === "tr"
+                ? `Web tasarım ${COMPANY_INFO.webDesignBy} tarafından yapılmıştır.`
+                : `Web design by ${COMPANY_INFO.webDesignBy}.`}
+            </p>
+          </div>
           <div className="flex flex-wrap gap-4">
             <Link
               href={localizedPath(locale, "about")}

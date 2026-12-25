@@ -248,6 +248,11 @@ export default async function AboutPage({
             </span>
           </span>
         </div>
+        <p className="mt-4 text-xs text-slate-500">
+          {isTurkish
+            ? `Web tasarım ${COMPANY_INFO.webDesignBy} tarafından yapılmıştır.`
+            : `Web design by ${COMPANY_INFO.webDesignBy}.`}
+        </p>
       </section>
 
       <section className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-6">

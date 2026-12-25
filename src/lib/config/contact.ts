@@ -25,4 +25,5 @@ export const COMPANY_INFO = {
   city: "Adana",
   addressTr: "Yıldırım Beyazıt Mah. Kozan Blv. 701 31 Sarıçam / Adana",
   country: "TR",
+  webDesignBy: "Safir Suiye",
 } as const;
