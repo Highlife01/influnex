@@ -181,6 +181,7 @@ export class OrderStateMachineEngine {
     usageRights: string;
     paidAdsReuseAllowed: boolean;
     acceptedTermsVersion: string;
+    attribution?: OrderRecord["attribution"];
   }): OrderRecord {
     if (input.advertiserId === input.creatorId) {
       throw new Error("[SELF_ORDER_BLOCKED] Users cannot place orders on their own services.");
@@ -213,6 +214,7 @@ export class OrderStateMachineEngine {
       campaignId: input.campaignId,
       proposalId: input.proposalId,
       ...(input.brandOfferId ? { brandOfferId: input.brandOfferId } : {}),
+      ...(input.attribution ? { attribution: input.attribution } : {}),
       advertiserId: input.advertiserId,
       advertiserBrandName: input.advertiserBrandName,
       creatorId: input.creatorId,

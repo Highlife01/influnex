@@ -31,6 +31,37 @@ export const SupportedPlatformSchema = z.enum([
   "UGC",
 ]);
 
+const UtmTokenSchema = z.string().trim().min(1).max(120);
+
+export const UtmAttributionDataSchema = z
+  .object({
+    utmSource: UtmTokenSchema.optional(),
+    utmMedium: UtmTokenSchema.optional(),
+    utmCampaign: UtmTokenSchema.optional(),
+    utmContent: UtmTokenSchema.optional(),
+    utmTerm: UtmTokenSchema.optional(),
+    landingPath: z.string().trim().max(300).optional(),
+    referrerHost: z.string().trim().max(180).optional(),
+    capturedAt: z
+      .string()
+      .trim()
+      .max(64)
+      .optional()
+      .transform((val) => val || new Date().toISOString()),
+  })
+  .refine(
+    (d) =>
+      Boolean(
+        d.utmSource ||
+          d.utmMedium ||
+          d.utmCampaign ||
+          d.utmContent ||
+          d.utmTerm ||
+          d.referrerHost
+      ),
+    { message: "At least one UTM or referrer field is required." }
+  );
+
 /** These links are rendered as clickable anchors, so only real web addresses are accepted. */
 export const HttpsUrlSchema = z
   .string()
@@ -98,6 +129,7 @@ export const CampaignCreateInputSchema = z.object({
   productDetails: z.string().trim().max(500).optional(),
   affiliateCommissionPercent: z.number().min(1).max(60).optional(),
   firmanexCompanyId: z.string().max(120).optional(),
+  attribution: UtmAttributionDataSchema.optional(),
 });
 
 export const CampaignDistributeInputSchema = z.object({
@@ -145,6 +177,7 @@ export const OrderCreateInputSchema = z.object({
   serviceId: z.string().min(3).max(128).optional(),
   proposalId: z.string().min(3).max(128).optional(),
   acceptedTermsVersion: z.string().min(3),
+  attribution: UtmAttributionDataSchema.optional(),
 });
 
 export const OrderStateTransitionInputSchema = z.object({

@@ -32,6 +32,33 @@ export type ProfileApprovalStatus =
 
 export type CurrencyCode = "TRY" | "USD" | "EUR";
 
+export interface UtmAttributionData {
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  landingPath?: string;
+  referrerHost?: string;
+  capturedAt: string;
+}
+
+export interface AttributionHitRecord {
+  id: string;
+  tenantId: "influnex";
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  landingPath: string;
+  referrerHost?: string;
+  locale?: string;
+  dateKey: string;
+  sessionFingerprint: string;
+  createdAt: string;
+}
+
 export interface VerificationBadges {
   emailVerified: boolean;
   phoneVerified: boolean;
@@ -318,6 +345,7 @@ export interface CampaignRecord {
   status: "OPEN" | "IN_REVIEW" | "CLOSED";
   proposalsCount: number;
   firmanexCompanyId?: string;
+  attribution?: UtmAttributionData;
   createdAt: string;
   updatedAt?: string;
 }
@@ -403,6 +431,7 @@ export interface OrderRecord {
   bankTransactionRef?: string;
   payoutTransactionRef?: string;
   disputeReason?: string;
+  attribution?: UtmAttributionData;
   createdAt: string;
   updatedAt: string;
 }
@@ -489,6 +518,7 @@ export interface BrandOfferRecord {
   creatorRespondedAt?: string;
   orderId?: string;
   orderCode?: string;
+  attribution?: UtmAttributionData;
   createdAt: string;
   updatedAt: string;
 }

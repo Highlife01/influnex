@@ -12,6 +12,7 @@ import {
   type OrderFundingSource,
   type OrderStatus,
   type UserRole,
+  type UtmAttributionData,
 } from "@/lib/types/domain";
 
 export type WorkspaceRole = UserRole;
@@ -92,6 +93,7 @@ export interface RealLedgerOrder {
   disputeReason?: string;
   adDisclosureVerified: boolean;
   publishUrl?: string;
+  attribution?: UtmAttributionData;
   createdAt: string;
   updatedAt?: string;
 }
@@ -141,6 +143,7 @@ export interface RealCampaignItem {
   budgetTl: number;
   proposalCount: number;
   status: "OPEN" | "IN_REVIEW" | "CLOSED";
+  attribution?: UtmAttributionData;
   createdAt: string;
 }
 
@@ -178,6 +181,7 @@ export interface RegisteredMemberItem {
   primaryCategory: string;
   creatorMode: string;
   socialHandle: string;
+  attribution?: UtmAttributionData;
   createdAt: string;
 }
 
@@ -230,6 +234,21 @@ export interface AdminAuditLogItem {
   actorRole?: string;
   ipKey?: string;
   metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAttributionHitItem {
+  id: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  landingPath?: string;
+  referrerHost?: string;
+  locale?: string;
+  dateKey?: string;
+  sessionFingerprint?: string;
   createdAt: string;
 }
 
@@ -348,6 +367,9 @@ export function normalizeRemoteOrders(
       ),
       publishUrl:
         data.publishUrl || data.publishedPostUrl || data.submittedContentUrl,
+      ...(data.attribution && typeof data.attribution === "object"
+        ? { attribution: data.attribution }
+        : {}),
       createdAt: formatOrderCreatedAt(data.createdAt || ""),
       updatedAt: data.updatedAt ? formatOrderCreatedAt(data.updatedAt) : undefined,
     });
@@ -498,6 +520,9 @@ export function normalizeRemoteCampaigns(
         category: data.category || catMatch?.nameTr || "Güzellik & Kozmetik",
         platform,
         budgetTl,
+        ...(data.attribution && typeof data.attribution === "object"
+          ? { attribution: data.attribution }
+          : {}),
         proposalCount: Number(data.proposalCount ?? data.proposalsCount ?? 0),
         status:
           data.status === "OPEN"

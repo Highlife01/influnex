@@ -237,6 +237,7 @@ export async function GET(req: Request) {
       auditLogsSnap,
       brandOffersSnap,
       categoryPricingSnap,
+      attributionHitsSnap,
     ] = await Promise.all([
       db.collection("influnex_orders").get(),
       db.collection("influnex_campaigns").get(),
@@ -255,6 +256,9 @@ export async function GET(req: Request) {
           .collection(CATEGORY_PRICING_COLLECTION)
           ?.doc?.(CATEGORY_PRICING_DOC_ID)
           ?.get?.()
+      ).catch(() => null),
+      Promise.resolve(
+        db.collection("influnex_attributionHits")?.get?.()
       ).catch(() => null),
     ]);
 
@@ -378,6 +382,9 @@ export async function GET(req: Request) {
     const auditLogs = sortByCreatedDesc(
       (auditLogsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
     ).slice(0, 200);
+    const attributionHits = sortByCreatedDesc(
+      (attributionHitsSnap?.docs || []) as Array<{ id: string; data: () => Record<string, unknown> }>
+    ).slice(0, 500);
 
     const users = (usersSnap?.docs || [])
       .map((d) => {
@@ -419,6 +426,7 @@ export async function GET(req: Request) {
       ledgerEntries,
       orderEvents,
       auditLogs,
+      attributionHits,
     });
   } catch (error) {
     console.error("[ADMIN_WORKSPACE_GET_FAILED]", error);

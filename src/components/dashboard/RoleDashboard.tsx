@@ -49,6 +49,7 @@ import {
   TrendingUp,
   UserCheck,
   UserPlus,
+  BarChart3,
   Users,
   X,
 } from "lucide-react";
@@ -73,6 +74,7 @@ import {
   campaignUsageRights,
   fixedProductShipping,
 } from "@/lib/campaigns/campaignTerms";
+import { getClientAttributionForSubmit } from "@/lib/analytics/utmAttribution";
 import {
   INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
   INITIAL_CITY_OPTIONS as INITIAL_CITIES,
@@ -103,6 +105,13 @@ function PanelSectionLoader() {
   );
 }
 
+const AdminAttributionSection = dynamic(
+  () =>
+    import("./AdminAttributionSection").then(
+      (m) => m.AdminAttributionSection
+    ),
+  { loading: () => <PanelSectionLoader /> }
+);
 const AdminAuditAndLedgerSection = dynamic(
   () =>
     import("./AdminAuditAndLedgerSection").then(
@@ -153,6 +162,7 @@ const CreatorStudioView = dynamic(
   { loading: () => <PanelSectionLoader /> }
 );
 import {
+  type AdminAttributionHitItem,
   type AdminAuditLogItem,
   type AdminLedgerEntryItem,
   type AdminOrderEventItem,
@@ -334,6 +344,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLogItem[]>(
     []
   );
+  const [adminAttributionHits, setAdminAttributionHits] = useState<
+    AdminAttributionHitItem[]
+  >([]);
   const [creatorPayoutInfo, setCreatorPayoutInfo] =
     useState<CreatorPayoutSummary>({
       iban: "",
@@ -551,6 +564,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         ledgerEntries?: AdminLedgerEntryItem[];
         orderEvents?: AdminOrderEventItem[];
         auditLogs?: AdminAuditLogItem[];
+        attributionHits?: AdminAttributionHitItem[];
       };
       setLedgerOrders(
         normalizeRemoteOrders(payload.orders || [], { includeClosed: true })
@@ -571,6 +585,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       );
       setAdminAuditLogs(
         Array.isArray(payload.auditLogs) ? payload.auditLogs : []
+      );
+      setAdminAttributionHits(
+        Array.isArray(payload.attributionHits) ? payload.attributionHits : []
       );
       setAdminCreators(
         mergeRemoteCreators(
@@ -665,6 +682,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
               primaryCategory: String(u.primaryCategory || ""),
               creatorMode: String(u.creatorMode || ""),
               socialHandle: String(u.socialHandle || ""),
+              ...(u.attribution && typeof u.attribution === "object"
+                ? {
+                    attribution:
+                      u.attribution as RegisteredMemberItem["attribution"],
+                  }
+                : {}),
               createdAt: String(u.createdAt || ""),
             };
           })
@@ -1123,7 +1146,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                 "Content-Type": "application/json",
                 "x-influnex-locale": locale,
               },
-              body: JSON.stringify({ role }),
+              body: JSON.stringify({
+                role,
+                ...(getClientAttributionForSubmit()
+                  ? { attribution: getClientAttributionForSubmit() }
+                  : {}),
+              }),
             }).catch(() => null);
             if (syncRes?.ok) {
               const refreshedToken = await nextUser.getIdTokenResult(true);
@@ -1245,6 +1273,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           role: targetRole,
           ...(targetRole === "ADVERTISER" && advBrandName.trim()
             ? { displayName: advBrandName.trim() }
+            : {}),
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
             : {}),
         }),
       }).catch(() => null);
@@ -2335,6 +2366,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                   : "Instagram Reels + Hikâye",
           categorySlug: advCategorySlug || "guzellik",
           campaignType: advCampaignType,
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
+            : {}),
           ...(advCampaignType !== "PRODUCT" && advCampaignType !== "EXPERIENCE"
             ? {
                 fundingModel: advFundingModel,
@@ -2438,6 +2472,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           advertiserBrandName: brandName,
           serviceId: selectedServiceDraft.serviceId,
           acceptedTermsVersion: "v1.1",
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
+            : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as Partial<RealLedgerOrder> & {
@@ -2483,6 +2520,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             "Reklamveren Marka",
           proposalId: proposal.id,
           acceptedTermsVersion: "v1.1",
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
+            : {}),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as Partial<RealLedgerOrder> & {
@@ -3530,6 +3570,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       label: "Hizmet Paketleri",
       badge: String(creatorServices.length),
       Icon: Package,
+    },
+    {
+      id: "attribution",
+      label: "Firmanex & UTM Ölçümü",
+      badge: String(adminAttributionHits.length),
+      Icon: BarChart3,
     },
     {
       id: "audit",
@@ -4618,6 +4664,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     packageError={packageError}
                     onAddPackage={handleAddCreatorPackage}
                     onDeletePackage={handleDeleteServicePackage}
+                  />
+                )}
+
+                {activeTab === "attribution" && (
+                  <AdminAttributionSection
+                    hits={adminAttributionHits}
+                    members={registeredMembers}
+                    campaigns={adminCampaigns}
+                    orders={ledgerOrders}
                   />
                 )}
 

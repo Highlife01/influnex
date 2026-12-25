@@ -37,6 +37,7 @@ import {
   INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
   INITIAL_CITY_OPTIONS as INITIAL_CITIES,
 } from "@/lib/data/catalogOptions";
+import { getClientAttributionForSubmit } from "@/lib/analytics/utmAttribution";
 
 async function loadFirestoreFallback() {
   const [{ doc, getDoc, setDoc }, { getInfluNexFirestore }] =
@@ -174,6 +175,9 @@ export function GoogleRoleAuth({
         body: JSON.stringify({
           role,
           ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
+            : {}),
         }),
       }).catch(() => null);
 
@@ -296,7 +300,12 @@ export function GoogleRoleAuth({
             "Content-Type": "application/json",
             "x-influnex-locale": locale,
           },
-          body: JSON.stringify({ role }),
+          body: JSON.stringify({
+            role,
+            ...(getClientAttributionForSubmit()
+              ? { attribution: getClientAttributionForSubmit() }
+              : {}),
+          }),
         }).catch(() => null);
         if (res?.ok) {
           const payload = (await res.json()) as { dashboardPath?: string };
@@ -457,6 +466,9 @@ export function GoogleRoleAuth({
           creatorMode: panelRole === "CREATOR" ? creatorMode : undefined,
           birthYear: panelRole === "CREATOR" ? Number(birthYear) : undefined,
           locale: locale === "en" ? "en" : "tr",
+          ...(getClientAttributionForSubmit()
+            ? { attribution: getClientAttributionForSubmit() }
+            : {}),
         });
         const profileResponse = await fetch("/api/auth/profile", {
           method: "POST",

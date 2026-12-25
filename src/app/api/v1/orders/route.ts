@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveActorConversionAttribution } from "@/lib/analytics/utmServer";
 import {
   getLiveCampaignById,
   invalidateLiveStoreCache,
@@ -202,6 +203,11 @@ export async function POST(req: Request) {
         db,
         service.creatorId
       );
+      const orderAttribution = await resolveActorConversionAttribution(
+        db,
+        guard.actorUid,
+        parsed.data.attribution
+      );
 
       const order = await createAndPersistOrder({
         id: uniqueId,
@@ -220,6 +226,7 @@ export async function POST(req: Request) {
         usageRights: service.usageRightsTr,
         paidAdsReuseAllowed: service.paidAdsReuseAllowed,
         acceptedTermsVersion: parsed.data.acceptedTermsVersion,
+        ...(orderAttribution ? { attribution: orderAttribution } : {}),
       });
 
       await recordApiMutationAudit({
@@ -374,6 +381,13 @@ export async function POST(req: Request) {
       db,
       proposal.creatorId
     );
+    const orderAttribution = await resolveActorConversionAttribution(
+      db,
+      proposal.advertiserId,
+      (guard.actorUid === proposal.advertiserId
+        ? parsed.data.attribution
+        : undefined) ?? rawCmp?.attribution
+    );
 
     const order = await createAndPersistOrder(
       {
@@ -386,6 +400,7 @@ export async function POST(req: Request) {
         ...(isPrepaidCampaign
           ? { fundedFromCampaignCode: campaignCode, initialStatus: "PAID" }
           : {}),
+        ...(orderAttribution ? { attribution: orderAttribution } : {}),
         campaignId: proposal.campaignId,
         proposalId: proposal.id,
         // The order belongs to the brand that received the proposal, even when an admin accepts it.

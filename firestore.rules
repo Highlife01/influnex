@@ -278,6 +278,12 @@ service cloud.firestore {
       allow write: if false; // Strictly append-only via Backend Admin SDK
     }
 
+    // --- UTM & Referral Attribution Hits (Zero-PII Server Write, Admin Read) ---
+    match /influnex_attributionHits/{hitId} {
+      allow read: if isAdmin() && isInfluNexTenantDoc();
+      allow write: if false;
+    }
+
     // Default deny for everything else
     match /{document=**} {
       allow read, write: if false;

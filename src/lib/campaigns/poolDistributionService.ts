@@ -307,6 +307,7 @@ export async function distributePrepaidCampaignPool(params: {
           usageRights: cmp.usageRights || "30 gün organik marka kanalı paylaşımı",
           paidAdsReuseAllowed: alloc.includesUgc || cmpPlatform === "UGC",
           acceptedTermsVersion: params.input.acceptedTermsVersion,
+          ...(cmp.attribution ? { attribution: cmp.attribution } : {}),
         });
         createdOrders.push(ord);
 

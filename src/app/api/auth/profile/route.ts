@@ -41,6 +41,18 @@ const profileSchema = z.object({
     .min(1930)
     .refine((year) => year <= new Date().getFullYear())
     .optional(),
+  attribution: z
+    .object({
+      utmSource: z.string().trim().min(1).max(120).optional(),
+      utmMedium: z.string().trim().min(1).max(120).optional(),
+      utmCampaign: z.string().trim().min(1).max(120).optional(),
+      utmContent: z.string().trim().min(1).max(120).optional(),
+      utmTerm: z.string().trim().min(1).max(120).optional(),
+      landingPath: z.string().trim().max(300).optional(),
+      referrerHost: z.string().trim().max(180).optional(),
+      capturedAt: z.string().trim().max(64).optional(),
+    })
+    .optional(),
 });
 
 function slugifyHandle(raw: string, fallbackUid: string): string {
@@ -242,6 +254,63 @@ export async function POST(request: Request) {
     const creatorMode =
       role === "CREATOR" ? parsedBody.data.creatorMode || null : null;
 
+    const existingAttribution = userSnapshot.get("attribution");
+    const rawAttr = parsedBody.data.attribution;
+    const cleanSlugAttr = (val?: string) =>
+      val
+        ? val
+            .replace(/[\u0000-\u001f\u007f]/g, "")
+            .trim()
+            .replace(/\s+/g, "-")
+            .toLowerCase()
+            .slice(0, 120)
+        : "";
+    const hasAttrSignal = Boolean(
+      rawAttr &&
+        (rawAttr.utmSource ||
+          rawAttr.utmMedium ||
+          rawAttr.utmCampaign ||
+          rawAttr.utmContent ||
+          rawAttr.utmTerm ||
+          rawAttr.referrerHost)
+    );
+    const normalizedAttribution =
+      !existingAttribution && hasAttrSignal && rawAttr
+        ? {
+            ...(cleanSlugAttr(rawAttr.utmSource)
+              ? { utmSource: cleanSlugAttr(rawAttr.utmSource) }
+              : {}),
+            ...(cleanSlugAttr(rawAttr.utmMedium)
+              ? { utmMedium: cleanSlugAttr(rawAttr.utmMedium) }
+              : {}),
+            ...(cleanSlugAttr(rawAttr.utmCampaign)
+              ? { utmCampaign: cleanSlugAttr(rawAttr.utmCampaign) }
+              : {}),
+            ...(cleanSlugAttr(rawAttr.utmContent)
+              ? { utmContent: cleanSlugAttr(rawAttr.utmContent) }
+              : {}),
+            ...(cleanSlugAttr(rawAttr.utmTerm)
+              ? { utmTerm: cleanSlugAttr(rawAttr.utmTerm) }
+              : {}),
+            ...(rawAttr.landingPath
+              ? { landingPath: rawAttr.landingPath.trim().slice(0, 300) }
+              : {}),
+            ...(rawAttr.referrerHost
+              ? {
+                  referrerHost: rawAttr.referrerHost
+                    .trim()
+                    .toLowerCase()
+                    .replace(/^www\./, "")
+                    .slice(0, 180),
+                }
+              : {}),
+            capturedAt:
+              rawAttr.capturedAt && Number.isFinite(Date.parse(rawAttr.capturedAt))
+                ? new Date(Date.parse(rawAttr.capturedAt)).toISOString()
+                : now,
+          }
+        : null;
+
     await userRef.set(
       {
         uid: decodedToken.uid,
@@ -260,6 +329,7 @@ export async function POST(request: Request) {
         ...(typeof parsedBody.data.birthYear === "number"
           ? { birthYear: parsedBody.data.birthYear }
           : {}),
+        ...(normalizedAttribution ? { attribution: normalizedAttribution } : {}),
         ...(isNewUser ? { createdAt: now } : {}),
         ...(shouldSendWelcome ? { welcomeEmailSentAt: now } : {}),
         updatedAt: now,

@@ -146,6 +146,63 @@ export async function POST(req: Request) {
       updatedAt: now,
     };
 
+    if (parsed.data.attribution) {
+      created.attribution = {
+        ...parsed.data.attribution,
+        ...(parsed.data.attribution.utmSource
+          ? {
+              utmSource: parsed.data.attribution.utmSource
+                .trim()
+                .replace(/\s+/g, "-")
+                .toLowerCase(),
+            }
+          : {}),
+        ...(parsed.data.attribution.utmMedium
+          ? {
+              utmMedium: parsed.data.attribution.utmMedium
+                .trim()
+                .replace(/\s+/g, "-")
+                .toLowerCase(),
+            }
+          : {}),
+        ...(parsed.data.attribution.utmCampaign
+          ? {
+              utmCampaign: parsed.data.attribution.utmCampaign
+                .trim()
+                .replace(/\s+/g, "-")
+                .toLowerCase(),
+            }
+          : {}),
+        ...(parsed.data.attribution.utmContent
+          ? {
+              utmContent: parsed.data.attribution.utmContent
+                .trim()
+                .replace(/\s+/g, "-")
+                .toLowerCase(),
+            }
+          : {}),
+        ...(parsed.data.attribution.utmTerm
+          ? {
+              utmTerm: parsed.data.attribution.utmTerm
+                .trim()
+                .replace(/\s+/g, "-")
+                .toLowerCase(),
+            }
+          : {}),
+        capturedAt: parsed.data.attribution.capturedAt || now,
+      };
+    } else {
+      const userSnap = await getInfluNexAdminServices()
+        .firestore.collection("influnex_users")
+        .doc(guard.actorUid)
+        .get()
+        .catch(() => null);
+      const userAttr = userSnap?.exists ? userSnap.data()?.attribution : undefined;
+      if (userAttr && typeof userAttr === "object") {
+        created.attribution = userAttr as CampaignRecord["attribution"];
+      }
+    }
+
     // The campaign exists only once Firestore has it; a failed write is an error, not a success.
     const cleanPayload = Object.fromEntries(
       Object.entries(created).filter(([, value]) => value !== undefined)
