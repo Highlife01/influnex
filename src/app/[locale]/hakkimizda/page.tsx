@@ -249,9 +249,33 @@ export default async function AboutPage({
           </span>
         </div>
         <p className="mt-4 text-xs text-slate-500">
-          {isTurkish
-            ? `Web tasarım ${COMPANY_INFO.webDesignBy} tarafından yapılmıştır.`
-            : `Web design by ${COMPANY_INFO.webDesignBy}.`}
+          {isTurkish ? (
+            <>
+              Web tasarım{" "}
+              <a
+                href={COMPANY_INFO.webDesignUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-indigo-700 hover:underline"
+              >
+                {COMPANY_INFO.webDesignBy}
+              </a>{" "}
+              tarafından yapılmıştır.
+            </>
+          ) : (
+            <>
+              Web design by{" "}
+              <a
+                href={COMPANY_INFO.webDesignUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-indigo-700 hover:underline"
+              >
+                {COMPANY_INFO.webDesignBy}
+              </a>
+              .
+            </>
+          )}
         </p>
       </section>
 

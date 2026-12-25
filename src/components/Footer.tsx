@@ -215,9 +215,33 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               {locale === "tr" ? "kuruluşudur. Tüm hakları saklıdır." : "All rights reserved."}
             </p>
             <p className="text-[11px] text-slate-500">
-              {locale === "tr"
-                ? `Web tasarım ${COMPANY_INFO.webDesignBy} tarafından yapılmıştır.`
-                : `Web design by ${COMPANY_INFO.webDesignBy}.`}
+              {locale === "tr" ? (
+                <>
+                  Web tasarım{" "}
+                  <a
+                    href={COMPANY_INFO.webDesignUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    {COMPANY_INFO.webDesignBy}
+                  </a>{" "}
+                  tarafından yapılmıştır.
+                </>
+              ) : (
+                <>
+                  Web design by{" "}
+                  <a
+                    href={COMPANY_INFO.webDesignUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    {COMPANY_INFO.webDesignBy}
+                  </a>
+                  .
+                </>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-4">
