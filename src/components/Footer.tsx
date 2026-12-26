@@ -164,6 +164,14 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               </li>
               <li>
                 <Link
+                  href={localizedPath(locale, "advertisingFace")}
+                  className="hover:text-indigo-600"
+                >
+                  {locale === "tr" ? "Reklam Yüzü" : "Advertising Faces"}
+                </Link>
+              </li>
+              <li>
+                <Link
                   href={localizedPath(locale, "pricing")}
                   className="hover:text-indigo-600"
                 >

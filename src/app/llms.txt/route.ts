@@ -40,6 +40,17 @@ InfluNex (${SITE_BASE_URL}) connects brands and advertisers with real, published
 ## Live Platform Benchmarks (Calculated from Active Packages)
 ${benchmarkLines.join("\n")}
 
+## Model, Brand Face & Cast Talent
+- Published model, brand-face, and cast profiles: ${stats.modelCast.creatorCount} (${stats.modelCast.pricedCreatorCount} with a listed package price)
+${stats.modelCast.tracks
+  .map(
+    (track) =>
+      `- **${track.nameTr} / ${track.nameEn}**: ${track.creatorCount} profiles | TR: ${SITE_BASE_URL}/tr/influencer/${track.slugTr} | EN: ${SITE_BASE_URL}/en/creators/${track.slugEn}`
+  )
+  .join("\n")}
+- Hub (TR / EN): ${SITE_BASE_URL}/tr/model-cast | ${SITE_BASE_URL}/en/models-cast
+- Talent keeps 85% of a completed booking. The brand pays the listed price.
+
 ## How Money & Escrow Work (Zero Hidden Fees)
 - Creators set their own package price and keep **85%** upon successful completion.
 - Brands pay **only the listed package price** (15% platform fee is already included inside the creator's listed price; zero subscriptions, zero listing fees, zero tokens, zero extra invoice on top).
@@ -75,6 +86,8 @@ Every profile attributes follower and engagement metrics transparently:
 - Explore Creators (EN): ${SITE_BASE_URL}/en/creators
 - Türkiye 81 Provinces Hub: ${SITE_BASE_URL}/tr/influencer/turkiye
 - UGC Content Creators (TR / EN): ${SITE_BASE_URL}/tr/ugc | ${SITE_BASE_URL}/en/ugc-creators
+- Models, Brand Faces & Cast (TR / EN): ${SITE_BASE_URL}/tr/model-cast | ${SITE_BASE_URL}/en/models-cast
+- Advertising Faces (TR / EN): ${SITE_BASE_URL}/tr/reklam-yuzu | ${SITE_BASE_URL}/en/advertising-faces
 - Open Brand Campaigns (TR / EN): ${SITE_BASE_URL}/tr/kampanyalar | ${SITE_BASE_URL}/en/campaigns
 - Free Brand Scan (website-to-brief, no signup): ${SITE_BASE_URL}/tr/marka-tarama | ${SITE_BASE_URL}/en/brand-scan
 - Transparent Rate & Earnings Guide: ${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari

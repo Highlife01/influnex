@@ -195,6 +195,7 @@ export default async function HomePage({
   const campaignsHref = localizedPath(locale, "campaigns");
   const ugcHref = localizedPath(locale, "ugc");
   const modelCastHref = localizedPath(locale, "modelCast");
+  const advertisingFaceHref = localizedPath(locale, "advertisingFace");
   const signupHref = localizedPath(locale, "signup");
   const howItWorksHref = localizedPath(locale, "howItWorks");
 
@@ -428,6 +429,25 @@ export default async function HomePage({
                     </span>
                   </div>
                   <ArrowRight size={18} className="shrink-0 text-emerald-300" aria-hidden="true" />
+                </Link>
+                <Link
+                  href={advertisingFaceHref}
+                  className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white p-4 text-slate-900 transition hover:border-emerald-400"
+                >
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                      {locale === "tr" ? "Yeni Bölüm" : "New Section"}
+                    </span>
+                    <strong className="mt-0.5 block text-sm font-extrabold">
+                      {locale === "tr" ? "Reklam Yüzü" : "Advertising Faces"}
+                    </strong>
+                    <span className="mt-0.5 block text-[11px] text-slate-600">
+                      {locale === "tr"
+                        ? "Lansman, sezonluk kampanya ve marka tanıtımı"
+                        : "Launches, seasonal campaigns, and brand promotion"}
+                    </span>
+                  </div>
+                  <ArrowRight size={18} className="shrink-0 text-emerald-700" aria-hidden="true" />
                 </Link>
               </div>
             </div>

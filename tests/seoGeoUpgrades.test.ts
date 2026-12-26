@@ -145,6 +145,8 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     const geoText = await geoRes.text();
     expect(geoText).toContain('"creatorNetSharePercent":85');
     expect(geoText).toContain('"approvedCreatorCount":1');
+    expect(geoText).toContain('"modelCastTr":"https://www.influnex.com.tr/tr/model-cast"');
+    expect(geoText).toContain('"modelCast"');
     expect(geoText).not.toContain("+905559998877");
     expect(geoText).not.toContain("secret@sena.com");
     expect(geoText).not.toContain("TR120001001234567890123456");

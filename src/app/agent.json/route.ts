@@ -53,6 +53,12 @@ export async function GET() {
         description:
           "Scan a brand website URL with SSRF protection to produce a draft campaign brief.",
       },
+      {
+        id: "model-cast-discovery",
+        name: "Model, Brand Face & Cast Discovery",
+        description:
+          "Find published models, brand faces, and commercial cast talent. Hub: /tr/model-cast and /en/models-cast.",
+      },
     ],
   };
 

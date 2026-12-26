@@ -57,6 +57,7 @@ export async function GET() {
       platformBenchmarks: stats.platformBenchmarks,
       topCities: stats.topCities,
       topCategories: stats.topCategories,
+      modelCast: stats.modelCast,
     },
     discoveryResources: {
       llmsTxt: `${SITE_BASE_URL}/llms.txt`,
@@ -71,6 +72,10 @@ export async function GET() {
       pricingGuideTr: `${SITE_BASE_URL}/tr/influencer-reklam-fiyatlari`,
       brandScanTr: `${SITE_BASE_URL}/tr/marka-tarama`,
       brandScanEn: `${SITE_BASE_URL}/en/brand-scan`,
+      modelCastTr: `${SITE_BASE_URL}/tr/model-cast`,
+      modelCastEn: `${SITE_BASE_URL}/en/models-cast`,
+      advertisingFaceTr: `${SITE_BASE_URL}/tr/reklam-yuzu`,
+      advertisingFaceEn: `${SITE_BASE_URL}/en/advertising-faces`,
     },
   };
 

@@ -1,6 +1,7 @@
 import {
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
+  MODEL_CAST_CATEGORY_SLUGS,
   PLATFORM_LABELS,
 } from "@/lib/data/catalog";
 import {
@@ -48,6 +49,11 @@ export interface LiveMarketplaceGeoStats {
   platformBenchmarks: PlatformBenchmarkStat[];
   topCities: DirectoryCountStat[];
   topCategories: DirectoryCountStat[];
+  modelCast: {
+    creatorCount: number;
+    pricedCreatorCount: number;
+    tracks: DirectoryCountStat[];
+  };
 }
 
 function computeMedianSorted(sortedAsc: number[]): number | null {
@@ -189,6 +195,23 @@ export async function getLiveMarketplaceGeoStats(): Promise<LiveMarketplaceGeoSt
     .sort((a, b) => b.creatorCount - a.creatorCount)
     .slice(0, 12);
 
+  const modelCastSlugs = new Set<string>(MODEL_CAST_CATEGORY_SLUGS);
+  const modelCastCreators = creators.filter((creator) =>
+    creator.categorySlugs.some((slug) => modelCastSlugs.has(slug))
+  );
+  const modelCastTracks: DirectoryCountStat[] = MODEL_CAST_CATEGORY_SLUGS.map(
+    (slug) => {
+      const cat = INITIAL_CATEGORIES.find((entry) => entry.slugTr === slug);
+      return {
+        slugTr: slug,
+        slugEn: cat?.slugEn ?? slug,
+        nameTr: cat?.nameTr ?? slug,
+        nameEn: cat?.nameEn ?? slug,
+        creatorCount: categoryCounts.get(slug) ?? 0,
+      };
+    }
+  );
+
   return {
     generatedAt: new Date().toISOString(),
     latestUpdatedAt: new Date(latestMs).toISOString(),
@@ -205,5 +228,12 @@ export async function getLiveMarketplaceGeoStats(): Promise<LiveMarketplaceGeoSt
     platformBenchmarks,
     topCities,
     topCategories,
+    modelCast: {
+      creatorCount: modelCastCreators.length,
+      pricedCreatorCount: modelCastCreators.filter(
+        (creator) => creator.startingPriceMinorUnits > 0
+      ).length,
+      tracks: modelCastTracks,
+    },
   };
 }

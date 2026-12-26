@@ -497,11 +497,15 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
     expect(llmsText).toContain("Published Approved Creators: 1");
     expect(llmsText).toContain("Active Open Campaigns: 1");
     expect(llmsText).toContain("5 Supported Collaboration Models");
+    expect(llmsText).toContain("/tr/model-cast");
+    expect(llmsText).toContain("/en/models-cast");
+    expect(llmsText).toContain("/tr/reklam-yuzu");
 
     const llmsFullText = await (await getLlmsFullTxt()).text();
     expect(llmsFullText).toContain("Complete Public GEO Knowledge Document");
     expect(llmsFullText).toContain("Peteks");
     expect(llmsFullText).toContain("@cihaztv");
+    expect(llmsFullText).toContain("/tr/model-cast");
     expect(llmsFullText).toContain("Teknoloji Lansman Kampanyası");
     expect(llmsFullText).not.toContain("+905514549432");
     expect(llmsFullText).not.toContain("gizli@cihaztv.com");
@@ -513,6 +517,10 @@ describe("InfluNex SEO, Programmatic Quality Gate, Schema.org & AI Engine", () =
       )
     ).text();
     expect(pagesXml).toContain("https://www.influnex.com.tr/tr/hakkimizda");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/tr/model-cast");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/en/models-cast");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/tr/reklam-yuzu");
+    expect(pagesXml).toContain("https://www.influnex.com.tr/en/advertising-faces");
     expect(pagesXml).toContain("https://www.influnex.com.tr/en/about");
 
     const profilesXml = await (

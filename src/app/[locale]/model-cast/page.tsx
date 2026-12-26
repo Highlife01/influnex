@@ -16,6 +16,7 @@ import {
   buildBreadcrumbJsonLd,
   buildCollectionPageJsonLd,
   buildFaqJsonLd,
+  buildSpeakableWebPageJsonLd,
 } from "@/lib/seo/jsonLd";
 import { buildBilingualPageMetadata } from "@/lib/seo/routeRegistry";
 
@@ -194,6 +195,37 @@ export default async function ModelCastPage({
     },
   ]);
   const faqJsonLd = buildFaqJsonLd(faqs);
+  const pricedCastCount = allCastCreators.filter(
+    (creator) => creator.startingPriceMinorUnits > 0
+  ).length;
+  const trackCounts = TRACK_CARDS.map((card) => ({
+    card,
+    count: allCastCreators.filter((creator) =>
+      creator.categorySlugs.includes(card.slug)
+    ).length,
+  }));
+  const geoAnswer =
+    locale === "tr"
+      ? allCastCreators.length > 0
+        ? `InfluNex model, marka yüzü ve cast havuzunda ${allCastCreators.length} onaylı profil vardır. ${trackCounts
+            .map(({ card, count }) => `${card.titleTr}: ${count}`)
+            .join(", ")}. Paket fiyatı yayınlanmış profil: ${pricedCastCount}. Yetenek iş bitince bedelin %85'ini alır, marka gördüğü fiyatı öder.`
+        : "InfluNex model, marka yüzü ve cast havuzu açıktır. Onaylı profil sayısı henüz sıfırdır; uydurma profil veya fiyat gösterilmez. Yetenek iş bitince bedelin %85'ini alır, marka gördüğü fiyatı öder."
+      : allCastCreators.length > 0
+        ? `InfluNex lists ${allCastCreators.length} approved model, brand-face, and cast profiles. ${trackCounts
+            .map(({ card, count }) => `${card.titleEn}: ${count}`)
+            .join(", ")}. Profiles with a listed package price: ${pricedCastCount}. Talent keeps 85% of a completed booking and the brand pays the listed price.`
+        : "The InfluNex model, brand-face, and cast directory is open. There are no approved profiles yet, and no invented profiles or prices are shown. Talent keeps 85% of a completed booking and the brand pays the listed price.";
+  const speakableJsonLd = buildSpeakableWebPageJsonLd({
+    name:
+      locale === "tr"
+        ? "Model, Marka Yüzü ve Cast Havuzu"
+        : "Models, Brand Faces & Cast Talent",
+    description: geoAnswer,
+    path: pagePath,
+    locale,
+    cssSelectors: ["h1", ".geo-summary", ".geo-answer"],
+  });
 
   function buildFilterHref(slug: ModelCastSlug | null, city: string | null) {
     const sp = new URLSearchParams();
@@ -208,6 +240,7 @@ export default async function ModelCastPage({
       <JsonLd data={collectionJsonLd} />
       <JsonLd data={breadcrumbJsonLd} />
       <JsonLd data={faqJsonLd} />
+      <JsonLd data={speakableJsonLd} />
 
       <nav aria-label="Breadcrumb" className="text-xs text-slate-500">
         <Link href={`/${locale}`} className="hover:text-indigo-600">
@@ -234,10 +267,13 @@ export default async function ModelCastPage({
             ? "Model, Marka Yüzü ve Cast Havuzu"
             : "Models, Brand Faces & Cast Talent"}
         </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+        <p className="geo-summary mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
           {locale === "tr"
             ? "Markanızın katalog, lookbook, sezonluk kampanya veya reklam filmi çekimleri için gerçek ve onaylı adaylarla doğrudan çalışın. Ajans aidatı %0, telif ve kullanım süresi önceden net."
             : "Work directly with verified talent for catalogs, lookbooks, seasonal launches, and commercial shoots. Zero monthly retainers with transparent licensing agreed before production."}
+        </p>
+        <p className="geo-answer mt-3 max-w-2xl text-sm font-medium leading-relaxed text-emerald-100">
+          {geoAnswer}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
@@ -270,10 +306,19 @@ export default async function ModelCastPage({
             c.categorySlugs.includes(card.slug)
           ).length;
           const Icon = card.Icon;
+          const category = INITIAL_CATEGORIES.find(
+            (entry) => entry.slugTr === card.slug
+          );
+          const categoryHref =
+            card.slug === "marka-yuzu"
+              ? localizedPath(locale, "advertisingFace")
+              : locale === "tr"
+                ? `/tr/influencer/${card.slug}`
+                : `/en/creators/${category?.slugEn || card.slug}`;
           return (
             <Link
               key={card.slug}
-              href={buildFilterHref(isSelected ? null : card.slug, selectedCity)}
+              href={categoryHref}
               className={`group flex flex-col justify-between rounded-2xl border p-5 transition ${
                 isSelected
                   ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600/20"

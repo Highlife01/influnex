@@ -12,6 +12,7 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
     locale === "tr" ? "/tr/nasil-calisir" : "/en/how-it-works";
   const ugcHref = locale === "tr" ? "/tr/ugc" : "/en/ugc-creators";
   const modelCastHref = localizedPath(locale, "modelCast");
+  const advertisingFaceHref = localizedPath(locale, "advertisingFace");
   const switchLocaleHref = locale === "tr" ? "/en" : "/tr";
   const pricingHref = localizedPath(locale, "pricing");
   const brandScanHref = localizedPath(locale, "brandScan");
@@ -54,6 +55,9 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
             <Link href={modelCastHref} className={linkClass}>
               {locale === "tr" ? "Model & Cast" : "Models & Cast"}
             </Link>
+            <Link href={advertisingFaceHref} className={linkClass}>
+              {locale === "tr" ? "Reklam Yüzü" : "Ad Faces"}
+            </Link>
             <Link href={campaignsHref} className={linkClass}>
               {t.nav.campaigns}
             </Link>
@@ -86,6 +90,9 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               </Link>
               <Link className={mobileLinkClass} href={modelCastHref}>
                 {locale === "tr" ? "Model, Marka Yüzü & Cast" : "Models, Brand Faces & Cast"}
+              </Link>
+              <Link className={mobileLinkClass} href={advertisingFaceHref}>
+                {locale === "tr" ? "Reklam Yüzü" : "Advertising Faces"}
               </Link>
               <Link className={mobileLinkClass} href={campaignsHref}>
                 {t.nav.campaigns}

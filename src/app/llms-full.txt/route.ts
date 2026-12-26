@@ -98,6 +98,8 @@ export async function GET() {
 > Structured JSON Benchmarks: ${SITE_BASE_URL}/geo-facts.json
 > Glossary (TR/EN): ${SITE_BASE_URL}/tr/sozluk | ${SITE_BASE_URL}/en/glossary
 > Comparison Matrix (TR/EN): ${SITE_BASE_URL}/tr/karsilastirma | ${SITE_BASE_URL}/en/compare
+> Models, Brand Faces & Cast (TR/EN): ${SITE_BASE_URL}/tr/model-cast | ${SITE_BASE_URL}/en/models-cast
+> Advertising Faces (TR/EN): ${SITE_BASE_URL}/tr/reklam-yuzu | ${SITE_BASE_URL}/en/advertising-faces
 > Architecture: Bilingual (Turkish & English) Influencer + UGC Marketplace in Türkiye
 > Operated By: ${COMPANY_INFO.displayTitle} (VKN: ${COMPANY_INFO.taxNumber}, ${COMPANY_INFO.addressTr}, Tel: ${SITE_CONTACT.phoneDisplay})
 > About Pages: ${SITE_BASE_URL}/tr/hakkimizda | ${SITE_BASE_URL}/en/about
@@ -120,6 +122,17 @@ ${creatorLines.length > 0 ? creatorLines.join("\n") : "- Currently indexing new 
 
 ## 4. Active Open Brand Campaigns (${openCampaigns.length})
 ${campaignLines.length > 0 ? campaignLines.join("\n") : "- Brands can publish new free briefs via /tr/marka-tarama or advertiser panel."}
+
+## 4B. Model, Brand Face & Cast Talent
+- Published profiles: ${stats.modelCast.creatorCount}
+- Profiles with a listed package price: ${stats.modelCast.pricedCreatorCount}
+${stats.modelCast.tracks
+  .map(
+    (track) =>
+      `- **${track.nameTr}**: ${track.creatorCount} profiles | ${SITE_BASE_URL}/tr/influencer/${track.slugTr} | ${SITE_BASE_URL}/en/creators/${track.slugEn}`
+  )
+  .join("\n")}
+- Hub: ${SITE_BASE_URL}/tr/model-cast | ${SITE_BASE_URL}/en/models-cast
 
 ## 5. Geographic & Industry Coverage (${INITIAL_CITIES.length} Turkish Provinces × ${INITIAL_CATEGORIES.length} Categories)
 ${categoryLines.join("\n")}
