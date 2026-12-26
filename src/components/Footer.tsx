@@ -79,6 +79,32 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
                 {locale === "tr" ? "%85 Üretici Payı" : "85% creator share"}
               </span>
             </div>
+            <div className="mt-4">
+              <a
+                href="https://www.firmanex.com.tr/firma/influnex"
+                target="_blank"
+                rel="noopener noreferrer"
+                title={
+                  locale === "tr"
+                    ? "InfluNex — FirmaNex Doğrulanmış Firma"
+                    : "InfluNex — FirmaNex Verified Company"
+                }
+                className="inline-block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              >
+                <img
+                  src="https://www.firmanex.com.tr/api/badge/influnex"
+                  alt={
+                    locale === "tr"
+                      ? "InfluNex — FirmaNex Doğrulanmış Firma"
+                      : "InfluNex — FirmaNex Verified Company"
+                  }
+                  width={228}
+                  height={44}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </a>
+            </div>
           </div>
 
           <div>
