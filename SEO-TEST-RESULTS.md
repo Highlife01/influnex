@@ -93,17 +93,41 @@
 
 > `Navbar.tsx` ve `NavbarAuthActions.tsx` düzenlemesinden sonra çalıştırılan son `typecheck`, `seo:audit` ve `build` sonuçları bu raporun hemen ardından commit öncesi doğrulanır.
 
-## 6. Production'da Henüz Doğrulanmamış Değişiklikler (Deploy Onayı Bekliyor)
+## 6. Yayın Sonrası Canlı Doğrulama (`influnex-web-00089-rqx` — 2026-12-27)
 
-Yetkisiz production deploy yapılmadığı için aşağıdaki maddeler **yalnızca kodda ve yerelde** doğrulanmıştır:
+- Cloud Build: `4bfbc302-12f5-485e-ab5b-beba3b31763d` (`SUCCESS`, `5m3s`), commit: `55e68f6`
+- Cloud Run: `influnex-web-00089-rqx` (`100%` trafik; `INDEXNOW_KEY` ve Peteks havale ortam değişkenleri korunmuş)
+- Firebase Hosting: `firebase deploy --only hosting --project karacateknik-b202f` tamamlandı (`postdeploy` son 5 sürümü korudu, `1` eski sürüm temizlendi)
+- `node scripts/seo-audit.mjs --live` → **`SEO audit PASSED (static + live).`**
 
-- `https://influnex.web.app` ve `https://influnex.firebaseapp.com` kök isteklerinin **tek adımda `301` → `https://www.influnex.com.tr/tr`** dönmesi
-- `https://www.influnex.com.tr` kök isteğinin `308` yerine `301` dönmesi
-- `/favicon.ico` → `301 /favicon.png?v=2`
-- Özel markalı Türkçe/İngilizce HTTP `404` ekranı (`src/app/not-found.tsx`)
-- `firebase.json` ile `/sitemap.xml`, `/sitemaps/**`, `/llms.txt`, `/llms-full.txt` için `public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600` başlığı
-- `robots.txt` içinde açık `Googlebot-Image` ve `Googlebot-Video` satırları
-- `Organization.sameAs` (`https://www.firmanex.com.tr/firma/influnex`)
-- `/tr/nasil-calisir` ve `/tr/marka-tarama` kısaltılmış başlık/açıklamaları
-- `1280×800` masaüstü üst menü çakışma düzeltmesi (`Navbar.tsx`, `NavbarAuthActions.tsx`)
-- Google Search Console, Bing Webmaster Tools, Rich Results Test ve PageSpeed Insights / CrUX dış araç ölçümleri (kullanıcı erişimi gerekir).
+| Canlı Test URL | Beklenen | Gerçekleşen | HTTP | `Location` / `Cache-Control` / `X-Robots-Tag` |
+| --- | --- | --- | --- | --- |
+| `http://influnex.com.tr` | `301` | `301` | `301` | `Location: https://influnex.com.tr/` (edge HTTP→HTTPS; tek hop için opsiyonel Cloudflare) |
+| `https://influnex.com.tr` | `301` | `301` | `301` | `Location: https://www.influnex.com.tr/` |
+| `http://www.influnex.com.tr` | `301` | `301` | `301` | `Location: https://www.influnex.com.tr/` |
+| `https://www.influnex.com.tr` | Tek adım `301` → `/tr` | `301` | `301` | `Location: https://www.influnex.com.tr/tr` · `public, max-age=300, s-maxage=300` |
+| `https://influnex.web.app` | Tek adım `301` → `www/tr` | `301` | `301` | `Location: https://www.influnex.com.tr/tr` |
+| `https://influnex.web.app/?ref=123` | Tek adım `301` (query korunur) | `301` | `301` | `Location: https://www.influnex.com.tr/tr?ref=123` |
+| `https://influnex.firebaseapp.com` | Tek adım `301` → `www/tr` | `301` | `301` | `Location: https://www.influnex.com.tr/tr` |
+| `https://www.influnex.com.tr/favicon.ico` | `301` | `301` | `301` | `Location: https://www.influnex.com.tr/favicon.png?v=2` · `max-age=604800, immutable` |
+| `https://www.influnex.com.tr/apple-touch-icon-precomposed.png` | `301` | `301` | `301` | `Location: https://www.influnex.com.tr/apple-touch-icon.png?v=2` · `max-age=604800, immutable` |
+| `https://www.influnex.com.tr/firma/iveco` | `410 Gone` | `410` | `410` | `public, max-age=86400, s-maxage=86400` · `noindex, nofollow` |
+| `https://www.influnex.com.tr/firmalar/bursa/osmangazi` | `410 Gone` | `410` | `410` | `public, max-age=86400, s-maxage=86400` · `noindex, nofollow` |
+| `https://www.influnex.com.tr/kategoriler/insaat-ve-yapi-sektoru` | `410 Gone` | `410` | `410` | `public, max-age=86400, s-maxage=86400` · `noindex, nofollow` |
+| `https://www.influnex.com.tr/olmayan-bir-sayfa-test` | Markalı `404` | `404` | `404` | `notFoundBranded: true` |
+| `https://www.influnex.com.tr/robots.txt` | `200`, `Googlebot-Image`/`Video` | `200` | `200` | `robotsHasImgVideo: true` |
+| `https://www.influnex.com.tr/sitemap.xml` | `200`, `s-maxage=1800` | `200` | `200` | `public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600` |
+| `https://www.influnex.com.tr/sitemaps/pages.xml` | `200`, `s-maxage=1800` | `200` | `200` | `public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600` |
+| `https://www.influnex.com.tr/llms.txt` | `200`, `s-maxage=1800` | `200` | `200` | `public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600` |
+| `https://www.influnex.com.tr/llms-full.txt` | `200`, `s-maxage=1800` | `200` | `200` | `public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600` |
+
+Ek canlı HTML doğrulamaları:
+- `Organization.sameAs` (`https://www.firmanex.com.tr/firma/influnex`): **`true`**
+- `/tr/nasil-calisir` `<title>`: `53` karakter — `Nasıl Çalışır? Marka ve Influencer Rehberi | InfluNex`
+- `/tr/marka-tarama` `<title>`: `49` karakter — `Ücretsiz Marka Taraması ve Brief Aracı | InfluNex`
+
+## 7. Açık Kalan Kontroller / Kullanıcı Erişimi Gerektiren Adımlar
+
+- `1280×800` masaüstü üst menü düzeltmesinin (`Navbar.tsx`) canlı ekran görüntüsüyle görsel doğrulaması — IDE tarayıcı penceresi şu an bağlı olmadığı için yeniden bağlandığında veya manuel olarak kontrol edilmelidir.
+- Google Search Console, Bing Webmaster Tools (`/sitemap.xml` yeniden gönderimi), Rich Results Test ve PageSpeed Insights / CrUX ölçümleri (kullanıcı erişimi gerekir).
+- Opsiyonel: `http://influnex.com.tr` isteğinin edge seviyesinde tek hopta `https://www.influnex.com.tr/tr` dönmesi için Cloudflare yönlendirme kuralı.

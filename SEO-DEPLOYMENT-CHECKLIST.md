@@ -9,33 +9,23 @@
 - [x] `npm run build` (sonuç: `SEO-TEST-RESULTS.md`)
 - [x] `git push origin main` (`main` push Cloud Run'ı tetiklemez)
 
-## 2. Production Deploy Adımları (Onayınız Gerekli)
-1. Çalışan başka Cloud Build olmadığını kontrol edin:
-   ```powershell
-   gcloud builds list --project karacateknik-b202f --ongoing
-   ```
-2. Cloud Run (`influnex-web`) yayını (`src/middleware.ts`, `next.config.ts`, `not-found.tsx`, `favicon.ico`, `robots.txt`, `seoConfig.ts`, `jsonLd.ts`, başlık güncellemeleri için):
-   ```powershell
-   gcloud builds submit --config cloudbuild.yaml --project karacateknik-b202f .
-   ```
-3. Firebase Hosting başlık güncellemesi (`firebase.json` sitemap ve `llms*.txt` `s-maxage=1800` önbelleği için):
-   ```powershell
-   firebase deploy --only hosting --project karacateknik-b202f
-   ```
-4. Trafiğin yeni revizyonda `%100` olduğunu doğrulayın:
-   ```powershell
-   gcloud run services describe influnex-web --region us-central1 --project karacateknik-b202f --format="value(status.traffic)"
-   ```
+## 2. Production Deploy Adımları (Tamamlandı — 2026-12-27)
+- [x] Çalışan başka Cloud Build olmadığını kontrol et (`Listed 0 items.`)
+- [x] Cloud Run (`influnex-web`) yayını tamamlandı: Cloud Build `4bfbc302-12f5-485e-ab5b-beba3b31763d` → **`influnex-web-00089-rqx`** (`100%` trafik, commit `55e68f6`)
+- [x] Firebase Hosting başlık güncellemesi tamamlandı (`firebase deploy --only hosting --project karacateknik-b202f` → son 5 sürüm korundu, 1 eski sürüm temizlendi)
+- [x] Ortam değişkenleri doğrulandı (`INDEXNOW_KEY`, `BANK_TRANSFER_LIVE_ENABLED`, `COMPANY_LEGAL_TITLE`, `COMPANY_BANK_NAME`, `COMPANY_BANK_IBAN` korunmuş)
 
-## 3. Yayın Sonrası Canlı Doğrulama
-```powershell
-node scripts/seo-audit.mjs --live
-```
-- `https://influnex.web.app` → **tek adım `301` → `https://www.influnex.com.tr/tr`**
-- `https://influnex.firebaseapp.com` → **tek adım `301` → `https://www.influnex.com.tr/tr`**
-- `https://www.influnex.com.tr/favicon.ico` → `301 /favicon.png?v=2`
-- `https://www.influnex.com.tr/olmayan-bir-sayfa-test` → `404` (markalı Türkçe 404 ekranı)
-- `https://www.influnex.com.tr/sitemap.xml` ve `/sitemaps/pages.xml` → `Cache-Control: public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600`
+## 3. Yayın Sonrası Canlı Doğrulama (Tamamlandı)
+- [x] `node scripts/seo-audit.mjs --live` → `SEO audit PASSED (static + live).`
+- [x] `https://www.influnex.com.tr` → tek adım `301` → `https://www.influnex.com.tr/tr`
+- [x] `https://influnex.web.app` ve `https://influnex.web.app/?ref=123` → tek adım `301` → `https://www.influnex.com.tr/tr` (query korunur)
+- [x] `https://influnex.firebaseapp.com` → tek adım `301` → `https://www.influnex.com.tr/tr`
+- [x] `https://www.influnex.com.tr/favicon.ico` → `301 /favicon.png?v=2`
+- [x] `https://www.influnex.com.tr/apple-touch-icon-precomposed.png` → `301 /apple-touch-icon.png?v=2`
+- [x] `/firma/iveco`, `/firmalar/bursa/osmangazi`, `/kategoriler/insaat-ve-yapi-sektoru` → önbellekli `410 Gone` (`s-maxage=86400`, `noindex, nofollow`)
+- [x] `https://www.influnex.com.tr/olmayan-bir-sayfa-test` → `404` (markalı Türkçe 404 HTML doğrulandı)
+- [x] `/sitemap.xml`, `/sitemaps/pages.xml`, `/llms.txt`, `/llms-full.txt` → `200`, `Cache-Control: public, max-age=1800, s-maxage=1800, stale-while-revalidate=3600`
+- [ ] `1280×800` masaüstü üst menü düzeltmesinin canlı ekran görüntüsüyle görsel kontrolü (IDE tarayıcı penceresi bağlı olmadığı için manuel kontrol veya yeniden bağlantı gerekir)
 
 ## 4. Kullanıcı Erişimi Gerektiren Dış Servis İşlemleri
 - **Google Search Console:** `/sitemap.xml` yeniden gönderimi, eski `robots.txt` engelli / `noindex` uyarılarının yeniden doğrulanması, URL İnceleme ile `/tr`, `/tr/model-cast`, `/tr/reklam-yuzu` testi.
