@@ -349,6 +349,31 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     expect(redirectRes.headers.get("location")).toBe(
       "https://www.influnex.com.tr/tr/ugc"
     );
+
+    // Single-hop 301 from alternate host root directly to canonical /tr (no 308 -> 301 chain)
+    const webAppRootReq = new NextRequest("https://influnex.web.app/?ref=123", {
+      headers: {
+        host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        "x-fh-requested-host": "influnex.web.app",
+      },
+    });
+    const webAppRootRes = middleware(webAppRootReq);
+    expect(webAppRootRes.status).toBe(301);
+    expect(webAppRootRes.headers.get("location")).toBe(
+      "https://www.influnex.com.tr/tr?ref=123"
+    );
+
+    const canonicalRootReq = new NextRequest("https://www.influnex.com.tr/?utm_source=test", {
+      headers: {
+        host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        "x-fh-requested-host": "www.influnex.com.tr",
+      },
+    });
+    const canonicalRootRes = middleware(canonicalRootReq);
+    expect(canonicalRootRes.status).toBe(301);
+    expect(canonicalRootRes.headers.get("location")).toBe(
+      "https://www.influnex.com.tr/tr?utm_source=test"
+    );
   });
 
   it("includes platform hubs in pages.xml when >= 3 approved creators exist, enriches schemas & category metadata", async () => {

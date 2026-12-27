@@ -233,13 +233,9 @@ const nextConfig: NextConfig = {
     };
   },
   async redirects() {
-    return [
-      {
-        source: "/",
-        destination: "/tr",
-        permanent: true,
-      },
-    ];
+    // Root "/" and alternate host redirects are handled centrally in src/middleware.ts
+    // so every alternate domain reaches https://www.influnex.com.tr/tr in a single 301 hop.
+    return [];
   },
 };
 

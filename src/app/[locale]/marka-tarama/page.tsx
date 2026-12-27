@@ -19,11 +19,11 @@ export async function generateMetadata({
   return buildBilingualPageMetadata({
     title:
       locale === "tr"
-        ? "Ücretsiz Marka Taraması — Web Sitenizden Hazır Kampanya Brief'i"
-        : "Free Brand Scan — Campaign Brief From Your Website",
+        ? "Ücretsiz Marka Taraması ve Brief Aracı"
+        : "Free Brand Scan — Campaign Brief Tool",
     description:
       locale === "tr"
-        ? "Web sitenizi ücretsiz tarayın; içerik boşluklarını, kampanya fikirlerini ve düzenlenebilir brief taslağını görün. Üyelik gerekmez."
+        ? "Web sitenizi ücretsiz tarayın; içerik boşluklarını, kampanya fikirlerini ve düzenlenebilir brief taslağını dakikalar içinde alın. Üyelik gerekmez."
         : "Scan your website for free to get content gaps, campaign ideas and an editable brief. No signup required.",
     trPath: "/tr/marka-tarama",
     enPath: "/en/brand-scan",

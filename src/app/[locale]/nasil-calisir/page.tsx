@@ -19,11 +19,11 @@ export async function generateMetadata({
   return buildBilingualPageMetadata({
     title:
       locale === "tr"
-        ? "InfluNex Nasıl Çalışır? Reklamveren ve Influencer Rehberi"
+        ? "Nasıl Çalışır? Marka ve Influencer Rehberi"
         : "How InfluNex Works — Brand & Creator Guide",
     description:
       locale === "tr"
-        ? "Yayıncı paket fiyatını belirler ve işin %85'ini alır. Reklamveren gördüğü fiyatı öder, brief açmak ücretsizdir."
+        ? "Yayıncı paket fiyatını kendisi belirler ve tamamlanan işin %85'ini alır. Reklamveren gördüğü fiyatı öder; kampanya ilanı açmak ücretsizdir."
         : "Creators set the package price and keep 85%. Brands pay the listed price, and posting a brief is free.",
     trPath: "/tr/nasil-calisir",
     enPath: "/en/how-it-works",

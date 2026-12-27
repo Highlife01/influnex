@@ -44,13 +44,13 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
 
           <nav
             aria-label="Ana Menü"
-            className="hidden items-center gap-5 text-sm font-semibold text-slate-700 xl:flex"
+            className="hidden items-center gap-3.5 text-[13px] font-semibold text-slate-700 xl:flex 2xl:gap-5 2xl:text-sm"
           >
             <Link href={exploreHref} className={linkClass}>
-              {t.nav.explore}
+              {locale === "tr" ? "Keşfet" : "Explore"}
             </Link>
             <Link href={ugcHref} className={linkClass}>
-              {locale === "tr" ? "UGC Üreticileri" : "UGC Creators"}
+              UGC
             </Link>
             <Link href={modelCastHref} className={linkClass}>
               {locale === "tr" ? "Model & Cast" : "Models & Cast"}
@@ -65,11 +65,11 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               {t.nav.howItWorks}
             </Link>
             <Link href={brandScanHref} className={linkClass}>
-              {locale === "tr" ? "Ücretsiz Marka Taraması" : "Free Brand Scan"}
+              {locale === "tr" ? "Marka Taraması" : "Brand Scan"}
             </Link>
             {locale === "tr" ? (
               <Link href={pricingHref} className={linkClass}>
-                {t.nav.pricing}
+                Fiyatlar
               </Link>
             ) : null}
           </nav>
@@ -103,6 +103,11 @@ export function Navbar({ locale }: { locale: SupportedLocale }) {
               <Link className={mobileLinkClass} href={brandScanHref}>
                 {locale === "tr" ? "Ücretsiz Marka Taraması" : "Free Brand Scan"}
               </Link>
+              {locale === "tr" ? (
+                <Link className={mobileLinkClass} href={pricingHref}>
+                  {t.nav.pricing}
+                </Link>
+              ) : null}
               <Link
                 className={mobileLinkClass}
                 href={localizedPath(locale, "about")}

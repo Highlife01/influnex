@@ -4,19 +4,17 @@ import Script from "next/script";
 import { ChunkErrorRecovery } from "@/components/ChunkErrorRecovery";
 import { UtmAttributionTracker } from "@/components/UtmAttributionTracker";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { SEO_CONFIG } from "@/lib/seo/seoConfig";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://www.influnex.com.tr"
-  ),
+  metadataBase: new URL(SEO_CONFIG.siteBaseUrl),
   title: {
-    default: "InfluNex | Markalar, Influencer ve UGC İçerik Üreticileri Pazaryeri",
+    default: SEO_CONFIG.defaultTitleTr,
     template: "%s | InfluNex",
   },
-  description:
-    "Markanız için Instagram, TikTok, YouTube influencer'larını ve UGC içerik üreticilerini keşfedin. Yayıncı işin %85'ini alır, reklamveren gördüğü paket fiyatını öder.",
-  applicationName: "InfluNex",
+  description: SEO_CONFIG.defaultDescriptionTr,
+  applicationName: SEO_CONFIG.brandName,
   category: "marketing",
   keywords: [
     "influencer pazarlama",
@@ -113,11 +111,6 @@ export default async function RootLayout({
           type="application/xml"
           title="InfluNex XML Sitemap"
           href="/sitemap.xml"
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var h=window.location.hostname.toLowerCase();if(h==="influnex.web.app"||h==="influnex.firebaseapp.com"||h==="influnex.com.tr"||h.endsWith(".web.app")||h.endsWith(".firebaseapp.com")){window.location.replace("https://www.influnex.com.tr"+window.location.pathname+window.location.search+window.location.hash);}}catch(e){}})();`,
-          }}
         />
       </head>
       <body className="min-h-screen bg-white text-slate-900 antialiased">

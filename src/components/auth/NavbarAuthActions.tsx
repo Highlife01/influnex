@@ -157,7 +157,7 @@ export function NavbarAuthActions({ locale }: { locale: SupportedLocale }) {
           <summary className="flex list-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-950 via-indigo-900 to-emerald-900 px-2.5 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:opacity-95 sm:px-3.5 sm:py-2">
             <Crown size={14} className="text-amber-300" />
             <span>Süperadmin</span>
-            <span className="hidden text-[11px] font-normal text-emerald-300 xl:inline">
+            <span className="hidden text-[11px] font-normal text-emerald-300 2xl:inline">
               ({session.email})
             </span>
           </summary>

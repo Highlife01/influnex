@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "seo:audit": "node scripts/seo-audit.mjs",
     "postdeploy": "node scripts/cleanup-hosting-versions.mjs"
   },
   "dependencies": {

@@ -53,8 +53,10 @@ export function middleware(request: NextRequest) {
     shouldRedirectToPrimaryDomain(forwardedHost) ||
     shouldRedirectToPrimaryDomain(directHost)
   ) {
+    const targetPath =
+      request.nextUrl.pathname === "/" ? "/tr" : request.nextUrl.pathname;
     const destinationUrl = new URL(
-      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      `${targetPath}${request.nextUrl.search}`,
       PRIMARY_CANONICAL_ORIGIN
     );
     const redirectResponse = NextResponse.redirect(destinationUrl, 301);
@@ -65,6 +67,20 @@ export function middleware(request: NextRequest) {
     redirectResponse.headers.set(
       "Vary",
       "Host, X-Forwarded-Host, X-FH-Requested-Host"
+    );
+    return redirectResponse;
+  }
+
+  // Handle canonical root "/" -> "/tr" in a single HTTP 301 hop (preserving query params).
+  if (request.nextUrl.pathname === "/") {
+    const destinationUrl = new URL(
+      `/tr${request.nextUrl.search}`,
+      PRIMARY_CANONICAL_ORIGIN
+    );
+    const redirectResponse = NextResponse.redirect(destinationUrl, 301);
+    redirectResponse.headers.set(
+      "Cache-Control",
+      "public, max-age=300, s-maxage=300"
     );
     return redirectResponse;
   }

@@ -19,10 +19,9 @@ import {
   PLATFORM_LABELS,
 } from "../data/catalog";
 import { marketplaceStore } from "../data/marketplaceStore";
+import { SEO_CONFIG } from "./seoConfig";
 
-export const SITE_BASE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://www.influnex.com.tr"
-).replace(/\/+$/, "");
+export const SITE_BASE_URL = SEO_CONFIG.siteBaseUrl;
 
 export function getCategoryNameBySlug(
   slug: string,
@@ -190,7 +189,7 @@ export function buildBilingualPageMetadata(
       ? input.imageUrl.startsWith("http")
         ? input.imageUrl
         : `${SITE_BASE_URL}${input.imageUrl.startsWith("/") ? input.imageUrl : `/${input.imageUrl}`}`
-      : `${SITE_BASE_URL}/opengraph-image`;
+      : `${SITE_BASE_URL}${SEO_CONFIG.defaultOgImagePath}`;
 
   return {
     title: input.title,

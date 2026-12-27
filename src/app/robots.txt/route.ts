@@ -39,6 +39,8 @@ export async function GET() {
     "",
     "# Google & Microsoft Bing Explicit Crawlers",
     "User-agent: Googlebot",
+    "User-agent: Googlebot-Image",
+    "User-agent: Googlebot-Video",
     "User-agent: Bingbot",
     "Allow: /",
     "Allow: /sitemap.xml",

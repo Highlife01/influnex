@@ -13,6 +13,7 @@ import type {
 import { COMPANY_INFO, SITE_CONTACT } from "../config/contact";
 import { resolveCreatorSocialLinks } from "../social/creatorSocialLinks";
 import { getCategoryNameBySlug, SITE_BASE_URL } from "./routeRegistry";
+import { SEO_CONFIG } from "./seoConfig";
 
 const JSON_LD_ESCAPES: Record<string, string> = {
   "<": "\\u003c",
@@ -46,7 +47,8 @@ export function buildOrganizationAndWebsiteJsonLd(locale: SupportedLocale) {
         taxID: COMPANY_INFO.taxNumber,
         foundingDate: COMPANY_INFO.foundedDateIso,
         url: SITE_BASE_URL,
-        logo: `${SITE_BASE_URL}/logo.png`,
+        logo: `${SITE_BASE_URL}${SEO_CONFIG.logoPath}`,
+        sameAs: [...SEO_CONFIG.verifiedSameAs],
         telephone: SITE_CONTACT.phoneE164,
         address: {
           "@type": "PostalAddress",
