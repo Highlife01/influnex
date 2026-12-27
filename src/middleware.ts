@@ -42,11 +42,40 @@ function isCloudRunPreviewHost(hostHeader: string): boolean {
   return Boolean(host && host.endsWith(".run.app"));
 }
 
+const LEGACY_UNRELATED_PREFIX_RE =
+  /^\/(firma|firmalar|tedarikciler|osb|kategoriler)(\/|$)/i;
+
 export function middleware(request: NextRequest) {
   const fhRequestedHost = request.headers.get("x-fh-requested-host") || "";
   const forwardedHost = request.headers.get("x-forwarded-host") || "";
   const directHost = request.headers.get("host") || "";
   const effectiveHost = resolveEffectiveHost(request.headers);
+
+  // Drop bot/crawler hits to unrelated B2B directory prefixes before Next.js SSR
+  // so they return a cacheable HTTP 410 without waking full page rendering.
+  if (LEGACY_UNRELATED_PREFIX_RE.test(request.nextUrl.pathname)) {
+    return new NextResponse("Gone", {
+      status: 410,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=86400, s-maxage=86400",
+        "X-Robots-Tag": "noindex, nofollow",
+      },
+    });
+  }
+
+  // Safari/iOS legacy touch-icon path -> canonical apple-touch-icon.png (single 301).
+  if (request.nextUrl.pathname === "/apple-touch-icon-precomposed.png") {
+    const iconResponse = NextResponse.redirect(
+      new URL("/apple-touch-icon.png?v=2", PRIMARY_CANONICAL_ORIGIN),
+      301
+    );
+    iconResponse.headers.set(
+      "Cache-Control",
+      "public, max-age=604800, immutable"
+    );
+    return iconResponse;
+  }
 
   if (
     shouldRedirectToPrimaryDomain(fhRequestedHost) ||

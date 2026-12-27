@@ -374,6 +374,32 @@ describe("SEO & GEO Enhancements (Benchmarks, RSS, Machine Discovery, OG, Schema
     expect(canonicalRootRes.headers.get("location")).toBe(
       "https://www.influnex.com.tr/tr?utm_source=test"
     );
+
+    const unrelatedB2bReq = new NextRequest("https://www.influnex.com.tr/firma/iveco", {
+      headers: {
+        host: "influnex-web-3leyi2oluq-uc.a.run.app",
+        "x-fh-requested-host": "www.influnex.com.tr",
+      },
+    });
+    const unrelatedB2bRes = middleware(unrelatedB2bReq);
+    expect(unrelatedB2bRes.status).toBe(410);
+    expect(unrelatedB2bRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(unrelatedB2bRes.headers.get("cache-control")).toContain("s-maxage=86400");
+
+    const precomposedIconReq = new NextRequest(
+      "https://www.influnex.com.tr/apple-touch-icon-precomposed.png",
+      {
+        headers: {
+          host: "influnex-web-3leyi2oluq-uc.a.run.app",
+          "x-fh-requested-host": "www.influnex.com.tr",
+        },
+      }
+    );
+    const precomposedIconRes = middleware(precomposedIconReq);
+    expect(precomposedIconRes.status).toBe(301);
+    expect(precomposedIconRes.headers.get("location")).toBe(
+      "https://www.influnex.com.tr/apple-touch-icon.png?v=2"
+    );
   });
 
   it("includes platform hubs in pages.xml when >= 3 approved creators exist, enriches schemas & category metadata", async () => {

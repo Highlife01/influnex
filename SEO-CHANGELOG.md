@@ -23,6 +23,7 @@
 - `.github/workflows/ci-cd.yml` — `Static SEO & GEO Policy Audit` adımı eklendi.
 - `tests/seoGeoUpgrades.test.ts` — Alternatif host kök `/` ve kanonik `/` tek adımlı `301` testleri eklendi.
 - `src/components/Navbar.tsx` ve `src/components/auth/NavbarAuthActions.tsx` — Canlı `1280×800` masaüstü denetiminde tespit edilen üst menü çakışması giderildi (kompakt etiket/boşluk, mobil menüye `Fiyatlar`, süperadmin e-posta parantezi `2xl:inline`).
+- `src/middleware.ts` — Alakasız B2B dizin ön ekleri (`/firma/*`, `/firmalar/*`, `/tedarikciler/*`, `/osb/*`, `/kategoriler/*`) için SSR açmadan önbellekli HTTP `410 Gone` (`s-maxage=86400`) ve Safari `/apple-touch-icon-precomposed.png` için `301 /apple-touch-icon.png?v=2` eklendi.
 
 ## Önceki Yakın Dönem SEO/GEO/Performans Sürümleri (Canlıda)
 - `7904cc9` — Footer'a doğrulanmış FirmaNex rozeti eklendi ve CSP `img-src` güncellendi (`influnex-web-00088-m56`).
