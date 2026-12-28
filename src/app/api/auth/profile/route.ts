@@ -20,6 +20,7 @@ import {
   getClientRateKeys,
 } from "@/lib/security/rateLimit";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
+import { slugifyTurkishUsername } from "@/lib/text/turkishSlug";
 
 export const runtime = "nodejs";
 
@@ -56,21 +57,7 @@ const profileSchema = z.object({
 });
 
 function slugifyHandle(raw: string, fallbackUid: string): string {
-  const trMap: Record<string, string> = {
-    ç: "c",
-    ğ: "g",
-    ı: "i",
-    ö: "o",
-    ş: "s",
-    ü: "u",
-  };
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^@/, "")
-    .replace(/[çğıöşü]/g, (ch) => trMap[ch] || ch)
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const cleaned = slugifyTurkishUsername(raw);
   if (cleaned.length >= 3) return cleaned.slice(0, 40);
   return `creator-${fallbackUid.slice(0, 8).toLowerCase()}`;
 }

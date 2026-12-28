@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import { sanitizeLiveUsernameInput } from "@/lib/text/turkishSlug";
 import {
   INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
   INITIAL_CITY_OPTIONS as INITIAL_CITIES,
@@ -610,10 +611,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 onChange={(e) =>
                   props.setCreatorProfile({
                     ...props.creatorProfile,
-                    username: e.target.value
-                      .toLowerCase()
-                      .replace(/^@/, "")
-                      .replace(/[^a-z0-9-]/g, ""),
+                    username: sanitizeLiveUsernameInput(e.target.value),
                   })
                 }
                 placeholder="orn: aysedemir"

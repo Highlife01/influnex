@@ -13,6 +13,7 @@ import type {
   SupportedPlatform,
 } from "../types/domain";
 import { INFLUNEX_TENANT_ID } from "../firebase/isolation";
+import { transliterateTurkishToAscii } from "../text/turkishSlug";
 import {
   INITIAL_CATEGORIES,
   INITIAL_CITIES,
@@ -132,14 +133,8 @@ const COVER_URLS = [
 ] as const;
 
 function slugifyAscii(text: string): string {
-  return text
+  return transliterateTurkishToAscii(text)
     .toLowerCase()
-    .replace(/ğ/g, "g")
-    .replace(/ü/g, "u")
-    .replace(/ş/g, "s")
-    .replace(/ı/g, "i")
-    .replace(/ö/g, "o")
-    .replace(/ç/g, "c")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }

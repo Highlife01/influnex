@@ -54,6 +54,10 @@ import {
   X,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import {
+  sanitizeLiveUsernameInput,
+  slugifyTurkishUsername,
+} from "@/lib/text/turkishSlug";
 import { safeAdvertiserReturnPath, withReturnPath } from "@/lib/auth/returnPath";
 import { isSuperAdminEmail } from "@/lib/auth/roles";
 import {
@@ -929,9 +933,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         const defaultName = String(
           userData.displayName || activeUser.displayName || ""
         ).trim();
-        const emailPrefix = ((activeUser.email || "").split("@")[0] ?? "")
-          .toLowerCase()
-          .replace(/[^a-z0-9-]/g, "");
+        const emailPrefix = sanitizeLiveUsernameInput(
+          (activeUser.email || "").split("@")[0] ?? ""
+        );
         const cityMatch = INITIAL_CITIES.find(
           (c) => c.slug === String(userData.citySlug || "")
         );
@@ -1303,11 +1307,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setProfileError("");
 
     const cleanName = ownCreatorProfile.displayName.trim();
-    const cleanUsername = ownCreatorProfile.username
-      .trim()
-      .toLowerCase()
-      .replace(/^@/, "")
-      .replace(/[^a-z0-9-]/g, "");
+    const cleanUsername = sanitizeLiveUsernameInput(
+      ownCreatorProfile.username.trim()
+    );
 
     if (cleanName.length < 2) {
       setProfileError("Ad Soyad / Kanal Adı en az 2 karakter olmalıdır.");
@@ -1468,12 +1470,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         user?.displayName ||
         "İçerik Üreticisi";
     const resolvedUsername = verifiedAdmin
-      ? (newPkgHandle.trim() || "@guldkoc").replace(/^@/, "").toLowerCase()
-      : ownCreatorProfile.username
-          .trim()
-          .replace(/^@/, "")
-          .toLowerCase()
-          .replace(/[^a-z0-9-]/g, "") ||
+      ? sanitizeLiveUsernameInput(newPkgHandle.trim() || "guldkoc")
+      : sanitizeLiveUsernameInput(ownCreatorProfile.username.trim()) ||
         (user?.uid.slice(0, 10).toLowerCase() ?? "creator");
 
     const item: RealCreatorServiceItem = {
@@ -1638,11 +1636,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   async function handleAddAdminCreator(e: React.FormEvent) {
     e.preventDefault();
     if (!newCrName.trim() || !newCrHandle.trim()) return;
-    const cleanUsername = newCrHandle
-      .trim()
-      .replace(/^@/, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "");
+    const cleanUsername = slugifyTurkishUsername(newCrHandle);
     if (cleanUsername.length < 3) return;
 
     const newItem: RealCreatorItem = {
@@ -2879,11 +2873,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     setProposalNotice("");
     setProposalError("");
 
-    const cleanHandle = ownCreatorProfile.username
-      .trim()
-      .toLowerCase()
-      .replace(/^@/, "")
-      .replace(/[^a-z0-9-]/g, "");
+    const cleanHandle = sanitizeLiveUsernameInput(
+      ownCreatorProfile.username.trim()
+    );
     if (cleanHandle.length < 3) {
       setProposalError(
         "Teklif göndermeden önce lütfen yukarıdan profil kullanıcı adınızı kaydedin."
@@ -3017,27 +3009,13 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
     member: RegisteredMemberItem,
     placement?: { citySlug: string; categorySlug: string }
   ): Promise<boolean> {
-    const trMap: Record<string, string> = {
-      ç: "c",
-      ğ: "g",
-      ı: "i",
-      ö: "o",
-      ş: "s",
-      ü: "u",
-    };
     const rawBase =
       member.socialHandle ||
       member.displayName ||
       (member.email.split("@")[0] ?? member.uid);
     const cleanUsername =
-      rawBase
-        .trim()
-        .toLowerCase()
-        .replace(/^@/, "")
-        .replace(/[çğıöşü]/g, (c) => trMap[c] || c)
-        .replace(/[^a-z0-9-]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 40) || `creator-${member.uid.slice(0, 8).toLowerCase()}`;
+      slugifyTurkishUsername(rawBase).slice(0, 40) ||
+      `creator-${member.uid.slice(0, 8).toLowerCase()}`;
 
     const existingCreator = adminCreators.find((c) => c.id === member.uid);
     const cityObj =
