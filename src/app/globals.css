@@ -21,24 +21,41 @@ body {
 
 /* Boost low-contrast muted slate text across all pages to exceed 7:1 AAA contrast */
 .text-slate-400 {
-  color: #475569 !important;
-}
-.text-slate-500 {
   color: #334155 !important;
 }
-.text-slate-600 {
+.text-slate-500 {
   color: #1e293b !important;
 }
-.text-slate-700 {
+.text-slate-600 {
   color: #0f172a !important;
 }
+.text-slate-700 {
+  color: #090d16 !important;
+}
 
-/* Dark-background overrides keep bright legible text */
+/* Dark-background overrides keep bright legible text (prevents light-mode !important rules from darkening text on dark surfaces) */
 .bg-slate-950 .text-slate-300,
+.bg-slate-900 .text-slate-300,
+.bg-indigo-950 .text-slate-300,
 .from-slate-950 .text-slate-300,
+.from-indigo-950 .text-slate-300,
 .via-slate-900 .text-indigo-100,
 .from-indigo-950 .text-indigo-100 {
   color: #f8fafc !important;
+}
+.bg-slate-950 .text-slate-400,
+.bg-slate-900 .text-slate-400,
+.bg-indigo-950 .text-slate-400,
+.from-slate-950 .text-slate-400,
+.from-indigo-950 .text-slate-400 {
+  color: #e2e8f0 !important;
+}
+.bg-slate-950 .text-slate-500,
+.bg-slate-900 .text-slate-500,
+.bg-indigo-950 .text-slate-500,
+.from-slate-950 .text-slate-500,
+.from-indigo-950 .text-slate-500 {
+  color: #cbd5e1 !important;
 }
 
 /* Enforce >= 3:1 non-text contrast on card borders and form controls (WCAG 1.4.11) */
@@ -47,22 +64,22 @@ body {
 }
 .border-slate-200,
 .border-slate-200\/80 {
-  border-color: #94a3b8 !important;
+  border-color: #64748b !important;
 }
 .border-slate-300 {
-  border-color: #64748b !important;
+  border-color: #475569 !important;
 }
 
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 select,
 textarea {
-  border-color: #475569;
+  border-color: #334155;
   color: #090d16;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #475569;
+  color: #334155;
   opacity: 1;
 }
 

@@ -145,14 +145,14 @@ function buildSandboxedEmailDoc(html: string, allowRemoteImages: boolean): strin
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
 <style>
-  body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.6; color: #0f172a; background: #ffffff; word-break: break-word; }
+  body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 1.65; color: #090d16; background: #ffffff; word-break: break-word; }
   img { max-width: 100%; height: auto; }
   table { max-width: 100%; }
-  a { color: #4338ca; }
-  blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid #cbd5e1; color: #475569; }
+  a { color: #1e3a8a; font-weight: 600; }
+  blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid #475569; color: #1e293b; }
 </style>
 </head>
-<body>${html || "<p style='color:#64748b'>(Boş ileti)</p>"}</body>
+<body>${html || "<p style='color:#334155'>(Boş ileti)</p>"}</body>
 </html>`;
 }
 
@@ -1214,10 +1214,10 @@ export function AdminMailSection({
                       key={`${item.folder}:${item.uid}`}
                       className={`flex items-start gap-2.5 p-3 transition ${
                         selected
-                          ? "bg-indigo-50/80"
+                          ? "bg-indigo-100 ring-1 ring-inset ring-indigo-500"
                           : !item.seen
-                            ? "bg-white hover:bg-slate-50"
-                            : "bg-slate-50/30 hover:bg-slate-50"
+                            ? "bg-white hover:bg-slate-100"
+                            : "bg-slate-50 hover:bg-slate-100"
                       }`}
                     >
                       <input
@@ -1238,7 +1238,7 @@ export function AdminMailSection({
                         onClick={() => void openMessage(item)}
                         className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
                       >
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-extrabold text-indigo-800">
+                        <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-indigo-700 text-[11px] font-extrabold text-white">
                           {extractInitials(item.fromName || item.fromEmail)}
                         </div>
                         <div className="min-w-0 flex-1">
@@ -1289,13 +1289,13 @@ export function AdminMailSection({
                         onClick={() =>
                           void runAction([item.uid], item.flagged ? "unflag" : "flag")
                         }
-                        className="mt-0.5 shrink-0 p-1 text-slate-300 hover:text-amber-500"
+                        className="mt-0.5 shrink-0 p-1 text-slate-600 hover:text-amber-600"
                         aria-label="Yıldızla"
                       >
                         <Star
                           size={14}
                           className={
-                            item.flagged ? "fill-amber-400 text-amber-400" : ""
+                            item.flagged ? "fill-amber-500 text-amber-600" : ""
                           }
                         />
                       </button>
