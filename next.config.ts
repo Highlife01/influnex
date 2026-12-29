@@ -47,6 +47,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   distDir: process.env.INFLUNEX_BUILD_DIR || ".next",
+  serverExternalPackages: ["imapflow", "mailparser", "sanitize-html"],
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,

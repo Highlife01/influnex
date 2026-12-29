@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Globe,
   Lock,
+  Mail,
   ShieldCheck,
   Sparkles,
   TrendingUp,
@@ -23,6 +24,7 @@ import {
   campaignPackHref,
   campaignPackTotalTl,
 } from "@/lib/campaigns/campaignPacks";
+import { SITE_CONTACT } from "@/lib/config/contact";
 import {
   FEATURED_CITIES,
   INITIAL_CATEGORIES,
@@ -1143,6 +1145,36 @@ export default async function HomePage({
               </p>
             </details>
           ))}
+        </div>
+
+        <div className="mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-6 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">
+              {locale === "tr"
+                ? "Sorunuz veya kurumsal iş birliği talebiniz mi var?"
+                : "Questions or brand partnership inquiries?"}
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              {locale === "tr"
+                ? "Ekibimize doğrudan e-posta, telefon veya WhatsApp üzerinden ulaşabilirsiniz."
+                : "Reach our team directly via email, phone, or WhatsApp."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href={`mailto:${SITE_CONTACT.email}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-700"
+            >
+              <Mail size={16} aria-hidden="true" />
+              <span>{SITE_CONTACT.email}</span>
+            </a>
+            <a
+              href={SITE_CONTACT.telHref}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 transition hover:bg-slate-50"
+            >
+              {SITE_CONTACT.phoneDisplay}
+            </a>
+          </div>
         </div>
       </section>
     </div>

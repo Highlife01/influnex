@@ -284,6 +284,27 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // --- Corporate Mailbox (info@influnex.com.tr) Admin-only cache, drafts, settings ---
+    match /influnex_mailSyncState/{docId} {
+      allow read: if isAdmin() && isInfluNexTenantDoc();
+      allow write: if false;
+    }
+
+    match /influnex_mailCache/{docId} {
+      allow read: if isAdmin() && isInfluNexTenantDoc();
+      allow write: if false;
+    }
+
+    match /influnex_mailDrafts/{draftId} {
+      allow read: if isAdmin() && isInfluNexTenantDoc();
+      allow write: if false;
+    }
+
+    match /influnex_mailSettings/{docId} {
+      allow read: if isAdmin() && isInfluNexTenantDoc();
+      allow write: if false;
+    }
+
     // Default deny for everything else
     match /{document=**} {
       allow read, write: if false;

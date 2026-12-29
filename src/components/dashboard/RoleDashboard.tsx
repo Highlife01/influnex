@@ -38,6 +38,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   Package,
@@ -145,6 +146,10 @@ const AdminLedgerSection = dynamic(
   () => import("./AdminLedgerSection").then((m) => m.AdminLedgerSection),
   { loading: () => <PanelSectionLoader /> }
 );
+const AdminMailSection = dynamic(
+  () => import("./AdminMailSection").then((m) => m.AdminMailSection),
+  { loading: () => <PanelSectionLoader /> }
+);
 const AdminMembersSection = dynamic(
   () => import("./AdminMembersSection").then((m) => m.AdminMembersSection),
   { loading: () => <PanelSectionLoader /> }
@@ -230,6 +235,31 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
   const [adminBrandOffers, setAdminBrandOffers] = useState<BrandOfferRecord[]>(
     []
   );
+  const [unreadMailCount, setUnreadMailCount] = useState<number>(0);
+
+  // Load lightweight unread badge from Firestore cache (0 IMAP cost).
+  useEffect(() => {
+    if (!verifiedAdmin || !user || activeViewRole !== "ADMIN") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch("/api/v1/admin/mail/status", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) {
+          setUnreadMailCount(Number(data?.state?.unreadInbox ?? 0));
+        }
+      } catch {
+        // non-fatal badge fetch
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeViewRole, user, verifiedAdmin]);
   const [adminNotice, setAdminNotice] = useState<string>("");
   const [activityLogs, setActivityLogs] = useState<string[]>([]);
   const [ownCreatorProfile, setOwnCreatorProfile] =
@@ -3511,6 +3541,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       Icon: UserCheck,
     },
     {
+      id: "mail",
+      label: "E-Posta (info@)",
+      badge: unreadMailCount > 0 ? String(unreadMailCount) : "",
+      Icon: Mail,
+    },
+    {
       id: "verifications",
       label: "Influencer Vitrini",
       badge: String(adminCreators.length),
@@ -4651,6 +4687,20 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
                     members={registeredMembers}
                     campaigns={adminCampaigns}
                     orders={ledgerOrders}
+                  />
+                )}
+
+                {activeTab === "mail" && (
+                  <AdminMailSection
+                    user={user}
+                    contacts={registeredMembers
+                      .filter((m) => Boolean(m.email))
+                      .map((m) => ({
+                        email: m.email,
+                        name: m.displayName || m.email,
+                      }))}
+                    onUnreadCountChange={setUnreadMailCount}
+                    pushLog={pushLog}
                   />
                 )}
 

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, BriefcaseBusiness, LogIn, Search, Workflow } from "lucide-react";
+import { BookOpen, BriefcaseBusiness, LogIn, Mail, Search, Workflow } from "lucide-react";
 import type { SupportedLocale } from "@/lib/types/domain";
 import { COMPANY_INFO, SITE_CONTACT } from "@/lib/config/contact";
 import { INITIAL_CATEGORIES, INITIAL_CITIES } from "@/lib/data/catalog";
@@ -78,6 +78,15 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
               <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium">
                 {locale === "tr" ? "%85 Üretici Payı" : "85% creator share"}
               </span>
+            </div>
+            <div className="mt-4">
+              <a
+                href={`mailto:${SITE_CONTACT.email}`}
+                className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 transition hover:bg-indigo-100"
+              >
+                <Mail size={14} aria-hidden="true" />
+                <span>{SITE_CONTACT.email}</span>
+              </a>
             </div>
             <div className="mt-4">
               <a

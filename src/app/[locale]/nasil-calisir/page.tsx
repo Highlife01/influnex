@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CommissionCalculatorWidget } from "@/components/CommissionCalculatorWidget";
 import { JsonLd } from "@/components/JsonLd";
+import { SITE_CONTACT } from "@/lib/config/contact";
 import { normalizeLocale } from "@/lib/i18n/dictionary";
 import {
   buildBreadcrumbJsonLd,
@@ -148,6 +149,32 @@ export default async function HowItWorksPage({
 
       <div className="mt-10">
         <CommissionCalculatorWidget locale={locale} />
+      </div>
+
+      <div className="mt-8 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-6 text-sm text-slate-700">
+        <p className="font-bold text-slate-900">
+          {isTurkish
+            ? "Destek ve Kurumsal İletişim"
+            : "Support & Corporate Contact"}
+        </p>
+        <p className="mt-1">
+          {isTurkish
+            ? "Kampanya kurgusu, havale bildirimi veya yayıncı kaydı için bize yazabilirsiniz: "
+            : "Reach out for campaign setup, transfer verification, or creator onboarding: "}
+          <a
+            href={`mailto:${SITE_CONTACT.email}`}
+            className="font-bold text-indigo-700 hover:underline"
+          >
+            {SITE_CONTACT.email}
+          </a>
+          {" • "}
+          <a
+            href={SITE_CONTACT.telHref}
+            className="font-semibold text-slate-800 hover:underline"
+          >
+            {SITE_CONTACT.phoneDisplay}
+          </a>
+        </p>
       </div>
     </div>
   );
