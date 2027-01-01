@@ -94,7 +94,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=0, s-maxage=60, stale-while-revalidate=600",
+            value: "public, max-age=0, s-maxage=300, stale-while-revalidate=3600",
           },
         ],
       },
@@ -103,7 +103,37 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=0, s-maxage=60, stale-while-revalidate=600",
+            value: "public, max-age=0, s-maxage=300, stale-while-revalidate=3600",
+          },
+        ],
+      },
+      {
+        source:
+          "/:locale(tr|en)/:page(hakkimizda|about|nasil-calisir|how-it-works|sozluk|glossary|karsilastirma|compare|influencer-reklam-fiyatlari|pricing|reklam-yuzu|advertising-faces|model-cast|models-cast|marka-tarama|brand-scan|blog)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source: "/:locale(tr|en)/:page(blog|hukuki|hizmetler)/:slug*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source:
+          "/:asset(logo\\.png|icon-mark\\.png|favicon\\.png|apple-touch-icon\\.png|icon\\.svg)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value:
+              "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
           },
         ],
       },

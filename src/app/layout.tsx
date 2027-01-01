@@ -78,6 +78,12 @@ export default async function RootLayout({
       <head>
         <link rel="preconnect" href="https://www.googletagmanager.com" />
         <link
+          rel="preconnect"
+          href="https://lh3.googleusercontent.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
+        <link
           rel="alternate"
           type="text/markdown"
           title="InfluNex GEO Knowledge Base"

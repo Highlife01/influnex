@@ -60,6 +60,24 @@ describe("Performance & Caching Optimizations", () => {
       ogRule?.headers.find((h) => h.key === "Cache-Control")?.value
     ).toContain("s-maxage=86400");
 
+    const homeRule = rules.find((r) => r.source === "/:locale(tr|en)");
+    expect(
+      homeRule?.headers.find((h) => h.key === "Cache-Control")?.value
+    ).toContain("s-maxage=300");
+
+    const editorialRule = rules.find(
+      (r) => typeof r.source === "string" && r.source.includes("hakkimizda")
+    );
+    expect(
+      editorialRule?.headers.find((h) => h.key === "Cache-Control")?.value
+    ).toContain("s-maxage=1800");
+
+    const cloudbuildYaml = fs.readFileSync(
+      path.resolve(process.cwd(), "cloudbuild.yaml"),
+      "utf8"
+    );
+    expect(cloudbuildYaml).toContain("--cpu-boost");
+
     const privateDashboardRule = rules.find(
       (r) =>
         r.source === "/:locale(tr|en)/:section(admin|yonetim|panel|giris|kayit)"

@@ -23,7 +23,10 @@ export async function GET(
       ? asset.url
       : `${SITE_BASE_URL}${asset.url.startsWith("/") ? asset.url : `/${asset.url}`}`;
     const res = NextResponse.redirect(target, 302);
-    res.headers.set("Cache-Control", "no-store");
+    res.headers.set(
+      "Cache-Control",
+      "public, max-age=300, s-maxage=1800, stale-while-revalidate=86400"
+    );
     return res;
   }
 

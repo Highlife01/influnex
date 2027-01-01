@@ -124,7 +124,8 @@ describe("InfluNex Order State Machine, Data Isolation & Security Controls", () 
       acceptedTermsVersion: "v1.0-DRAFT",
     });
 
-    expect(order.orderCode).toBe("INF-2026-000001");
+    const currentYear = new Date().getUTCFullYear();
+    expect(order.orderCode).toBe(`INF-${currentYear}-000001`);
     expect(order.status).toBe("PAYMENT_PENDING");
     expect(order.snapshot.platformCommissionMinorUnits).toBe(150000); // 1.500 TL
     expect(order.snapshot.creatorNetPayoutMinorUnits).toBe(850000); // 8.500 TL
