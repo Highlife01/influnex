@@ -238,12 +238,24 @@ export function recommendCreatorsFromNaturalLanguage(
           ? "Yönetici doğrulamalı"
           : "Kullanıcı beyanlı";
 
-    reasonsTr.push(
-      `%${creator.averageEngagementRate} etkileşim oranı (${verificationLabelTr})`
-    );
-    reasonsEn.push(
-      `${creator.averageEngagementRate}% engagement rate (${creator.metricVerificationSource})`
-    );
+    if (creator.averageEngagementRate > 0) {
+      reasonsTr.push(
+        `%${creator.averageEngagementRate} etkileşim oranı (${verificationLabelTr})`
+      );
+      reasonsEn.push(
+        `${creator.averageEngagementRate}% engagement rate (${creator.metricVerificationSource})`
+      );
+    } else if (creator.averageViews > 0) {
+      reasonsTr.push(
+        `${creator.averageViews.toLocaleString("tr-TR")} ort. görüntülenme (${verificationLabelTr})`
+      );
+      reasonsEn.push(
+        `${creator.averageViews.toLocaleString("en-US")} avg views (${creator.metricVerificationSource})`
+      );
+    } else {
+      reasonsTr.push(`Profil doğrulama durumu: ${verificationLabelTr}`);
+      reasonsEn.push(`Metric verification: ${creator.metricVerificationSource}`);
+    }
 
     scored.push({
       creator,

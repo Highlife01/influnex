@@ -406,7 +406,9 @@ export default async function DynamicSlugPage({
                   {locale === "tr" ? "Etkileşim Oranı" : "Engagement Rate"}
                 </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-emerald-700">
-                  %{creator.averageEngagementRate}
+                  {creator.averageEngagementRate > 0
+                    ? `%${creator.averageEngagementRate}`
+                    : "—"}
                 </dd>
               </div>
               <div>
@@ -414,9 +416,11 @@ export default async function DynamicSlugPage({
                   {locale === "tr" ? "Ort. Görüntülenme" : "Average Views"}
                 </dt>
                 <dd className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {creator.averageViews.toLocaleString(
-                    locale === "tr" ? "tr-TR" : "en-US"
-                  )}
+                  {creator.averageViews > 0
+                    ? creator.averageViews.toLocaleString(
+                        locale === "tr" ? "tr-TR" : "en-US"
+                      )
+                    : "—"}
                 </dd>
               </div>
               <div>

@@ -235,7 +235,8 @@ export function BrandScanTool({ locale }: { locale: Locale }) {
                         @{c.username} • {c.cityNameTr} • {c.platforms.join(", ")}
                       </p>
                       <p className="mt-1 text-slate-700">
-                        {c.totalFollowers.toLocaleString("tr-TR")} {tr ? "takipçi" : "followers"} • %{c.averageEngagementRate} ER •{" "}
+                        {c.totalFollowers.toLocaleString("tr-TR")} {tr ? "takipçi" : "followers"}
+                        {c.averageEngagementRate > 0 ? ` • %${c.averageEngagementRate} ER` : ""} •{" "}
                         {c.startingPriceMinorUnits > 0
                           ? `${tr ? "başlangıç" : "from"} ${formatMinorUnits(c.startingPriceMinorUnits)}`
                           : tr

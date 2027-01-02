@@ -270,6 +270,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       category: "Güzellik & Kozmetik",
       platform: "INSTAGRAM",
       followers: 0,
+      averageViews: 0,
       socialUrl: "",
       tiktokUrl: "",
       phone: "",
@@ -660,6 +661,9 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: Number(
             ownRawCreator.totalFollowers ?? ownRawCreator.followers ?? 0
           ),
+          averageViews: Number(
+            (ownRawCreator as Record<string, unknown>).averageViews ?? 0
+          ),
           socialUrl: String(
             ownRawCreator.socialProfileUrl || ownRawCreator.socialUrl || ""
           ),
@@ -938,6 +942,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             p.primaryPlatform || "INSTAGRAM"
           ) as RealCreatorServiceItem["platform"],
           followers: Number(p.totalFollowers || 0),
+          averageViews: Number(p.averageViews || 0),
           socialUrl: String(p.socialProfileUrl || ""),
           tiktokUrl:
             p.socialLinks &&
@@ -1380,6 +1385,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           categorySlug,
           platform: ownCreatorProfile.platform,
           followers: Math.max(0, Number(ownCreatorProfile.followers) || 0),
+          averageViews: Math.max(0, Number(ownCreatorProfile.averageViews) || 0),
           socialUrl: ownCreatorProfile.socialUrl.trim(),
           tiktokUrl: (ownCreatorProfile.tiktokUrl || "").trim(),
           phone: normalizedPhone,
@@ -1392,6 +1398,7 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         error?: string;
         profile?: {
           avatarUrl?: string;
+          averageViews?: number;
           portfolio?: CreatorProfileDraft["portfolio"];
         };
       };
@@ -1407,6 +1414,10 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
         displayName: cleanName,
         username: cleanUsername,
         phone: formatPhoneDisplay(normalizedPhone),
+        averageViews:
+          typeof payload.profile?.averageViews === "number"
+            ? payload.profile.averageViews
+            : prev.averageViews,
         avatarUrl: payload.profile?.avatarUrl || prev.avatarUrl,
         portfolio: payload.profile?.portfolio || prev.portfolio,
         isPublished: true,

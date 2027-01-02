@@ -35,8 +35,8 @@ const PortfolioItemInputSchema = z.object({
   title: z.string().trim().min(2).max(100),
   platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
   format: z.enum(["VIDEO", "IMAGE", "SHORT", "REEL"]).default("REEL"),
-  contentUrl: z.string().trim().min(8).max(1000),
-  thumbnailUrl: z.string().trim().max(1000).optional(),
+  contentUrl: z.string().trim().min(8).max(2000),
+  thumbnailUrl: z.string().trim().max(16_000).optional().or(z.literal("")),
   brandCategorySlug: z.string().trim().max(80).optional(),
   durationSeconds: z.number().int().min(1).max(3600).optional(),
 });
@@ -56,6 +56,7 @@ const OwnCreatorProfileSchema = z.object({
   categorySlug: z.string().regex(/^[a-z0-9-]+$/),
   platform: z.enum(["INSTAGRAM", "TIKTOK", "YOUTUBE", "UGC"]),
   followers: z.number().int().min(0).max(100_000_000),
+  averageViews: z.number().int().min(0).max(100_000_000).optional(),
   socialUrl: z.string().trim().max(400).optional().or(z.literal("")),
   tiktokUrl: z.string().trim().max(400).optional().or(z.literal("")),
   phone: z.string().trim().max(32).optional().or(z.literal("")),
@@ -108,11 +109,13 @@ export async function POST(req: Request) {
     const rawBody = await req.json().catch(() => null);
     const parsed = OwnCreatorProfileSchema.safeParse(rawBody);
     if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const fieldLabel = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
       return NextResponse.json(
         {
-          error:
-            parsed.error.issues[0]?.message ||
-            "Lütfen profil bilgilerinizi kontrol edin.",
+          error: issue?.message
+            ? `${fieldLabel}${issue.message}`
+            : "Lütfen profil bilgilerinizi kontrol edin.",
           issues: parsed.error.issues,
         },
         { status: 400 }
@@ -206,9 +209,14 @@ export async function POST(req: Request) {
     prevUsernames.delete(cleanUsername);
 
     // Resolve clean avatar (uploaded -> existing safe -> Google photo -> monogram SVG)
+    const incomingAvatar = input.avatarUrl?.trim() || "";
     let resolvedAvatar = "";
-    if (input.avatarUrl && isSafeAvatarUrl(input.avatarUrl)) {
-      resolvedAvatar = input.avatarUrl;
+    if (
+      incomingAvatar &&
+      !incomingAvatar.startsWith("/creator-avatar/") &&
+      isSafeAvatarUrl(incomingAvatar)
+    ) {
+      resolvedAvatar = incomingAvatar;
     } else if (
       typeof existingData.avatarUrl === "string" &&
       isSafeAvatarUrl(existingData.avatarUrl) &&
@@ -323,6 +331,12 @@ export async function POST(req: Request) {
       platforms: mergedPlatforms,
       primaryPlatform: input.platform,
       totalFollowers: input.followers,
+      averageViews:
+        input.averageViews !== undefined
+          ? input.averageViews
+          : typeof existingData.averageViews === "number"
+            ? existingData.averageViews
+            : 0,
       // Unknown until measured; never a made-up rate.
       averageEngagementRate:
         typeof existingData.averageEngagementRate === "number"
@@ -346,10 +360,16 @@ export async function POST(req: Request) {
       metricVerificationSource: (() => {
         const storedSource = existingData.metricVerificationSource;
         const storedFollowers = Number(existingData.totalFollowers ?? 0);
+        const storedAvgViews = Number(existingData.averageViews ?? 0);
         const isVerifiedSource =
           storedSource === "API_VERIFIED" || storedSource === "ADMIN_VERIFIED";
-        // Editing the follower count away from the verified figure downgrades self-declared metrics.
-        if (isVerifiedSource && input.followers === storedFollowers) {
+        // Editing declared metrics away from verified figures downgrades self-declared metrics.
+        if (
+          isVerifiedSource &&
+          input.followers === storedFollowers &&
+          (input.averageViews === undefined ||
+            input.averageViews === storedAvgViews)
+        ) {
           return storedSource;
         }
         return "USER_DECLARED";

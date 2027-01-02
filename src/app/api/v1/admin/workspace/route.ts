@@ -84,7 +84,7 @@ const CreatorInputSchema = z.object({
   headlineEn: z.string().trim().min(5).max(180).optional(),
   bioTr: z.string().trim().min(10).max(1500),
   bioEn: z.string().trim().min(10).max(1500).optional(),
-  avatarUrl: z.string().min(5).max(500),
+  avatarUrl: z.string().min(5).max(200_000),
   offersUgc: z.boolean(),
   isInfluencerLeader: z.boolean().optional(),
   status: z.enum(["DRAFT", "PENDING_REVIEW", "APPROVED", "SUSPENDED"]),

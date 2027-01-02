@@ -28,6 +28,7 @@ import {
   MAX_PORTFOLIO_ITEMS,
   MAX_PORTFOLIO_VIDEO_BYTES,
   normalizePortfolioItems,
+  resolvePortfolioThumbnail,
   validatePortfolioVideoUpload,
 } from "@/lib/social/portfolioUtils";
 import {
@@ -146,6 +147,66 @@ describe("Portfolio 10-video limit & Cloud Storage upload flow", () => {
       })
     );
     expect(overRes.status).toBe(400);
+
+    // Regression: re-submitting saved SVG placeholder thumbnails (>1000 chars),
+    // data URI avatar, and self-reported averageViews must succeed.
+    const svgThumb = resolvePortfolioThumbnail(
+      "INSTAGRAM",
+      "REEL",
+      "572 bin izlenme: Ornek Reels videosu",
+      "https://www.instagram.com/reel/DgenGCIMYbT/"
+    );
+    expect(svgThumb.length).toBeGreaterThan(1000);
+    const dataUriAvatar = `data:image/jpeg;base64,${"A".repeat(1200)}`;
+    signInAs("cr_ten", "CREATOR");
+    const updateWithThumbRes = await upsertOwnProfile(
+      jsonRequest("/api/v1/creators/me", {
+        displayName: "Seyran Akalın",
+        username: "on-video-uretici",
+        citySlug: "istanbul",
+        cityNameTr: "İstanbul",
+        categorySlug: "guzellik",
+        platform: "INSTAGRAM",
+        followers: 7864,
+        averageViews: 120000,
+        avatarUrl: dataUriAvatar,
+        portfolio: [
+          {
+            id: "pf_long_svg",
+            title: "Örnek Reels",
+            platform: "INSTAGRAM",
+            format: "REEL",
+            contentUrl: "https://www.instagram.com/reel/DgenGCIMYbT/",
+            thumbnailUrl: svgThumb,
+          },
+        ],
+      })
+    );
+    expect(updateWithThumbRes.status).toBe(200);
+    const updatedDoc = readDoc("influnex_publicCreatorProfiles", "cr_ten");
+    expect(updatedDoc?.totalFollowers).toBe(7864);
+    expect(updatedDoc?.averageViews).toBe(120000);
+    expect(updatedDoc?.avatarUrl).toBe(dataUriAvatar);
+
+    // Proxy avatar path from liveStore must preserve stored raster data URI
+    signInAs("cr_ten", "CREATOR");
+    const proxySaveRes = await upsertOwnProfile(
+      jsonRequest("/api/v1/creators/me", {
+        displayName: "Seyran Akalın",
+        username: "on-video-uretici",
+        citySlug: "istanbul",
+        cityNameTr: "İstanbul",
+        categorySlug: "guzellik",
+        platform: "INSTAGRAM",
+        followers: 7864,
+        averageViews: 120000,
+        avatarUrl: "/creator-avatar/on-video-uretici?v=1223",
+      })
+    );
+    expect(proxySaveRes.status).toBe(200);
+    expect(readDoc("influnex_publicCreatorProfiles", "cr_ten")?.avatarUrl).toBe(
+      dataUriAvatar
+    );
   });
 
   it("enforces role/IDOR/magic-byte security on /api/v1/creators/me/portfolio-video and stores valid MP4s under isolated creator path", async () => {

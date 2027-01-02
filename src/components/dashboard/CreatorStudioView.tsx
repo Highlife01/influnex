@@ -56,6 +56,7 @@ export interface CreatorProfileDraft {
   category: string;
   platform: RealCreatorServiceItem["platform"];
   followers: number;
+  averageViews?: number;
   socialUrl: string;
   tiktokUrl?: string;
   phone?: string;
@@ -143,6 +144,7 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
   const [pfUrl, setPfUrl] = useState("");
   const [pfErr, setPfErr] = useState("");
   const [pfNotice, setPfNotice] = useState("");
+  const [avatarNotice, setAvatarNotice] = useState("");
   const [pfUploading, setPfUploading] = useState(false);
 
   const portfolioList = props.creatorProfile.portfolio || [];
@@ -336,7 +338,13 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
 
   function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file || !file.type.startsWith("image/")) return;
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setAvatarNotice("Lütfen JPEG, PNG veya WebP formatında bir görsel seçin.");
+      return;
+    }
+    setAvatarNotice("");
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -351,11 +359,17 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+        let dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+        if (dataUrl.length > 180_000) {
+          dataUrl = canvas.toDataURL("image/jpeg", 0.68);
+        }
         props.setCreatorProfile({
           ...props.creatorProfile,
           avatarUrl: dataUrl,
         });
+        setAvatarNotice(
+          "Yeni profil fotoğrafı seçildi — kalıcı olması için Profili Güncelle butonuna tıklayın."
+        );
       };
       img.src = String(reader.result || "");
     };
@@ -565,6 +579,11 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 <p className="mt-0.5 text-[11px] text-slate-600">
                   Google profil fotoğrafınız otomatik kullanılır veya cihazınızdan yeni kare fotoğraf seçebilirsiniz.
                 </p>
+                {avatarNotice ? (
+                  <p className="mt-1 text-[11px] font-semibold text-indigo-700">
+                    {avatarNotice}
+                  </p>
+                ) : null}
               </div>
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100">
                 <Camera size={14} className="text-indigo-600" />
@@ -703,6 +722,26 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                   })
                 }
                 placeholder="Örn: 25000"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="prof-avg-views" className="block font-bold text-slate-700">
+                Ort. Video / Reels Görüntülenme
+              </label>
+              <input
+                id="prof-avg-views"
+                type="number"
+                min={0}
+                value={props.creatorProfile.averageViews ?? 0}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    averageViews: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                placeholder="Örn: 120000"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
               />
             </div>
