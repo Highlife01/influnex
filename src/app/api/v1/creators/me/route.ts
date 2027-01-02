@@ -19,8 +19,11 @@ import {
 } from "@/lib/security/apiGuard";
 import { computeCreatorQualityScore } from "@/lib/seo/qualityGate";
 import { resolveDiscoverySlug } from "@/lib/seo/routeRegistry";
+import { resolveDigitalCardThemeKey } from "@/lib/kart/cardThemes";
 import {
+  MAX_CUSTOM_LINKS,
   normalizeCreatorSocialLinks,
+  normalizeCustomLinks,
   sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
 import {
@@ -41,6 +44,12 @@ const PortfolioItemInputSchema = z.object({
   durationSeconds: z.number().int().min(1).max(3600).optional(),
 });
 
+const CustomLinkInputSchema = z.object({
+  id: z.string().trim().max(64).optional(),
+  label: z.string().trim().min(1).max(60),
+  url: z.string().trim().min(8).max(500),
+});
+
 const OwnCreatorProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(100),
   username: z
@@ -59,6 +68,12 @@ const OwnCreatorProfileSchema = z.object({
   averageViews: z.number().int().min(0).max(100_000_000).optional(),
   socialUrl: z.string().trim().max(400).optional().or(z.literal("")),
   tiktokUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  youtubeUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  xUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  linkedinUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  websiteUrl: z.string().trim().max(400).optional().or(z.literal("")),
+  customLinks: z.array(CustomLinkInputSchema).max(MAX_CUSTOM_LINKS).optional(),
+  cardTheme: z.enum(["slate", "emerald", "royal", "amber", "light"]).optional(),
   phone: z.string().trim().max(32).optional().or(z.literal("")),
   bio: z.string().trim().max(600).optional().or(z.literal("")),
   avatarUrl: z.string().trim().max(200_000).optional().or(z.literal("")),
@@ -236,19 +251,34 @@ export async function POST(req: Request) {
     const cityNameTr = cityObj?.nameTr || input.cityNameTr;
     const catLabelTr = catObj?.nameTr || "Dijital İçerik";
     const cleanSocialUrl = sanitizeSocialUrl(input.socialUrl) || "";
-    const cleanTiktokUrl = sanitizeSocialUrl(input.tiktokUrl);
     const baseSocialLinks: Record<string, unknown> =
       existingData.socialLinks && typeof existingData.socialLinks === "object"
         ? { ...(existingData.socialLinks as Record<string, unknown>) }
         : {};
-    if (input.tiktokUrl !== undefined) {
-      if (cleanTiktokUrl) baseSocialLinks.TIKTOK = cleanTiktokUrl;
-      else delete baseSocialLinks.TIKTOK;
+    const channelUpdates: Array<[string, string | undefined]> = [
+      ["TIKTOK", input.tiktokUrl],
+      ["YOUTUBE", input.youtubeUrl],
+      ["X", input.xUrl],
+      ["LINKEDIN", input.linkedinUrl],
+      ["WEBSITE", input.websiteUrl],
+    ];
+    for (const [channel, rawVal] of channelUpdates) {
+      if (rawVal === undefined) continue;
+      const cleanChannelUrl = sanitizeSocialUrl(rawVal);
+      if (cleanChannelUrl) baseSocialLinks[channel] = cleanChannelUrl;
+      else delete baseSocialLinks[channel];
     }
     const mergedSocialLinks = normalizeCreatorSocialLinks(
       baseSocialLinks,
       cleanSocialUrl || undefined,
       input.platform
+    );
+    const resolvedCustomLinks =
+      input.customLinks !== undefined
+        ? normalizeCustomLinks(input.customLinks)
+        : normalizeCustomLinks(existingData.customLinks);
+    const resolvedCardTheme = resolveDigitalCardThemeKey(
+      input.cardTheme ?? existingData.cardTheme
     );
     const mergedPlatforms = Array.from(
       new Set([
@@ -354,6 +384,12 @@ export async function POST(req: Request) {
         `${input.displayName} (@${cleanUsername}) — ${cityNameTr} merkezli ${catLabelTr.toLowerCase()} içerik üreticisi.`,
       ...(cleanSocialUrl ? { socialProfileUrl: cleanSocialUrl } : {}),
       ...(mergedSocialLinks ? { socialLinks: mergedSocialLinks } : {}),
+      ...(resolvedCustomLinks.length > 0 ||
+      (input.customLinks !== undefined &&
+        Array.isArray(existingData.customLinks))
+        ? { customLinks: resolvedCustomLinks }
+        : {}),
+      ...(resolvedCardTheme ? { cardTheme: resolvedCardTheme } : {}),
       portfolio: resolvedPortfolio,
       offersUgc:
         input.platform === "UGC" || Boolean(existingData.offersUgc),
@@ -408,7 +444,8 @@ export async function POST(req: Request) {
           Boolean(
             mergedSocialLinks &&
               Object.values(mergedSocialLinks).some((u) => Boolean(u))
-          ),
+          ) ||
+          resolvedCustomLinks.length > 0,
         totalFollowers: input.followers,
         startingPriceMinorUnits: hasOwnedServicesSnapshot
           ? cheapestActiveServicePrice

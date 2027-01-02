@@ -120,8 +120,24 @@ export interface CreatorServiceRecord {
   updatedAt: string;
 }
 
+export interface CreatorCustomLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export type DigitalCardThemeKey =
+  | "slate"
+  | "emerald"
+  | "royal"
+  | "amber"
+  | "light";
+
 export type CreatorSocialLinks = Partial<
-  Record<Exclude<SupportedPlatform, "UGC">, string>
+  Record<
+    "INSTAGRAM" | "TIKTOK" | "YOUTUBE" | "X" | "LINKEDIN" | "WEBSITE",
+    string
+  >
 >;
 
 export interface PublicCreatorProfile {
@@ -132,6 +148,8 @@ export interface PublicCreatorProfile {
   displayName: string;
   socialProfileUrl?: string;
   socialLinks?: CreatorSocialLinks;
+  customLinks?: CreatorCustomLink[];
+  cardTheme?: DigitalCardThemeKey;
   isInfluencerLeader?: boolean;
   leaderTitleTr?: string;
   leaderTitleEn?: string;

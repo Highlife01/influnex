@@ -52,6 +52,7 @@ import {
 import { JsonLd } from "@/components/JsonLd";
 import {
   getPlatformContentActionLabel,
+  normalizeCustomLinks,
   resolveCreatorSocialLinks,
 } from "@/lib/social/creatorSocialLinks";
 import { isDirectPortfolioVideoUrl } from "@/lib/social/portfolioUtils";
@@ -437,10 +438,38 @@ export default async function DynamicSlugPage({
               </div>
             </dl>
 
+            {(() => {
+              const customLinks = normalizeCustomLinks(creator.customLinks);
+              if (customLinks.length === 0) return null;
+              return (
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 print:hidden">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    {locale === "tr"
+                      ? "Öne Çıkan Bağlantılar"
+                      : "Featured Links"}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {customLinks.map((item) => (
+                      <a
+                        key={item.id}
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-900 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-50"
+                      >
+                        {item.label} ↗
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             <CreatorMediaKitBar
               profileUrl={`${SITE_BASE_URL}${basePath}/${creator.username}`}
               displayName={creator.displayName}
               locale={locale}
+              cardPath={`/kart/${encodeURIComponent(creator.username)}`}
             />
           </div>
         </div>

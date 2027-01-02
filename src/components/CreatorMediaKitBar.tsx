@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Printer, Share2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy, Printer, QrCode, Share2 } from "lucide-react";
 
 interface CreatorMediaKitBarProps {
   profileUrl: string;
   displayName: string;
   locale?: "tr" | "en";
+  cardPath?: string;
 }
 
 export function CreatorMediaKitBar({
   profileUrl,
   displayName,
   locale = "tr",
+  cardPath,
 }: CreatorMediaKitBarProps) {
   const [copied, setCopied] = useState(false);
 
@@ -46,6 +49,15 @@ export function CreatorMediaKitBar({
         <Printer size={14} aria-hidden="true" />
         {locale === "tr" ? "Medya Kiti (PDF)" : "Media Kit (PDF)"}
       </button>
+      {cardPath ? (
+        <Link
+          href={cardPath}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900 transition hover:bg-indigo-100"
+        >
+          <QrCode size={14} aria-hidden="true" />
+          {locale === "tr" ? "Dijital Kartvizit ↗" : "Digital Business Card ↗"}
+        </Link>
+      ) : null}
       <button
         type="button"
         onClick={() => void handleCopy()}

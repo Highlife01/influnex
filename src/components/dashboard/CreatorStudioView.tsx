@@ -4,18 +4,29 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   Camera,
+  Check,
   CheckCircle2,
+  Copy,
   Crown,
   FileText,
   Globe,
+  Link2,
   PlayCircle,
   PlusCircle,
+  QrCode,
   Send,
   Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import {
+  DIGITAL_CARD_THEME_LIST,
+  resolveDigitalCardThemeKey,
+} from "@/lib/kart/cardThemes";
+import {
+  MAX_CUSTOM_LINKS,
+} from "@/lib/social/creatorSocialLinks";
 import { sanitizeLiveUsernameInput } from "@/lib/text/turkishSlug";
 import {
   INITIAL_CATEGORY_OPTIONS as INITIAL_CATEGORIES,
@@ -36,7 +47,9 @@ import { OrderCommunicationBox } from "./OrderCommunicationBox";
 import { SocialVerifyBox } from "./SocialVerifyBox";
 import {
   CAMPAIGN_TYPE_LABELS,
+  type CreatorCustomLink,
   type CreatorPortfolioItem,
+  type DigitalCardThemeKey,
   type OrderStatus,
   type SupportedPlatform,
 } from "@/lib/types/domain";
@@ -59,6 +72,12 @@ export interface CreatorProfileDraft {
   averageViews?: number;
   socialUrl: string;
   tiktokUrl?: string;
+  youtubeUrl?: string;
+  xUrl?: string;
+  linkedinUrl?: string;
+  websiteUrl?: string;
+  customLinks?: CreatorCustomLink[];
+  cardTheme?: DigitalCardThemeKey;
   phone?: string;
   bio: string;
   avatarUrl?: string;
@@ -146,8 +165,15 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
   const [pfNotice, setPfNotice] = useState("");
   const [avatarNotice, setAvatarNotice] = useState("");
   const [pfUploading, setPfUploading] = useState(false);
+  const [cardCopied, setCardCopied] = useState(false);
+  const [customLinkLabel, setCustomLinkLabel] = useState("");
+  const [customLinkUrl, setCustomLinkUrl] = useState("");
+  const [customLinkErr, setCustomLinkErr] = useState("");
 
   const portfolioList = props.creatorProfile.portfolio || [];
+  const customLinksList = props.creatorProfile.customLinks || [];
+  const activeCardTheme =
+    resolveDigitalCardThemeKey(props.creatorProfile.cardTheme) || "slate";
   const hasRealAvatar = Boolean(
     props.creatorProfile.avatarUrl &&
       props.creatorProfile.avatarUrl.trim() &&
@@ -200,6 +226,52 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
     setPfTitle("");
     setPfUrl("");
     setPfNotice("Portfolyo örneği eklendi — kalıcı olması için Profili Güncelle / Kaydet butonuna tıklayın.");
+  }
+
+  async function handleCopyCardUrl(shareUrl: string) {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCardCopied(true);
+      window.setTimeout(() => setCardCopied(false), 2000);
+    } catch {
+      // Clipboard write unavailable in restricted contexts.
+    }
+  }
+
+  function handleAddCustomLink() {
+    setCustomLinkErr("");
+    const cleanLabel = customLinkLabel.trim();
+    const cleanUrl = customLinkUrl.trim();
+    if (cleanLabel.length < 1 || cleanLabel.length > 60) {
+      setCustomLinkErr("Bağlantı başlığı 1-60 karakter arasında olmalıdır.");
+      return;
+    }
+    if (!/^https?:\/\/.+\..+/i.test(cleanUrl)) {
+      setCustomLinkErr("Lütfen https:// ile başlayan geçerli bir bağlantı adresi girin.");
+      return;
+    }
+    if (customLinksList.length >= MAX_CUSTOM_LINKS) {
+      setCustomLinkErr(`En fazla ${MAX_CUSTOM_LINKS} özel bağlantı ekleyebilirsiniz.`);
+      return;
+    }
+    const nextItem: CreatorCustomLink = {
+      id: `lnk_${Date.now()}_${customLinksList.length}`,
+      label: cleanLabel,
+      url: cleanUrl,
+    };
+    props.setCreatorProfile({
+      ...props.creatorProfile,
+      customLinks: [...customLinksList, nextItem],
+    });
+    setCustomLinkLabel("");
+    setCustomLinkUrl("");
+  }
+
+  function handleRemoveCustomLink(linkId: string) {
+    props.setCreatorProfile({
+      ...props.creatorProfile,
+      customLinks: customLinksList.filter((item) => item.id !== linkId),
+    });
   }
 
   async function handlePortfolioVideoFilesSelected(
@@ -396,13 +468,22 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
             </p>
           </div>
           {hasLiveProfile ? (
-            <Link
-              href={`/${props.locale}/influencer/${cleanHandle}`}
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-50"
-            >
-              <Globe size={15} />
-              Canlı Profilimi Gör (@{cleanHandle}) ↗
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/${props.locale}/influencer/${cleanHandle}`}
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-black text-slate-950 shadow-sm hover:bg-emerald-50"
+              >
+                <Globe size={15} />
+                Canlı Profilim (@{cleanHandle}) ↗
+              </Link>
+              <Link
+                href={`/kart/${encodeURIComponent(cleanHandle)}`}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/60 bg-emerald-500/20 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-emerald-500/30"
+              >
+                <QrCode size={15} />
+                Dijital Kartvizit ↗
+              </Link>
+            </div>
           ) : (
             <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-200">
               Aşağıdan profilini kaydet, anında yayına al
@@ -513,6 +594,59 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               <strong>Profili Kaydet &amp; Yayınla</strong> butonuna tıklayın.
             </div>
           ) : null}
+
+          <div className="mt-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-emerald-50 p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="inline-flex items-center gap-1.5 font-black text-slate-950">
+                  <QrCode size={15} className="text-indigo-600" />
+                  Dijital Kartvizit &amp; Çoklu Link Vitrini
+                </p>
+                <p className="mt-0.5 text-[11px] leading-5 text-slate-600">
+                  Instagram, TikTok, YouTube ve özel koleksiyon linklerinizi tek kartvizitte toplayın;{" "}
+                  <strong>/kart/{cleanHandle || "kullaniciadin"}</strong> adresini sosyal medya biyografinize ekleyin.
+                </p>
+              </div>
+              {hasLiveProfile ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyCardUrl(
+                        `https://www.influnex.com.tr/kart/${cleanHandle}`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    {cardCopied ? (
+                      <>
+                        <Check size={13} className="text-emerald-600" />
+                        Kartvizit Linki Kopyalandı
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={13} />
+                        Kartvizit Linkini Kopyala
+                      </>
+                    )}
+                  </button>
+                  <Link
+                    href={`/kart/${encodeURIComponent(cleanHandle)}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white hover:bg-indigo-700"
+                  >
+                    <QrCode size={13} />
+                    Kartviziti Aç ↗
+                  </Link>
+                  <a
+                    href={`/api/qr/${encodeURIComponent(cleanHandle)}?size=720&download=1`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-900 hover:bg-indigo-100"
+                  >
+                    QR İndir (SVG)
+                  </a>
+                </div>
+              ) : null}
+            </div>
+          </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
             <span className="font-bold text-slate-800">
@@ -810,6 +944,116 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
               </span>
             </div>
 
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-youtube" className="block font-bold text-slate-700">
+                YouTube Linki (Opsiyonel)
+              </label>
+              <input
+                id="prof-youtube"
+                type="url"
+                value={props.creatorProfile.youtubeUrl || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    youtubeUrl: e.target.value,
+                  })
+                }
+                placeholder="https://www.youtube.com/@kanalin"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-x" className="block font-bold text-slate-700">
+                X (Twitter) Linki (Opsiyonel)
+              </label>
+              <input
+                id="prof-x"
+                type="url"
+                value={props.creatorProfile.xUrl || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    xUrl: e.target.value,
+                  })
+                }
+                placeholder="https://x.com/kullaniciadin"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-linkedin" className="block font-bold text-slate-700">
+                LinkedIn Linki (Opsiyonel)
+              </label>
+              <input
+                id="prof-linkedin"
+                type="url"
+                value={props.creatorProfile.linkedinUrl || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    linkedinUrl: e.target.value,
+                  })
+                }
+                placeholder="https://www.linkedin.com/in/kullaniciadin"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-1">
+              <label htmlFor="prof-website" className="block font-bold text-slate-700">
+                Web Sitesi / Blog (Opsiyonel)
+              </label>
+              <input
+                id="prof-website"
+                type="url"
+                value={props.creatorProfile.websiteUrl || ""}
+                onChange={(e) =>
+                  props.setCreatorProfile({
+                    ...props.creatorProfile,
+                    websiteUrl: e.target.value,
+                  })
+                }
+                placeholder="https://alanadin.com"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <span className="block font-bold text-slate-700">
+                Dijital Kartvizit Teması
+              </span>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {DIGITAL_CARD_THEME_LIST.map((themeOpt) => {
+                  const selected = activeCardTheme === themeOpt.key;
+                  return (
+                    <button
+                      key={themeOpt.key}
+                      type="button"
+                      onClick={() =>
+                        props.setCreatorProfile({
+                          ...props.creatorProfile,
+                          cardTheme: themeOpt.key,
+                        })
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        selected
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-950 ring-1 ring-indigo-500"
+                          : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span
+                        className={`h-3 w-3 rounded-full border ${themeOpt.swatchClass}`}
+                        aria-hidden="true"
+                      />
+                      {themeOpt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="sm:col-span-3">
               <label htmlFor="prof-bio" className="block font-bold text-slate-700">
                 Kısa Tanıtım &amp; İş Birliği Özeti
@@ -828,6 +1072,79 @@ export function CreatorStudioView(props: CreatorStudioViewProps) {
                 placeholder="Örn: Güzellik, yaşam tarzı ve UGC ürün videoları üretiyorum."
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
               />
+            </div>
+
+            <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 sm:col-span-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                    <Link2 size={15} className="text-indigo-600" />
+                    Öne Çıkan Özel Bağlantılar ({customLinksList.length}/{MAX_CUSTOM_LINKS})
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    Trendyol / Shopier koleksiyonu, Medya Kiti, WhatsApp veya Discord davet linkinizi hem profilinize hem de dijital kartvizitinize ekleyin.
+                  </p>
+                </div>
+              </div>
+
+              {customLinksList.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {customLinksList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-slate-900">
+                          {item.label}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {item.url}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomLink(item.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 size={12} />
+                        Kaldır
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-6">
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={customLinkLabel}
+                  onChange={(e) => setCustomLinkLabel(e.target.value)}
+                  placeholder="Başlık (Örn: Trendyol Koleksiyonum)"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 sm:col-span-2"
+                />
+                <input
+                  type="url"
+                  value={customLinkUrl}
+                  onChange={(e) => setCustomLinkUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 sm:col-span-3"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomLink}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white hover:bg-indigo-700 sm:col-span-1"
+                >
+                  <PlusCircle size={14} />
+                  Ekle
+                </button>
+              </div>
+              {customLinkErr ? (
+                <p className="mt-1.5 text-[11px] font-semibold text-rose-700">
+                  {customLinkErr}
+                </p>
+              ) : null}
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 sm:col-span-3">

@@ -1,6 +1,8 @@
 import { buildInitialsAvatarDataUri } from "@/lib/avatar";
+import { resolveDigitalCardThemeKey } from "@/lib/kart/cardThemes";
 import {
   normalizeCreatorSocialLinks,
+  normalizeCustomLinks,
   sanitizeSocialUrl,
 } from "@/lib/social/creatorSocialLinks";
 import { normalizePortfolioItems } from "@/lib/social/portfolioUtils";
@@ -296,6 +298,14 @@ function normalizeCreatorRecord(
     verificationBadges,
     status,
     qualityScore: 0,
+    ...(() => {
+      const customLinks = normalizeCustomLinks(raw.customLinks);
+      const cardTheme = resolveDigitalCardThemeKey(raw.cardTheme);
+      return {
+        ...(customLinks.length > 0 ? { customLinks } : {}),
+        ...(cardTheme ? { cardTheme } : {}),
+      };
+    })(),
     portfolio: normalizePortfolioItems(
       raw.portfolio,
       categorySlugs[0] || "genel"
@@ -328,7 +338,8 @@ function scoreCreatorProfile(
     Boolean(
       profile.socialLinks &&
         Object.values(profile.socialLinks).some((u) => Boolean(u))
-    );
+    ) ||
+    Boolean(profile.customLinks && profile.customLinks.length > 0);
   const verifiedCount = Object.values(profile.verificationBadges || {}).filter(
     Boolean
   ).length;

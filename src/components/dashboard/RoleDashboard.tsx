@@ -93,6 +93,10 @@ import {
   tlAmountError,
 } from "@/lib/finance/tlAmountInput";
 import {
+  normalizeCustomLinks,
+} from "@/lib/social/creatorSocialLinks";
+import { resolveDigitalCardThemeKey } from "@/lib/kart/cardThemes";
+import {
   getInfluNexAuth,
   getInfluNexFirestore,
   getInfluNexGoogleProvider,
@@ -273,6 +277,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
       averageViews: 0,
       socialUrl: "",
       tiktokUrl: "",
+      youtubeUrl: "",
+      xUrl: "",
+      linkedinUrl: "",
+      websiteUrl: "",
+      customLinks: [],
+      cardTheme: "slate",
       phone: "",
       bio: "",
       isPublished: false,
@@ -669,6 +679,16 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           ),
           tiktokUrl:
             typeof rawLinks.TIKTOK === "string" ? rawLinks.TIKTOK : "",
+          youtubeUrl:
+            typeof rawLinks.YOUTUBE === "string" ? rawLinks.YOUTUBE : "",
+          xUrl: typeof rawLinks.X === "string" ? rawLinks.X : "",
+          linkedinUrl:
+            typeof rawLinks.LINKEDIN === "string" ? rawLinks.LINKEDIN : "",
+          websiteUrl:
+            typeof rawLinks.WEBSITE === "string" ? rawLinks.WEBSITE : "",
+          customLinks: normalizeCustomLinks(ownRawCreator.customLinks),
+          cardTheme:
+            resolveDigitalCardThemeKey(ownRawCreator.cardTheme) || "slate",
           phone: formatPhoneDisplay(
             payload.privatePhones?.[activeUser.uid] || ""
           ),
@@ -950,6 +970,32 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             typeof (p.socialLinks as Record<string, unknown>).TIKTOK === "string"
               ? String((p.socialLinks as Record<string, unknown>).TIKTOK)
               : "",
+          youtubeUrl:
+            p.socialLinks &&
+            typeof p.socialLinks === "object" &&
+            typeof (p.socialLinks as Record<string, unknown>).YOUTUBE === "string"
+              ? String((p.socialLinks as Record<string, unknown>).YOUTUBE)
+              : "",
+          xUrl:
+            p.socialLinks &&
+            typeof p.socialLinks === "object" &&
+            typeof (p.socialLinks as Record<string, unknown>).X === "string"
+              ? String((p.socialLinks as Record<string, unknown>).X)
+              : "",
+          linkedinUrl:
+            p.socialLinks &&
+            typeof p.socialLinks === "object" &&
+            typeof (p.socialLinks as Record<string, unknown>).LINKEDIN === "string"
+              ? String((p.socialLinks as Record<string, unknown>).LINKEDIN)
+              : "",
+          websiteUrl:
+            p.socialLinks &&
+            typeof p.socialLinks === "object" &&
+            typeof (p.socialLinks as Record<string, unknown>).WEBSITE === "string"
+              ? String((p.socialLinks as Record<string, unknown>).WEBSITE)
+              : "",
+          customLinks: normalizeCustomLinks(p.customLinks),
+          cardTheme: resolveDigitalCardThemeKey(p.cardTheme) || "slate",
           phone: ownPhone,
           bio: String(p.bioTr || ""),
           avatarUrl:
@@ -992,6 +1038,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           followers: 0,
           socialUrl: "",
           tiktokUrl: "",
+          youtubeUrl: "",
+          xUrl: "",
+          linkedinUrl: "",
+          websiteUrl: "",
+          customLinks: [],
+          cardTheme: "slate",
           phone: ownPhone,
           bio: "",
           avatarUrl: activeUser.photoURL || "",
@@ -1388,6 +1440,12 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           averageViews: Math.max(0, Number(ownCreatorProfile.averageViews) || 0),
           socialUrl: ownCreatorProfile.socialUrl.trim(),
           tiktokUrl: (ownCreatorProfile.tiktokUrl || "").trim(),
+          youtubeUrl: (ownCreatorProfile.youtubeUrl || "").trim(),
+          xUrl: (ownCreatorProfile.xUrl || "").trim(),
+          linkedinUrl: (ownCreatorProfile.linkedinUrl || "").trim(),
+          websiteUrl: (ownCreatorProfile.websiteUrl || "").trim(),
+          customLinks: normalizeCustomLinks(ownCreatorProfile.customLinks),
+          cardTheme: ownCreatorProfile.cardTheme || "slate",
           phone: normalizedPhone,
           bio: ownCreatorProfile.bio.trim(),
           avatarUrl: ownCreatorProfile.avatarUrl || user.photoURL || "",
@@ -1400,6 +1458,8 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
           avatarUrl?: string;
           averageViews?: number;
           portfolio?: CreatorProfileDraft["portfolio"];
+          customLinks?: CreatorProfileDraft["customLinks"];
+          cardTheme?: CreatorProfileDraft["cardTheme"];
         };
       };
       if (!res.ok) {
@@ -1420,10 +1480,15 @@ export function RoleDashboard({ locale, role }: RoleDashboardProps) {
             : prev.averageViews,
         avatarUrl: payload.profile?.avatarUrl || prev.avatarUrl,
         portfolio: payload.profile?.portfolio || prev.portfolio,
+        customLinks:
+          Array.isArray(payload.profile?.customLinks)
+            ? payload.profile.customLinks
+            : prev.customLinks,
+        cardTheme: payload.profile?.cardTheme || prev.cardTheme,
         isPublished: true,
       }));
       setProfileNotice(
-        `Profiliniz ve gizli telefon bilginiz kaydedildi; /${locale}/influencer/${cleanUsername} adresinde yayına alındı.`
+        `Profiliniz ve dijital kartvizitiniz kaydedildi; /${locale}/influencer/${cleanUsername} ve /kart/${cleanUsername} adreslerinde yayına alındı.`
       );
     } catch (err) {
       setProfileError(
